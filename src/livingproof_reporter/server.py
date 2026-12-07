@@ -7,18 +7,14 @@ import ipaddress
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.resources import files
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+from livingproof_results import schema_text
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 VIEWER_FILES = frozenset({"index.html", "app.js", "run-files.js", "style.css"})
 SCHEMA_URL_PATH = "run.schema.json"
-
-
-def shipped_schema_path() -> Path:
-    """Return the run.json schema file shipped in the installed livingproof-results package."""
-    return Path(str(files("livingproof_results") / "schema" / "run.schema.json"))
 
 
 class ReporterConfigError(ValueError):
@@ -50,10 +46,42 @@ def _safe_child(root: Path, rel_parts: list[str]) -> Path | None:
 class ReporterRequestHandler(SimpleHTTPRequestHandler):
     """Serve static viewer assets alongside JSON files from results_dir."""
 
-    def __init__(self, *args, results_dir: Path, static_dir: Path = STATIC_DIR, **kwargs):
+    def __init__(
+        self,
+        *args,
+        results_dir: Path,
+        schema: bytes,
+        static_dir: Path = STATIC_DIR,
+        **kwargs,
+    ):
         self.results_dir = results_dir
         self.static_dir = static_dir
+        self.schema = schema
         super().__init__(*args, directory=str(results_dir), **kwargs)
+
+    def _is_schema_request(self) -> bool:
+        parts = [p for p in unquote(urlsplit(self.path).path).split("/") if p != ""]
+        return parts == [SCHEMA_URL_PATH]
+
+    def _send_schema(self, include_body: bool) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(self.schema)))
+        self.end_headers()
+        if include_body:
+            self.wfile.write(self.schema)
+
+    def do_GET(self) -> None:
+        if self._is_schema_request():
+            self._send_schema(include_body=True)
+        else:
+            super().do_GET()
+
+    def do_HEAD(self) -> None:
+        if self._is_schema_request():
+            self._send_schema(include_body=False)
+        else:
+            super().do_HEAD()
 
     def translate_path(self, path: str) -> str:
         raw_path = unquote(urlsplit(path).path)
@@ -61,8 +89,6 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
         if rel == "":
             rel = "index.html"
         parts = [p for p in rel.split("/") if p != ""]
-        if parts == [SCHEMA_URL_PATH]:
-            return str(shipped_schema_path())
         if len(parts) == 1 and parts[0] in VIEWER_FILES:
             viewer_file = _safe_child(self.static_dir, parts)
             if viewer_file is not None:
@@ -105,12 +131,18 @@ def create_server(
     if not (resolved_static / "index.html").is_file():
         raise ReporterConfigError(f"Static viewer assets missing in {resolved_static}")
 
-    if not shipped_schema_path().is_file():
-        raise ReporterConfigError("The livingproof-results package does not ship its run schema.")
+    # The schema comes from livingproof-results' public API, never from its file layout.
+    try:
+        schema = schema_text().encode("utf-8")
+    except OSError as exc:
+        raise ReporterConfigError(
+            f"The livingproof-results package does not ship its run schema: {exc}"
+        ) from exc
 
     handler = partial(
         ReporterRequestHandler,
         results_dir=resolved_results,
+        schema=schema,
         static_dir=resolved_static,
     )
     return ThreadingHTTPServer((host, port), handler)

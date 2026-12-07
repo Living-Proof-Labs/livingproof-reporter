@@ -131,6 +131,11 @@
       btn.removeAttribute("aria-current");
     }
     button.setAttribute("aria-current", "true");
+    const entryProblem = files.entryProblem(entry);
+    if (entryProblem) {
+      detailEl.textContent = "Cannot show run: " + entryProblem;
+      return;
+    }
     detailEl.textContent = "Loading " + entry.manifest + "…";
     try {
       const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
