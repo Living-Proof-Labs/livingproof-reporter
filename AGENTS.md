@@ -7,7 +7,7 @@ Resolved adoption commit: `d8192d8af6d671de422b9ea2ae0105ab43bf877f`.
 
 Local additions:
 - This repository provides the `livingproof-reporter` distribution and its
-  `report` entry point under `livingproof.capability.commands`.
+  `report` entry point under `livingproof.commands`.
 - Do not depend on the `livingproof` umbrella CLI.
 - Keep the viewer static HTML, CSS, and JavaScript reading `index.json` and
   run JSON at view time; no Python HTML renderer, no Node runtime, and no

@@ -63,8 +63,9 @@ def test_clean_wheel_install_exposes_entry_point_help_and_serve(tmp_path):
             (
                 "from importlib.metadata import entry_points; "
                 "import click; "
-                "eps = [e for e in entry_points(group='livingproof.capability.commands') if e.name == 'report']; "
+                "eps = [e for e in entry_points(group='livingproof.commands') if e.name == 'report']; "
                 "assert len(eps) == 1, eps; "
+                "assert not list(entry_points(group='livingproof.capability.commands')); "
                 "cmd = eps[0].load(); "
                 "assert isinstance(cmd, click.Group), type(cmd); "
                 "print('ENTRY_POINT_OK')"

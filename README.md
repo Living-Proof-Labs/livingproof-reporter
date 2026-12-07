@@ -43,7 +43,7 @@ In the planned design:
 
 - [Results](https://github.com/Living-Proof-Labs/livingproof-results) will provide the folder that the viewer reads, and the code that writes `index.json`.
 - [Report Action](https://github.com/Living-Proof-Labs/report-action) will publish the assembled directory to Pages. It will never rerun verification.
-- [Living Proof](https://github.com/Living-Proof-Labs/livingproof) will be the coordinator. It will discover this package's command through the `livingproof.capability.commands` Python entry point ([plugin docs](https://github.com/Living-Proof-Labs/livingproof/blob/main/docs/plugins.md)), once this repo's #1 adds it. It will run the steps in order and refuse contract versions that don't match. This package will never import the umbrella CLI, and CI workflows will call the same commands. It will also serve the assembled directory locally over HTTP, through this package's `serve` command.
+- [Living Proof](https://github.com/Living-Proof-Labs/livingproof) will be the coordinator. It will discover this package's command through the `livingproof.commands` Python entry point ([plugin docs](https://github.com/Living-Proof-Labs/livingproof/blob/main/docs/plugins.md)), once this repo's #1 adds it. It will run the steps in order and refuse contract versions that don't match. This package will never import the umbrella CLI, and CI workflows will call the same commands. It will also serve the assembled directory locally over HTTP, through this package's `serve` command.
 
 ### Assemble and serve
 
