@@ -1,0 +1,40 @@
+{
+  "format": "livingproof-run-result/1.0.0",
+  "id": "01a24dff-cd13-73cb-8d89-83c148deaabc",
+  "trial": {
+    "name": "local-fixture-trial",
+    "evidence_manifest": "evidence/manifest.json"
+  },
+  "verdict": "PASS",
+  "evaluators": [
+    {
+      "id": "fixture-evaluator",
+      "version": "1.0.0",
+      "grading": "robot",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "result_refs": [
+        {
+          "path": "evaluator-results/fixture-evaluator.json",
+          "sha256": "9adb1a1623e529ae61be9619b0f0a4a3e296d63bff934766fb386c24a97dca23"
+        }
+      ]
+    }
+  ],
+  "evidence_references": [
+    {
+      "role": "evidence_manifest",
+      "path": "evidence/manifest.json",
+      "sha256": "bb926e23955aad474bf24b757f23832aa2b728b06aa36af9f7278cd984a5a563"
+    }
+  ],
+  "provenance": {
+    "verifier_version": "9.0.0",
+    "config_ref": "config.json",
+    "config_sha256": "f54f23d6254279806caa3575af202e5500d9f8916179c938f70eca2f971250c1",
+    "commit": "0000000000000000000000000000000000000000",
+    "started_at": "2026-12-07T00:55:39Z",
+    "completed_at": "2026-12-07T00:55:39Z",
+    "ci_run_url": null
+  }
+}
