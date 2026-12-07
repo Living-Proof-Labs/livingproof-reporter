@@ -17,7 +17,7 @@ dependencies = [
 [project.scripts]
 livingproof-reporter = "livingproof_reporter.cli:report"
 
-[project.entry-points."livingproof.capability.commands"]
+[project.entry-points."livingproof.commands"]
 report = "livingproof_reporter.cli:report"
 
 [dependency-groups]
