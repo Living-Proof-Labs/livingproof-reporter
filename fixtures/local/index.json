@@ -1,0 +1,12 @@
+{
+  "format": "livingproof-results-index/1.0.0",
+  "runs": [
+    {
+      "id": "01a24dff-cd13-73cb-8d89-83c148deaabc",
+      "trial": "local-fixture-trial",
+      "verdict": "PASS",
+      "path": "runs/01a24dff-cd13-73cb-8d89-83c148deaabc.json",
+      "started_at": "2026-12-07T00:55:39Z"
+    }
+  ]
+}
