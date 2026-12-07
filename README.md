@@ -1,5 +1,7 @@
 # livingproof-reporter
 
+Status: design only. Agreed in discussion on 2026-12-07 and not yet approved to build. Nothing described here is built, released or installable.
+
 ## Scope
 
 Display saved results and synchronized evidence in a browser. Read JSON at view time so older runs benefit from viewer updates. No trial execution or storage management.
@@ -8,6 +10,71 @@ Display saved results and synchronized evidence in a browser. Read JSON at view 
 
 Static HTML, CSS and JavaScript. Ship a versioned bundle; no server runtime.
 
+## Role in Living Proof
+
+Reporter will be the static viewer. It will read `index.json` and each run's JSON at view time, so a viewer update will also improve the display of old runs. It will ship as a release tarball that is copied into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` will be this package's plugin command (#1).
+
+```mermaid
+flowchart LR
+    V["Verifier<br/>runs a trial"] -->|writes| J["Run JSON<br/>one file per run"]
+    J -->|files| R["Results tool"]
+    R -->|"runs/id.json"| F[("Results folder")]
+    F <-->|"push and pull"| A["Store adapters<br/>such as GitHub artifacts"]
+    F -->|copied by| S["Assemble<br/>one static directory"]
+    W["Viewer and<br/>evaluator views"] -->|copied by| S
+    S -->|"served locally or<br/>published to Pages"| B["Browser"]
+    classDef here fill:#ffe08a,stroke:#b8860b,stroke-width:3px,color:#000
+    class W,B here
+```
+
+*Highlighted: this repository's part.*
+
+## Contracts
+
+- **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code will write `index.json`, and the viewer will read it first, then fetch the runs it lists.
+- **Run result and evaluator results** (to consume): evaluator runtime views will ship with their evaluators and will be assembled next to this viewer.
+- **Viewer bundle** (to produce): a versioned release tarball of static files.
+
 ## Relationships
 
 Reads the [Results](https://github.com/Living-Proof-Labs/livingproof-results) format. [Report Action](https://github.com/Living-Proof-Labs/report-action) publishes the viewer and result index.
+
+In the planned design:
+
+- [Results](https://github.com/Living-Proof-Labs/livingproof-results) will provide the folder that the viewer reads, and the code that writes `index.json`.
+- [Report Action](https://github.com/Living-Proof-Labs/report-action) will publish the assembled directory to Pages. It will never rerun verification.
+- [Living Proof](https://github.com/Living-Proof-Labs/livingproof) will be the coordinator. It will discover this package's command through the `livingproof.capability.commands` Python entry point ([plugin docs](https://github.com/Living-Proof-Labs/livingproof/blob/main/docs/plugins.md)), once this repo's #1 adds it. It will run the steps in order and refuse contract versions that don't match. This package will never import the umbrella CLI, and CI workflows will call the same commands. It will also serve the assembled directory locally over HTTP, through this package's `serve` command.
+
+### Assemble and serve
+
+```mermaid
+sequenceDiagram
+    participant U as User or Report Action
+    participant C as livingproof CLI
+    participant D as Static directory
+    participant B as Browser
+    U->>C: assemble
+    C->>D: copy viewer and evaluator views
+    C->>D: copy the results folder
+    C->>D: call Results code to write index.json
+    alt Local
+        U->>C: serve
+        B->>C: GET index.json over HTTP
+        B->>C: GET runs/id.json
+    else CI
+        U->>D: publish to Pages
+    end
+```
+
+## Design decisions
+
+These were agreed in discussion on 2026-12-07. They are the intended design. None of it is built yet.
+
+- **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>.json`, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Because the index can be rebuilt at any time, it will never be the source of truth.
+- **Each run will have a UUIDv7 id.** UUIDv7 ids are ordered by time, so runs will sort without a lookup. A run file will say what ran and its provenance, but never where it is stored. The results tool will turn the id into a location.
+- **Adapters will push and pull.** Every non-filesystem store will be an adapter with two jobs: push a folder's new runs up, and pull runs back down into the same folder layout. Both will be keyed by id, so repeating either will be safe.
+- **The viewer will be static.** The viewer and the evaluator views will be static files in the Living Proof image, delivered as release tarballs rather than npm packages. An assemble step, run through the `livingproof` CLI, will copy them and the results folder into one directory, and will call Results code to write `index.json`. The CLI will serve that directory over HTTP for local viewing, because a browser can't fetch JSON over `file://`. The report Action will publish the same directory to Pages. There will be no server-side code.
+- **Verify and report will be separate.** Verify will be read-only, and report will deploy Pages. Workflows will never request `pull-requests: write`, and results will never go into PR comments.
+- **CI wrappers will stay thin.** CI integrations will only call tested package code, because they will be rewritten for GitLab, CircleCI and others. Contracts will ship as versioned packages with JSON Schemas. The `livingproof` coordinator will refuse mismatched contract versions. (It has no version check today.)
+
+The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.
