@@ -42,8 +42,22 @@
         trial: trial || null,
         startedAt: entry.started_at || null,
         manifest: entry.manifest,
+        path: entry.path,
       };
     });
+  }
+
+  // Runs written before the run-folder layout were single flat files listed by `path`.
+  // Explain that instead of failing on the missing `manifest`.
+  function entryProblem(entry) {
+    if (typeof entry.manifest === "string" && entry.manifest !== "") {
+      return null;
+    }
+    if (typeof entry.path === "string" && entry.path !== "") {
+      return "This index entry points at a flat run file (" + entry.path + "), which is no " +
+        "longer supported; this viewer reads run folders (runs/<id>/run.json).";
+    }
+    return "This index entry has no run.json manifest.";
   }
 
   function manifestUrl(entry) {
@@ -90,6 +104,7 @@
 
   return {
     listEntries: listEntries,
+    entryProblem: entryProblem,
     manifestUrl: manifestUrl,
     findArtifacts: findArtifacts,
     artifactById: artifactById,

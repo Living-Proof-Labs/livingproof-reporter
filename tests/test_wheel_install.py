@@ -93,11 +93,12 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
         ).strip()
         assert Version(installed) == _floor(requirement), requirement.name
 
+    schema_file = tmp_path / "installed-schema.json"
     probe = (
-        "from importlib.resources import files; "
-        "print(files('livingproof_results').joinpath('schema', 'run.schema.json'))"
+        "import sys; from livingproof_results import schema_text; "
+        "open(sys.argv[1], 'wb').write(schema_text().encode('utf-8'))"
     )
-    schema_path = _run([python, "-c", probe], tmp_path).strip()
+    _run([python, "-c", probe, schema_file], tmp_path)
 
     ep_check = _run(
         [
@@ -142,7 +143,7 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
         run = json.loads(urlopen(f"{base}/{entry['manifest']}").read().decode("utf-8"))
         assert run["id"] == entry["id"]
         # The viewer's schema is byte-identical to the file in the installed results package.
-        assert urlopen(f"{base}/run.schema.json").read() == Path(schema_path).read_bytes()
+        assert urlopen(f"{base}/run.schema.json").read() == schema_file.read_bytes()
     finally:
         proc.terminate()
         proc.wait(timeout=5)

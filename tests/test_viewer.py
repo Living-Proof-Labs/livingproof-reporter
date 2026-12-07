@@ -3,7 +3,6 @@
 
 import json
 import re
-import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -19,9 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "local"
 RUN_ID = "01a24dff-cd13-73cb-8d89-83c148deaabc"
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node is needed to run the viewer helpers"
-)
+# Skips without node locally, but fails in CI (see conftest.require_node).
+pytestmark = pytest.mark.usefixtures("node")
 
 
 def _probe(store: Path, query: dict | None = None, mutate=None) -> list[dict]:
@@ -69,6 +67,7 @@ def test_golden_run_is_listed_from_index_and_result_opened_through_artifacts(ser
     assert (record["id"], record["trial"]) == (RUN_ID, "local-fixture-trial")
     assert record["manifest"] == f"runs/{RUN_ID}/run.json"
     assert record["formatProblem"] is None
+    assert record["entryProblem"] is None
     (result,) = record["results"]
     assert result["evaluator"] == "fixture-evaluator"
 
@@ -143,3 +142,21 @@ def test_nothing_in_source_or_fixtures_references_flat_run_files():
     assert offenders == []
     index = json.loads((FIXTURE / "index.json").read_text(encoding="utf-8"))
     assert all("path" not in entry and "manifest" in entry for entry in index["runs"])
+
+
+def test_viewer_explains_that_flat_runs_are_no_longer_read():
+    flat_index = {
+        "runs": [{"id": RUN_ID, "verdict": "PASS", "trial": "t", "path": f"runs/{RUN_ID}.json"}]
+    }
+    done = subprocess.run(
+        ["node", str(ROOT / "tests" / "viewer_probe.js")],
+        input=json.dumps({"index": flat_index, "runs": {}, "schema": load_schema()}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    (record,) = json.loads(done.stdout)
+    assert "flat run file" in record["entryProblem"]
+    assert "no longer supported" in record["entryProblem"]
+    assert record["results"] == []

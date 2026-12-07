@@ -3,13 +3,14 @@
 
 import json
 import threading
-from importlib.resources import files
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import pytest
+from livingproof_results import schema_text
 
+from livingproof_reporter import server as server_module
 from livingproof_reporter.server import ReporterConfigError, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,9 +59,23 @@ def test_serves_the_exact_schema_shipped_in_the_installed_results_package():
     finally:
         server.shutdown()
         server.server_close()
-    shipped = files("livingproof_results") / "schema" / "run.schema.json"
-    assert served == shipped.read_bytes()
+    assert served == schema_text().encode("utf-8")
     assert json.loads(served)["properties"]["format"]["const"].startswith("livingproof-run-result/")
+
+
+def test_schema_comes_from_the_results_api_not_its_file_layout(monkeypatch):
+    sentinel = '{"properties": {"format": {"const": "from-schema-text"}}}'
+    monkeypatch.setattr(server_module, "schema_text", lambda: sentinel)
+    server = create_server(ROOT / "fixtures/local", host="127.0.0.1", port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        served = urlopen(f"http://127.0.0.1:{port}/run.schema.json").read()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert served == sentinel.encode("utf-8")
 
 
 def test_refuses_non_loopback_host(tmp_path):

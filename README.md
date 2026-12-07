@@ -79,4 +79,6 @@ These were agreed in discussion on 2026-12-07. They are the intended design. Non
 
 The viewer reads runs through the `livingproof-results` contract: `serve` also serves `/run.schema.json`, the schema file shipped in the installed `livingproof-results` package, and the viewer refuses a run in a format that schema does not declare.
 
+Older runs are no longer read. Flat run files (`runs/<id>.json`, listed in `index.json` by `path`) and runs in the 1.0.0 format are dropped: the viewer still lists them, but opening one shows that it is not supported. Re-run the trial with a current `livingproof-verifier` to get a `runs/<id>/run.json` run folder.
+
 The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.

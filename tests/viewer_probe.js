@@ -11,8 +11,18 @@ process.stdin.on("end", () => {
   const data = JSON.parse(input);
   const out = [];
   for (const entry of files.listEntries(data.index)) {
+    const entryProblem = files.entryProblem(entry);
+    if (entryProblem) {
+      out.push({ id: entry.id, trial: entry.trial, entryProblem: entryProblem, results: [] });
+      continue;
+    }
     const run = data.runs[files.manifestUrl(entry)];
-    const record = { id: entry.id, trial: entry.trial, manifest: files.manifestUrl(entry) };
+    const record = {
+      id: entry.id,
+      trial: entry.trial,
+      manifest: files.manifestUrl(entry),
+      entryProblem: null,
+    };
     record.formatProblem = files.formatProblem(data.schema, run);
     record.results = [];
     for (const evaluator of run.evaluators) {
