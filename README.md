@@ -12,13 +12,13 @@ Static HTML, CSS and JavaScript. Ship a versioned bundle; no server runtime.
 
 ## Role in Living Proof
 
-Reporter will be the static viewer. It will read `index.json` and each run's JSON at view time, so a viewer update will also improve the display of old runs. It will ship as a release tarball that is copied into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` will be this package's plugin command (#1).
+Reporter will be the static viewer. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update will also improve the display of old runs. It will ship as a release tarball that is copied into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` will be this package's plugin command (#1).
 
 ```mermaid
 flowchart LR
     V["Verifier<br/>runs a trial"] -->|writes| J["Run JSON<br/>one file per run"]
     J -->|files| R["Results tool"]
-    R -->|"runs/id.json"| F[("Results folder")]
+    R -->|"runs/id/"| F[("Results folder")]
     F <-->|"push and pull"| A["Store adapters<br/>such as GitHub artifacts"]
     F -->|copied by| S["Assemble<br/>one static directory"]
     W["Viewer and<br/>evaluator views"] -->|copied by| S
@@ -60,7 +60,7 @@ sequenceDiagram
     alt Local
         U->>C: serve
         B->>C: GET index.json over HTTP
-        B->>C: GET runs/id.json
+        B->>C: GET runs/id/run.json, then the files it lists
     else CI
         U->>D: publish to Pages
     end
@@ -70,11 +70,13 @@ sequenceDiagram
 
 These were agreed in discussion on 2026-12-07. They are the intended design. None of it is built yet.
 
-- **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>.json`, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Because the index can be rebuilt at any time, it will never be the source of truth.
+- **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>/run.json` with that run's files beside it, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Because the index can be rebuilt at any time, it will never be the source of truth.
 - **Each run will have a UUIDv7 id.** UUIDv7 ids are ordered by time, so runs will sort without a lookup. A run file will say what ran and its provenance, but never where it is stored. The results tool will turn the id into a location.
 - **Adapters will push and pull.** Every non-filesystem store will be an adapter with two jobs: push a folder's new runs up, and pull runs back down into the same folder layout. Both will be keyed by id, so repeating either will be safe.
 - **The viewer will be static.** The viewer and the evaluator views will be static files in the Living Proof image, delivered as release tarballs rather than npm packages. An assemble step, run through the `livingproof` CLI, will copy them and the results folder into one directory, and will call Results code to write `index.json`. The CLI will serve that directory over HTTP for local viewing, because a browser can't fetch JSON over `file://`. The report Action will publish the same directory to Pages. There will be no server-side code.
 - **Verify and report will be separate.** Verify will be read-only, and report will deploy Pages. Workflows will never request `pull-requests: write`, and results will never go into PR comments.
 - **CI wrappers will stay thin.** CI integrations will only call tested package code, because they will be rewritten for GitLab, CircleCI and others. Contracts will ship as versioned packages with JSON Schemas. The `livingproof` coordinator will refuse mismatched contract versions. (It has no version check today.)
+
+The viewer reads runs through the `livingproof-results` contract: `serve` also serves `/run.schema.json`, the schema file shipped in the installed `livingproof-results` package, and the viewer refuses a run in a format that schema does not declare.
 
 The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.

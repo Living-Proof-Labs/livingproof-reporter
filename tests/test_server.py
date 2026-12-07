@@ -3,6 +3,7 @@
 
 import json
 import threading
+from importlib.resources import files
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -26,17 +27,16 @@ def test_serves_static_viewer_and_results_without_embedding_json():
         assert "01a24dff-cd13-73cb-8d89-83c148deaabc" not in html
         assert "app.js" in html
 
-        js = urlopen(f"{base}/app.js").read().decode("utf-8")
-        assert 'fetch("index.json"' in js
+        assert b"LivingProofRun" in urlopen(f"{base}/run-files.js").read()
 
         css = urlopen(f"{base}/style.css").read().decode("utf-8")
         assert ".run-button" in css
 
         index = json.loads(urlopen(f"{base}/index.json").read().decode("utf-8"))
         assert len(index["runs"]) == 1
-        run_path = index["runs"][0]["path"]
+        manifest = index["runs"][0]["manifest"]
 
-        run_doc = json.loads(urlopen(f"{base}/{run_path}").read().decode("utf-8"))
+        run_doc = json.loads(urlopen(f"{base}/{manifest}").read().decode("utf-8"))
         assert run_doc["id"] == "01a24dff-cd13-73cb-8d89-83c148deaabc"
         assert run_doc["verdict"] == "PASS"
 
@@ -46,6 +46,21 @@ def test_serves_static_viewer_and_results_without_embedding_json():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_serves_the_exact_schema_shipped_in_the_installed_results_package():
+    server = create_server(ROOT / "fixtures/local", host="127.0.0.1", port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        served = urlopen(f"http://127.0.0.1:{port}/run.schema.json").read()
+    finally:
+        server.shutdown()
+        server.server_close()
+    shipped = files("livingproof_results") / "schema" / "run.schema.json"
+    assert served == shipped.read_bytes()
+    assert json.loads(served)["properties"]["format"]["const"].startswith("livingproof-run-result/")
 
 
 def test_refuses_non_loopback_host(tmp_path):

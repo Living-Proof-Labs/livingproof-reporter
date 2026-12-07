@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Clean wheel installation test: entry point, help, and serving the local fixture."""
+"""Clean wheel installation test: dependency at its declared floor, entry point, serving a run."""
 
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import venv
+import zipfile
 from pathlib import Path
 from urllib.request import urlopen
+
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,32 +31,56 @@ def _run(args, cwd, expected=0):
     return result.stdout + result.stderr
 
 
-def test_clean_wheel_install_exposes_entry_point_help_and_serve(tmp_path):
+def _declared_floor(wheel: Path, name: str) -> Version:
+    with zipfile.ZipFile(wheel) as archive:
+        meta = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
+        lines = archive.read(meta).decode("utf-8").splitlines()
+    requirement = next(
+        Requirement(line.split(":", 1)[1].strip())
+        for line in lines
+        if line.startswith("Requires-Dist:") and Requirement(line.split(":", 1)[1]).name == name
+    )
+    (spec,) = [s for s in requirement.specifier if s.operator == ">="]
+    return Version(spec.version)
+
+
+def test_clean_wheel_install_pulls_results_at_floor_and_serves_its_schema(tmp_path):
     wheels_dir = tmp_path / "wheels"
     wheels_dir.mkdir()
     _run(
         [sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", wheels_dir, ROOT],
         ROOT,
     )
+    reporter_wheel = next(wheels_dir.glob("livingproof_reporter-*.whl"))
 
     env_dir = tmp_path / "clean-env"
-    venv.create(env_dir, with_pip=True)
+    _run(["uv", "venv", "--python", sys.executable, env_dir], tmp_path)
     bin_dir = env_dir / ("Scripts" if os.name == "nt" else "bin")
     python = bin_dir / "python"
-
-    reporter_wheel = next(wheels_dir.glob("livingproof_reporter-*.whl"))
-    _run([python, "-m", "pip", "install", "--no-deps", "--no-index", reporter_wheel], tmp_path)
-
-    import click as host_click
-
-    click_src = Path(host_click.__file__).resolve().parent
-    site_packages = Path(
-        _run(
-            [python, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
-            tmp_path,
-        ).strip()
+    # Resolve the wheel's direct dependencies at the lowest versions it declares.
+    _run(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            python,
+            "--no-cache",
+            "--resolution",
+            "lowest-direct",
+            reporter_wheel,
+        ],
+        tmp_path,
     )
-    shutil.copytree(click_src, site_packages / "click", dirs_exist_ok=True)
+
+    floor = _declared_floor(reporter_wheel, "livingproof-results")
+    probe = (
+        "from importlib.metadata import version; from importlib.resources import files; "
+        "print(version('livingproof-results')); "
+        "print(files('livingproof_results').joinpath('schema', 'run.schema.json'))"
+    )
+    installed, schema_path = _run([python, "-c", probe], tmp_path).strip().splitlines()
+    assert Version(installed) == floor
 
     ep_check = _run(
         [
@@ -80,14 +106,7 @@ def test_clean_wheel_install_exposes_entry_point_help_and_serve(tmp_path):
     assert "--results-dir" in _run([cli, "serve", "--help"], tmp_path)
 
     proc = subprocess.Popen(
-        [
-            str(cli),
-            "serve",
-            "--results-dir",
-            str(ROOT / "fixtures/local"),
-            "--port",
-            "0",
-        ],
+        [str(cli), "serve", "--results-dir", str(ROOT / "fixtures/local"), "--port", "0"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -101,7 +120,12 @@ def test_clean_wheel_install_exposes_entry_point_help_and_serve(tmp_path):
             f"{base}/"
         ).read().decode("utf-8")
         index = json.loads(urlopen(f"{base}/index.json").read().decode("utf-8"))
-        assert index["runs"][0]["id"] == "01a24dff-cd13-73cb-8d89-83c148deaabc"
+        entry = index["runs"][0]
+        assert entry["id"] == "01a24dff-cd13-73cb-8d89-83c148deaabc"
+        run = json.loads(urlopen(f"{base}/{entry['manifest']}").read().decode("utf-8"))
+        assert run["id"] == entry["id"]
+        # The viewer's schema is byte-identical to the file in the installed results package.
+        assert urlopen(f"{base}/run.schema.json").read() == Path(schema_path).read_bytes()
     finally:
         proc.terminate()
         proc.wait(timeout=5)
