@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Clean wheel installation test: dependency at its declared floor, entry point, serving a run."""
+"""Clean wheel installation test: dependencies at their declared floors, entry point, serving a run."""
 
 import json
 import os
@@ -31,20 +31,25 @@ def _run(args, cwd, expected=0):
     return result.stdout + result.stderr
 
 
-def _declared_floor(wheel: Path, name: str) -> Version:
+def _declared_requirements(wheel: Path) -> list[Requirement]:
+    """Every Requires-Dist of the wheel that applies to this interpreter, from its own METADATA."""
     with zipfile.ZipFile(wheel) as archive:
         meta = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
         lines = archive.read(meta).decode("utf-8").splitlines()
-    requirement = next(
+    requirements = [
         Requirement(line.split(":", 1)[1].strip())
         for line in lines
-        if line.startswith("Requires-Dist:") and Requirement(line.split(":", 1)[1]).name == name
-    )
+        if line.startswith("Requires-Dist:")
+    ]
+    return [r for r in requirements if r.marker is None or r.marker.evaluate({"extra": ""})]
+
+
+def _floor(requirement: Requirement) -> Version:
     (spec,) = [s for s in requirement.specifier if s.operator == ">="]
     return Version(spec.version)
 
 
-def test_clean_wheel_install_pulls_results_at_floor_and_serves_its_schema(tmp_path):
+def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_schema(tmp_path):
     wheels_dir = tmp_path / "wheels"
     wheels_dir.mkdir()
     _run(
@@ -57,7 +62,10 @@ def test_clean_wheel_install_pulls_results_at_floor_and_serves_its_schema(tmp_pa
     _run(["uv", "venv", "--python", sys.executable, env_dir], tmp_path)
     bin_dir = env_dir / ("Scripts" if os.name == "nt" else "bin")
     python = bin_dir / "python"
-    # Resolve the wheel's direct dependencies at the lowest versions it declares.
+    # The wheel's own dependency specs are passed as direct requirements, so lowest-direct
+    # resolves each of them to its floor rather than to whatever is newest on the index.
+    requirements = _declared_requirements(reporter_wheel)
+    assert {r.name for r in requirements} >= {"click", "livingproof-results"}
     _run(
         [
             "uv",
@@ -69,18 +77,27 @@ def test_clean_wheel_install_pulls_results_at_floor_and_serves_its_schema(tmp_pa
             "--resolution",
             "lowest-direct",
             reporter_wheel,
+            *(str(r) for r in requirements),
         ],
         tmp_path,
     )
 
-    floor = _declared_floor(reporter_wheel, "livingproof-results")
+    for requirement in requirements:
+        installed = _run(
+            [
+                python,
+                "-c",
+                f"from importlib.metadata import version; print(version({requirement.name!r}))",
+            ],
+            tmp_path,
+        ).strip()
+        assert Version(installed) == _floor(requirement), requirement.name
+
     probe = (
-        "from importlib.metadata import version; from importlib.resources import files; "
-        "print(version('livingproof-results')); "
+        "from importlib.resources import files; "
         "print(files('livingproof_results').joinpath('schema', 'run.schema.json'))"
     )
-    installed, schema_path = _run([python, "-c", probe], tmp_path).strip().splitlines()
-    assert Version(installed) == floor
+    schema_path = _run([python, "-c", probe], tmp_path).strip()
 
     ep_check = _run(
         [
