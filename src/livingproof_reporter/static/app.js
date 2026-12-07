@@ -34,35 +34,96 @@
     table.appendChild(tr);
   }
 
-  function renderRunDetail(run) {
+  const files = window.LivingProofRun;
+  let schemaPromise = null;
+
+  function loadSchema() {
+    if (schemaPromise === null) {
+      schemaPromise = fetch("run.schema.json", { cache: "no-store" }).then(function (response) {
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        return response.json();
+      });
+    }
+    return schemaPromise;
+  }
+
+  function heading(text) {
+    const h = document.createElement("h3");
+    h.textContent = text;
+    return h;
+  }
+
+  function jsonBlock(value) {
+    const pre = document.createElement("pre");
+    pre.className = "json-block";
+    pre.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    return pre;
+  }
+
+  function artifactLink(entry, artifact) {
+    const a = document.createElement("a");
+    a.href = files.artifactUrl(entry, artifact);
+    a.textContent = artifact.path;
+    return a;
+  }
+
+  async function renderEvaluatorResult(entry, artifact, container) {
+    const label = document.createElement("p");
+    label.appendChild(artifactLink(entry, artifact));
+    container.appendChild(label);
+    try {
+      const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status);
+      }
+      container.appendChild(jsonBlock(await response.json()));
+    } catch (err) {
+      container.appendChild(jsonBlock("Failed to load result: " + err.message));
+    }
+  }
+
+  async function renderRunDetail(entry, run) {
     clear(detailEl);
+    const provenance = run.provenance || {};
     const table = document.createElement("table");
     table.className = "meta-table";
     addRow(table, "Run ID", run.id);
     addRow(table, "Format", run.format);
     addRow(table, "Trial", run.trial && run.trial.name);
     addRow(table, "Verdict", badge(run.verdict));
-    addRow(table, "Verifier Version", run.provenance && run.provenance.verifier_version);
-    addRow(table, "Commit", run.provenance && run.provenance.commit);
-    addRow(table, "Started At", run.provenance && run.provenance.started_at);
-    addRow(table, "Completed At", run.provenance && run.provenance.completed_at);
+    addRow(table, "Started At", run.started_at);
+    addRow(table, "Completed At", provenance.completed_at);
+    addRow(table, "Verifier Version", provenance.verifier_version);
+    addRow(table, "Commit", provenance.commit);
     detailEl.appendChild(table);
 
-    const evalHeading = document.createElement("h3");
-    evalHeading.textContent = "Evaluators";
-    detailEl.appendChild(evalHeading);
-    const evalPre = document.createElement("pre");
-    evalPre.className = "json-block";
-    evalPre.textContent = JSON.stringify(run.evaluators || [], null, 2);
-    detailEl.appendChild(evalPre);
+    detailEl.appendChild(heading("Evaluators"));
+    for (const evaluator of run.evaluators || []) {
+      const section = document.createElement("section");
+      const title = document.createElement("h4");
+      title.textContent = evaluator.id + " " + (evaluator.version || "");
+      title.appendChild(document.createTextNode(" "));
+      title.appendChild(badge(evaluator.verdict));
+      section.appendChild(title);
+      detailEl.appendChild(section);
+      for (const id of evaluator.artifacts || []) {
+        const artifact = files.artifactById(run, id);
+        if (artifact && artifact.role === "evaluator-result") {
+          await renderEvaluatorResult(entry, artifact, section);
+        }
+      }
+    }
 
-    const evHeading = document.createElement("h3");
-    evHeading.textContent = "Evidence References";
-    detailEl.appendChild(evHeading);
-    const evPre = document.createElement("pre");
-    evPre.className = "json-block";
-    evPre.textContent = JSON.stringify(run.evidence_references || [], null, 2);
-    detailEl.appendChild(evPre);
+    detailEl.appendChild(heading("Files"));
+    const list = document.createElement("table");
+    list.className = "meta-table";
+    for (const artifact of files.findArtifacts(run)) {
+      const scope = [artifact.evaluator, artifact.trial].filter(Boolean).join(" / ");
+      addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
+    }
+    detailEl.appendChild(list);
   }
 
   async function loadRun(entry, button) {
@@ -70,14 +131,18 @@
       btn.removeAttribute("aria-current");
     }
     button.setAttribute("aria-current", "true");
-    detailEl.textContent = "Loading " + entry.path + "…";
+    detailEl.textContent = "Loading " + entry.manifest + "…";
     try {
-      const response = await fetch(entry.path, { cache: "no-store" });
+      const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
       if (!response.ok) {
         throw new Error("HTTP " + response.status);
       }
       const run = await response.json();
-      renderRunDetail(run);
+      const problem = files.formatProblem(await loadSchema(), run);
+      if (problem) {
+        throw new Error(problem);
+      }
+      await renderRunDetail(entry, run);
     } catch (err) {
       detailEl.textContent = "Failed to load run: " + err.message;
     }
@@ -90,7 +155,7 @@
         throw new Error("HTTP " + response.status);
       }
       const index = await response.json();
-      const runs = Array.isArray(index.runs) ? index.runs : [];
+      const runs = files.listEntries(index);
       if (runs.length === 0) {
         statusEl.textContent = "No runs listed in index.json.";
         return;

@@ -1,0 +1,8 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "fixture-evaluator",
+    "version": "1.0.0"
+  },
+  "conclusion": "PASS"
+}

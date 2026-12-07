@@ -1,0 +1,56 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a24dff-cd13-73cb-8d89-83c148deaabc",
+  "trial": {
+    "name": "local-fixture-trial"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-07T00:55:39Z",
+  "provenance": {
+    "verifier_version": "9.0.0",
+    "config_ref": "config.json",
+    "commit": "0000000000000000000000000000000000000000",
+    "completed_at": "2026-12-07T00:55:39Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "fixture-evaluator",
+      "version": "1.0.0",
+      "grading": "robot",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/fixture-evaluator/local-fixture-trial.json",
+        "evaluators/fixture-evaluator/thresholds/thresholds.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/local-fixture-trial/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "local-fixture-trial",
+      "path": "trials/local-fixture-trial/evidence-manifest/manifest.json",
+      "sha256": "bb926e23955aad474bf24b757f23832aa2b728b06aa36af9f7278cd984a5a563",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/fixture-evaluator/local-fixture-trial.json",
+      "role": "evaluator-result",
+      "evaluator": "fixture-evaluator",
+      "trial": "local-fixture-trial",
+      "path": "evaluators/fixture-evaluator/local-fixture-trial.json",
+      "sha256": "9adb1a1623e529ae61be9619b0f0a4a3e296d63bff934766fb386c24a97dca23",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/fixture-evaluator/thresholds/thresholds.json",
+      "role": "thresholds",
+      "evaluator": "fixture-evaluator",
+      "path": "evaluators/fixture-evaluator/thresholds/thresholds.json",
+      "sha256": "f59ec0451990ecf56405c7ccfbc1085c3cc2c408998d9ea491ef045d753f6904",
+      "media_type": "application/json"
+    }
+  ]
+}

@@ -7,11 +7,18 @@ import ipaddress
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-VIEWER_FILES = frozenset({"index.html", "app.js", "style.css"})
+VIEWER_FILES = frozenset({"index.html", "app.js", "run-files.js", "style.css"})
+SCHEMA_URL_PATH = "run.schema.json"
+
+
+def shipped_schema_path() -> Path:
+    """Return the run.json schema file shipped in the installed livingproof-results package."""
+    return Path(str(files("livingproof_results") / "schema" / "run.schema.json"))
 
 
 class ReporterConfigError(ValueError):
@@ -54,6 +61,8 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
         if rel == "":
             rel = "index.html"
         parts = [p for p in rel.split("/") if p != ""]
+        if parts == [SCHEMA_URL_PATH]:
+            return str(shipped_schema_path())
         if len(parts) == 1 and parts[0] in VIEWER_FILES:
             viewer_file = _safe_child(self.static_dir, parts)
             if viewer_file is not None:
@@ -95,6 +104,9 @@ def create_server(
     resolved_static = static_dir.resolve()
     if not (resolved_static / "index.html").is_file():
         raise ReporterConfigError(f"Static viewer assets missing in {resolved_static}")
+
+    if not shipped_schema_path().is_file():
+        raise ReporterConfigError("The livingproof-results package does not ship its run schema.")
 
     handler = partial(
         ReporterRequestHandler,
