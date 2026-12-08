@@ -90,5 +90,9 @@ The standing org rule also applies: `>=` floors state true minimums, and only `u
 Exit codes for `assemble`:
 
 - `0` — the directory was written.
-- `1` — refused. The results folder does not conform, a path is a symlink, `DIR` and `OUT` overlap, or `OUT` is not empty and not a previous assemble. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
+- `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
 - `2` — usage error, reported by Click.
+
+An existing directory is replaced only when it is empty, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, and the directory conforms. A results folder passed as `--output` is left unchanged.
+
+If assemble is killed while it swaps the new directory into place, `OUT` can be absent for a moment. A hidden directory whose name is `.` plus the output name plus `.assemble-` or `.replaced-` may remain beside it. Those directories are safe to delete.
