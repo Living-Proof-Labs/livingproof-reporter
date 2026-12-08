@@ -90,7 +90,7 @@ The standing org rule also applies: `>=` floors state true minimums, and only `u
 Exit codes for `assemble`:
 
 - `0` — the directory was written.
-- `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
+- `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, the output path ends in `..`, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
 - `2` — usage error, reported by Click.
 
 An existing directory is replaced only when it is empty, when it holds only a regular `.nojekyll` file, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, a regular `.nojekyll` file may also be present, and the directory conforms. A previous assemble that has no `.nojekyll` file, such as one written by an older release, is still replaced. A `.nojekyll` directory or symlink is refused. A directory that holds only other dotfiles, such as `.git/` or `.env`, is left unchanged. A results folder passed as `--output` is left unchanged.

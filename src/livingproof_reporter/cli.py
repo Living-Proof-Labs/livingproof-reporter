@@ -90,10 +90,10 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     Exit codes:
     0  success
     1  refused: the results folder does not conform, a path is a symlink,
-       the output path climbs through a missing directory, DIR and OUT overlap,
-       OUT is not an empty or conforming previous assemble, or a filesystem
-       error stopped the write. stderr's first line names the reason, then one
-       problem per line.
+       the output path climbs through a missing directory, the output path
+       ends in .., DIR and OUT overlap, OUT is not an empty or conforming
+       previous assemble, or a filesystem error stopped the write. stderr's
+       first line names the reason, then one problem per line.
     2  usage error, as Click reports it (missing flags or a path of the wrong type)
 
     If the process is killed during the swap, OUT can be missing for a moment.

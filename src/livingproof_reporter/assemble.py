@@ -57,6 +57,7 @@ def assemble(results_dir: Path, output: Path) -> Path:
     """
     results_dir = Path(results_dir)
     output = Path(output)
+    _refuse_output_ending_in_dotdot(output)
     _refuse_symlinks(results_dir, output)
     _refuse_output_climbs_through_missing(output)
     _refuse_overlap(results_dir, output)
@@ -174,6 +175,21 @@ def _refuse_output_climbs_through_missing(output: Path) -> None:
         if cursor.parent == cursor:
             break
         cursor = cursor.parent
+
+
+def _refuse_output_ending_in_dotdot(output: Path) -> None:
+    """Refuse a raw ``--output`` whose final path part is ``..``.
+
+    The final part is read before the path is normalised and before any
+    directory, staging directory, or backup is created. ``A/runs/..`` would
+    otherwise build the replacement inside ``A``.
+    """
+    if output.name != "..":
+        return
+    raise AssembleError(
+        "Refusing an output path.",
+        [f"--output {output} ends in '..'."],
+    )
 
 
 def _refuse_unreplaceable(output: Path) -> None:

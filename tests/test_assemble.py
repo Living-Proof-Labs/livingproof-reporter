@@ -709,6 +709,39 @@ def test_output_dotdot_through_missing_directory_exits_1(tmp_path, monkeypatch):
     assert not (tmp_path / "out").exists()
 
 
+def _assemble_strays(parent: Path) -> list[str]:
+    return sorted(
+        entry.name
+        for entry in parent.iterdir()
+        if ".assemble-" in entry.name or ".replaced-" in entry.name
+    )
+
+
+def test_output_ending_in_dotdot_is_refused_before_staging(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    assembled = tmp_path / "A"
+    assert _invoke(folder, assembled).exit_code == 0
+    before = _snapshot(assembled)
+    folder_before = _snapshot(folder)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(
+        report,
+        ["assemble", "--results-dir", str(folder), "--output", "A/runs/.."],
+    )
+    stderr = _stderr(result)
+    lines = stderr.splitlines()
+    assert result.exit_code == 1
+    assert lines[0] == "Error: Refusing an output path."
+    assert any(line == "--output A/runs/.. ends in '..'." for line in lines[1:])
+    assert "Device or resource busy" not in stderr
+    assert "Traceback" not in stderr
+    assert _snapshot(assembled) == before
+    assert _snapshot(folder) == folder_before
+    assert _assemble_strays(tmp_path) == []
+    assert _assemble_strays(assembled) == []
+    assert _assemble_strays(assembled / "runs") == []
+
+
 def test_oserror_during_assemble_exits_1_with_a_reason(tmp_path, monkeypatch):
     folder = copy_golden(tmp_path / "golden")
     out = tmp_path / "out"
