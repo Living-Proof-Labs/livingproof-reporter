@@ -82,3 +82,13 @@ The viewer reads runs through the `livingproof-results` contract: `serve` also s
 Older runs are no longer read. Flat run files (`runs/<id>.json`, listed in `index.json` by `path`) and runs in the 1.0.0 format are dropped: the viewer still lists them, but opening one shows that it is not supported. Re-run the trial with a current `livingproof-verifier` to get a `runs/<id>/run.json` run folder.
 
 The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.
+
+## Commands
+
+`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` serves a results folder on loopback HTTP.
+
+Exit codes for `assemble`:
+
+- `0` — the directory was written.
+- `1` — refused. The results folder does not conform, a path is a symlink, `DIR` and `OUT` overlap, or `OUT` is not empty and not a previous assemble. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
+- `2` — usage error, reported by Click.
