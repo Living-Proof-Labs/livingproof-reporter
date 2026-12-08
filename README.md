@@ -82,3 +82,17 @@ The viewer reads runs through the `livingproof-results` contract: `serve` also s
 Older runs are no longer read. Flat run files (`runs/<id>.json`, listed in `index.json` by `path`) and runs in the 1.0.0 format are dropped: the viewer still lists them, but opening one shows that it is not supported. Re-run the trial with a current `livingproof-verifier` to get a `runs/<id>/run.json` run folder.
 
 The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.
+
+## Commands
+
+`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` serves a results folder on loopback HTTP.
+
+Exit codes for `assemble`:
+
+- `0` — the directory was written.
+- `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
+- `2` — usage error, reported by Click.
+
+An existing directory is replaced only when it is empty, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, and the directory conforms. A results folder passed as `--output` is left unchanged.
+
+If assemble is killed while it swaps the new directory into place, `OUT` can be absent for a moment. A hidden directory whose name is `.` plus the output name plus `.assemble-` or `.replaced-` may remain beside it. Those directories are safe to delete.
