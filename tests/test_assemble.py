@@ -178,6 +178,7 @@ def test_output_file_list_matches_viewer_schema_and_golden_run(tmp_path):
     files = _files(out)
     run = open_run(folder / "runs" / GOLDEN_RUN_ID)
     expected = set(VIEWER_FILES) | {
+        ".nojekyll",
         "run.schema.json",
         "index.json",
         f"runs/{GOLDEN_RUN_ID}/run.json",
@@ -185,6 +186,7 @@ def test_output_file_list_matches_viewer_schema_and_golden_run(tmp_path):
     for artifact in run.artifacts:
         expected.add(f"runs/{GOLDEN_RUN_ID}/{artifact.path}")
     assert set(files) == expected
+    assert files[".nojekyll"] == b""
     for name in VIEWER_FILES:
         assert files[name] == read_static_file(name)
     assert files["run.schema.json"] == schema_text().encode("utf-8")
@@ -300,6 +302,151 @@ def test_replaces_an_empty_output_directory(tmp_path):
     assert result.exit_code == 0, _stderr(result)
     assert (out / "index.html").is_file()
     assert (out / "runs" / GOLDEN_RUN_ID / "run.json").is_file()
+
+
+def test_replaces_a_previous_assemble_that_has_nojekyll(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    marker = out / ".nojekyll"
+    marker.write_bytes(b"")
+    before = _snapshot(folder)
+    result = _invoke(folder, out)
+    assert result.exit_code == 0, _stderr(result)
+    assert marker.is_file()
+    assert not marker.is_symlink()
+    assert marker.read_bytes() == b""
+    assert (out / "index.html").is_file()
+    assert (out / "runs" / GOLDEN_RUN_ID / "run.json").is_file()
+    assert _snapshot(folder) == before
+
+
+def test_replaces_a_previous_assemble_without_nojekyll(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    marker = out / ".nojekyll"
+    if marker.is_symlink() or marker.exists():
+        marker.unlink()
+    before = _snapshot(folder)
+    result = _invoke(folder, out)
+    assert result.exit_code == 0, _stderr(result)
+    assert marker.is_file()
+    assert marker.read_bytes() == b""
+    assert (out / "index.html").is_file()
+    assert _snapshot(folder) == before
+
+
+def test_replaces_output_that_holds_only_nojekyll(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / ".nojekyll").write_bytes(b"")
+    result = _invoke(folder, out)
+    assert result.exit_code == 0, _stderr(result)
+    marker = out / ".nojekyll"
+    assert marker.is_file()
+    assert not marker.is_symlink()
+    assert marker.read_bytes() == b""
+    assert (out / "index.html").is_file()
+    assert (out / "runs" / GOLDEN_RUN_ID / "run.json").is_file()
+
+
+def test_refuses_a_nojekyll_directory(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    marker = out / ".nojekyll"
+    if marker.is_symlink() or marker.exists():
+        marker.unlink()
+    marker.mkdir()
+    (marker / "keep.txt").write_text("keep\n", encoding="utf-8")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in stderr
+    assert ".nojekyll" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert (marker / "keep.txt").is_file()
+
+
+def test_refuses_a_lone_nojekyll_directory(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    out.mkdir()
+    marker = out / ".nojekyll"
+    marker.mkdir()
+    (marker / "keep.txt").write_text("keep\n", encoding="utf-8")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in stderr
+    assert ".nojekyll" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+
+
+def test_refuses_a_nojekyll_symlink(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    marker = out / ".nojekyll"
+    if marker.is_symlink() or marker.exists():
+        marker.unlink()
+    marker.symlink_to("index.html")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in stderr
+    assert ".nojekyll is a symlink." in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert marker.is_symlink()
+    assert os.readlink(marker) == "index.html"
+
+
+def test_refuses_output_that_holds_only_a_git_directory(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    folder_before = _snapshot(folder)
+    out = tmp_path / "out"
+    out.mkdir()
+    git = out / ".git"
+    git.mkdir()
+    (git / "HEAD").write_bytes(b"ref: refs/heads/main\n")
+    (git / "config").write_bytes(b"[core]\n")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert stderr.splitlines()[0].startswith("Error:")
+    assert "Refusing to replace the output directory." in stderr
+    assert ".git" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert (git / "HEAD").read_bytes() == b"ref: refs/heads/main\n"
+    assert _snapshot(folder) == folder_before
+    _no_dot_entries(tmp_path)
+
+
+def test_refuses_output_that_holds_only_an_env_file(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    out.mkdir()
+    env = out / ".env"
+    env.write_bytes(b"SECRET=1\n")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in stderr
+    assert ".env" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert env.read_bytes() == b"SECRET=1\n"
 
 
 def test_creates_missing_output_parents(tmp_path):
@@ -560,6 +707,39 @@ def test_output_dotdot_through_missing_directory_exits_1(tmp_path, monkeypatch):
     assert "Traceback" not in stderr
     assert not (tmp_path / "nonexist").exists()
     assert not (tmp_path / "out").exists()
+
+
+def _assemble_strays(parent: Path) -> list[str]:
+    return sorted(
+        entry.name
+        for entry in parent.iterdir()
+        if ".assemble-" in entry.name or ".replaced-" in entry.name
+    )
+
+
+def test_output_ending_in_dotdot_is_refused_before_staging(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    assembled = tmp_path / "A"
+    assert _invoke(folder, assembled).exit_code == 0
+    before = _snapshot(assembled)
+    folder_before = _snapshot(folder)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(
+        report,
+        ["assemble", "--results-dir", str(folder), "--output", "A/runs/.."],
+    )
+    stderr = _stderr(result)
+    lines = stderr.splitlines()
+    assert result.exit_code == 1
+    assert lines[0] == "Error: Refusing an output path."
+    assert any(line == "--output A/runs/.. ends in '..'." for line in lines[1:])
+    assert "Device or resource busy" not in stderr
+    assert "Traceback" not in stderr
+    assert _snapshot(assembled) == before
+    assert _snapshot(folder) == folder_before
+    assert _assemble_strays(tmp_path) == []
+    assert _assemble_strays(assembled) == []
+    assert _assemble_strays(assembled / "runs") == []
 
 
 def test_oserror_during_assemble_exits_1_with_a_reason(tmp_path, monkeypatch):

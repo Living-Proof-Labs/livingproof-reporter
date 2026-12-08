@@ -68,27 +68,32 @@ def serve_command(results_dir: Path, host: str, port: int):
     required=True,
     type=click.Path(file_okay=False, path_type=Path),
     help=(
-        "Directory to write. Created if absent. Replaced when empty, or when it "
-        "is a conforming previous assemble."
+        "Directory to write. Created if absent. Replaced when empty, when it "
+        "holds only a regular .nojekyll file, or when it is a conforming "
+        "previous assemble."
     ),
 )
 def assemble_command(results_dir: Path, output: Path) -> None:
     """Copy the viewer and a results folder into one static directory.
 
-    stdout on success is the resolved OUT path and nothing else.
+    stdout on success is the resolved OUT path and nothing else. The directory
+    also contains an empty .nojekyll file.
 
-    An existing OUT is replaced only when it is empty, or when it has every
-    viewer file, run.schema.json, index.json and runs/ and that directory
-    conforms. Any other existing directory is left unchanged.
+    An existing OUT is replaced only when it is empty, when it holds only a
+    regular .nojekyll file, or when it has every viewer file, run.schema.json,
+    index.json and runs/ and that directory conforms. A regular .nojekyll file
+    may sit beside those names. A .nojekyll directory or symlink, a directory
+    that holds only other dotfiles, and any other existing directory are left
+    unchanged.
 
     \b
     Exit codes:
     0  success
     1  refused: the results folder does not conform, a path is a symlink,
-       the output path climbs through a missing directory, DIR and OUT overlap,
-       OUT is not an empty or conforming previous assemble, or a filesystem
-       error stopped the write. stderr's first line names the reason, then one
-       problem per line.
+       the output path climbs through a missing directory, the output path
+       ends in .., DIR and OUT overlap, OUT is not an empty or conforming
+       previous assemble, or a filesystem error stopped the write. stderr's
+       first line names the reason, then one problem per line.
     2  usage error, as Click reports it (missing flags or a path of the wrong type)
 
     If the process is killed during the swap, OUT can be missing for a moment.
