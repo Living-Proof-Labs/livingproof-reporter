@@ -409,6 +409,46 @@ def test_refuses_a_nojekyll_symlink(tmp_path):
     assert os.readlink(marker) == "index.html"
 
 
+def test_refuses_output_that_holds_only_a_git_directory(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    folder_before = _snapshot(folder)
+    out = tmp_path / "out"
+    out.mkdir()
+    git = out / ".git"
+    git.mkdir()
+    (git / "HEAD").write_bytes(b"ref: refs/heads/main\n")
+    (git / "config").write_bytes(b"[core]\n")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert stderr.splitlines()[0].startswith("Error:")
+    assert "Refusing to replace the output directory." in stderr
+    assert ".git" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert (git / "HEAD").read_bytes() == b"ref: refs/heads/main\n"
+    assert _snapshot(folder) == folder_before
+    _no_dot_entries(tmp_path)
+
+
+def test_refuses_output_that_holds_only_an_env_file(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    out.mkdir()
+    env = out / ".env"
+    env.write_bytes(b"SECRET=1\n")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in stderr
+    assert ".env" in stderr
+    assert "Traceback" not in stderr
+    assert _tree_bytes(out) == before
+    assert env.read_bytes() == b"SECRET=1\n"
+
+
 def test_creates_missing_output_parents(tmp_path):
     folder = copy_golden(tmp_path / "golden")
     out = tmp_path / "nested" / "site"
