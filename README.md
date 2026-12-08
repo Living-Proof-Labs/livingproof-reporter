@@ -1,6 +1,6 @@
 # livingproof-reporter
 
-Status: design only. Agreed in discussion on 2026-12-07 and not yet approved to build. Nothing described here is built, released or installable.
+Status: the static viewer and `serve` under `livingproof report` are released in this package. Each GitHub release attaches `livingproof-reporter-viewer-<version>.tar.gz` beside the wheel and sdist. That tarball is not published to PyPI.
 
 ## Scope
 
@@ -8,11 +8,11 @@ Display saved results and synchronized evidence in a browser. Read JSON at view 
 
 ## Technology
 
-Static HTML, CSS and JavaScript. Ship a versioned bundle; no server runtime.
+Static HTML, CSS and JavaScript. The versioned bundle is the GitHub release tarball of those static files, with no server runtime inside it.
 
 ## Role in Living Proof
 
-Reporter will be the static viewer. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update will also improve the display of old runs. It will ship as a release tarball that is copied into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` will be this package's plugin command (#1).
+Reporter is the static viewer. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update will also improve the display of old runs. It ships as a GitHub release tarball for copying into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` is this package's plugin command (#1).
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 
 - **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code will write `index.json`, and the viewer will read it first, then fetch the runs it lists.
 - **Run result and evaluator results** (to consume): evaluator runtime views will ship with their evaluators and will be assembled next to this viewer.
-- **Viewer bundle** (to produce): a versioned release tarball of static files.
+- **Viewer bundle** (produced): a versioned GitHub release tarball of the static viewer files. It is not published to PyPI.
 
 ## Relationships
 
@@ -68,7 +68,7 @@ sequenceDiagram
 
 ## Design decisions
 
-These were agreed in discussion on 2026-12-07. They are the intended design. None of it is built yet.
+These were agreed in discussion on 2026-12-07. The static viewer, `serve`, and the viewer release tarball are built. The remaining points are the intended design and are not all built yet.
 
 - **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>/run.json` with that run's files beside it, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Because the index can be rebuilt at any time, it will never be the source of truth.
 - **Each run will have a UUIDv7 id.** UUIDv7 ids are ordered by time, so runs will sort without a lookup. A run file will say what ran and its provenance, but never where it is stored. The results tool will turn the id into a location.
