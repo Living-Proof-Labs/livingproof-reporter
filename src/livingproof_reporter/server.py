@@ -12,9 +12,10 @@ from urllib.parse import unquote, urlsplit
 
 from livingproof_results import schema_text
 
+from .viewer import SCHEMA_FILE, VIEWER_FILES
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-VIEWER_FILES = frozenset({"index.html", "app.js", "run-files.js", "style.css"})
-SCHEMA_URL_PATH = "run.schema.json"
+SCHEMA_URL_PATH = SCHEMA_FILE
 
 
 class ReporterConfigError(ValueError):

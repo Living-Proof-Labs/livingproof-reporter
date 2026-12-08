@@ -11,12 +11,13 @@ from packaging.requirements import Requirement
 from livingproof_reporter.cli import report
 
 
-def test_report_help_exposes_only_serve():
+def test_report_help_exposes_serve_and_assemble():
     runner = CliRunner()
     result = runner.invoke(report, ["--help"])
     assert result.exit_code == 0
     assert "serve" in result.output
-    assert list(report.commands) == ["serve"]
+    assert "assemble" in result.output
+    assert list(report.commands) == ["serve", "assemble"]
 
 
 def test_report_serve_help():

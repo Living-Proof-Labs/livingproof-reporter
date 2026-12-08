@@ -6,6 +6,7 @@ from pathlib import Path
 import click
 
 from . import __version__
+from .assemble import AssembleError, assemble
 from .server import ReporterConfigError, create_server
 
 
@@ -51,3 +52,42 @@ def serve_command(results_dir: Path, host: str, port: int):
         pass
     finally:
         server.server_close()
+
+
+@report.command("assemble")
+@click.option(
+    "--results-dir",
+    "results_dir",
+    required=True,
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Path to the local results directory containing index.json and runs/.",
+)
+@click.option(
+    "--output",
+    "output",
+    required=True,
+    type=click.Path(file_okay=False, path_type=Path),
+    help="Directory to write. Created if absent. Replaced when empty or a previous assemble.",
+)
+def assemble_command(results_dir: Path, output: Path) -> None:
+    """Copy the viewer and a results folder into one static directory.
+
+    stdout on success is the resolved OUT path and nothing else.
+
+    \b
+    Exit codes:
+    0  success
+    1  refused: the results folder does not conform, a path is a symlink,
+       DIR and OUT overlap, or OUT is not an empty or previous assemble.
+       stderr's first line names the reason, then one problem per line.
+    2  usage error, as Click reports it (missing flags or a path of the wrong type)
+
+    \b
+    Example:
+      livingproof report assemble --results-dir DIR --output OUT
+    """
+    try:
+        written = assemble(results_dir, output)
+    except AssembleError as exc:
+        raise click.ClickException("\n".join([exc.reason, *exc.problems])) from exc
+    click.echo(str(written))
