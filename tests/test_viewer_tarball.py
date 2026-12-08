@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -346,6 +347,61 @@ def test_tag_must_match_the_release_version(tmp_path, release_version):
     write_stubs(dist, release_version)
     with pytest.raises(ValueError, match="does not match"):
         viewer.build(release_version, "v0.0.0", dist, STATIC)
+
+
+def test_uv_build_dist_gitignore_is_packaged(tmp_path, release_version):
+    """The release command is `uv build --out-dir`, which writes dist/.gitignore."""
+    uv = shutil.which("uv")
+    assert uv, "uv is required to build the release distributions"
+    dist = tmp_path / "dist"
+    env = os.environ.copy()
+    # The release job checks out the tag, so the built version is stable.
+    # This stand-in gives those same wheel and sdist names without cutting a tag.
+    env["SETUPTOOLS_SCM_PRETEND_VERSION"] = release_version
+    env.pop("SOURCE_DATE_EPOCH", None)
+    completed = subprocess.run(
+        [uv, "build", "--out-dir", str(dist)],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    gitignore = dist / ".gitignore"
+    assert gitignore.is_file() and not gitignore.is_symlink()
+    assert (dist / viewer.wheel_name(release_version)).is_file()
+    assert (dist / viewer.sdist_name(release_version)).is_file()
+    archive = run_tool(dist, release_version, env=env)
+    assert archive.is_file()
+    assert ".gitignore" not in (dist / "SHA256SUMS").read_text(encoding="utf-8")
+    assert gitignore.is_file()
+
+
+def test_only_a_regular_dist_gitignore_is_skipped(tmp_path, release_version):
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    (dist / ".gitignore").write_text("*\n", encoding="utf-8")
+    viewer.build(release_version, f"v{release_version}", dist, STATIC)
+    assert ".gitignore" not in (dist / "SHA256SUMS").read_text(encoding="utf-8")
+
+    (dist / ".gitkeep").write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"Unexpected file in dist: \.gitkeep"):
+        viewer.build(release_version, f"v{release_version}", dist, STATIC)
+
+
+def test_refuses_a_symlink_or_directory_named_gitignore(tmp_path, release_version):
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    wheel = dist / viewer.wheel_name(release_version)
+    (dist / ".gitignore").symlink_to(wheel)
+    with pytest.raises(ValueError, match="symlink"):
+        viewer.build(release_version, f"v{release_version}", dist, STATIC)
+
+    (dist / ".gitignore").unlink()
+    (dist / ".gitignore").mkdir()
+    with pytest.raises(ValueError, match="non-file"):
+        viewer.build(release_version, f"v{release_version}", dist, STATIC)
 
 
 def test_refuses_symlink_in_static_directory(tmp_path, release_version):

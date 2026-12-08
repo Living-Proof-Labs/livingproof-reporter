@@ -31,6 +31,9 @@ WHEEL_NAME = re.compile(
 )
 # ustar stores mtime in 11 octal digits. The high bit is reserved.
 USTAR_MTIME_LIMIT = 8**11
+# uv build writes this into --out-dir. It is not a release asset. Every other
+# name in that directory, including other dotfiles, is refused.
+DIST_GITIGNORE = ".gitignore"
 
 
 def require(condition: bool, message: str) -> None:
@@ -158,6 +161,8 @@ def require_dist(dist_dir: Path, version: str) -> None:
     for path in dist_dir.iterdir():
         require(not path.is_symlink(), f"Refusing symlink in dist: {path.name}")
         require(path.is_file(), f"Refusing non-file in dist: {path.name}")
+        if path.name == DIST_GITIGNORE:
+            continue
         require(path.name in allowed, f"Unexpected file in dist: {path.name}")
         found.add(path.name)
     for name in (wheel_name(version), sdist_name(version)):
