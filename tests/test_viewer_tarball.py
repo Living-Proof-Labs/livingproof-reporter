@@ -154,6 +154,23 @@ def job_body(text: str, name: str) -> str:
     return "\n".join(lines[start:end])
 
 
+def step_body(job: str, name: str) -> str:
+    lines = job.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == f"- name: {name}":
+            start = index
+            break
+    assert start is not None, name
+    end = len(lines)
+    for index in range(start + 1, len(lines)):
+        stripped = lines[index].strip()
+        if stripped.startswith(("- name:", "- id:", "- uses:")):
+            end = index
+            break
+    return "\n".join(lines[start:end])
+
+
 def run_scripts(job: str) -> list[str]:
     lines = job.splitlines()
     scripts: list[str] = []
@@ -236,12 +253,19 @@ def test_sha256sums_lists_the_viewer_tarball_once(tmp_path, release_version):
 
 
 def test_release_package_job_calls_viewer_tarball_tool():
-    scripts = run_scripts(job_body(workflow_text(), "package"))
-    tool_scripts = [script for script in scripts if "tools/viewer_tarball.py" in script]
-    assert len(tool_scripts) == 1
-    script = tool_scripts[0]
-    assert "needs.release.outputs.version" in script
-    assert "needs.release.outputs.git-tag" in script
+    step = step_body(
+        job_body(workflow_text(), "package"),
+        "Build tagged wheel, source archive, viewer tarball, and checksums",
+    )
+    assert "VERSION: ${{ needs.release.outputs.version }}" in step
+    assert "TAG: ${{ needs.release.outputs.git-tag }}" in step
+    scripts = run_scripts(step)
+    assert len(scripts) == 1
+    script = scripts[0]
+    assert "tools/viewer_tarball.py" in script
+    assert '--version "$VERSION"' in script
+    assert '--tag "$TAG"' in script
+    assert "needs.release.outputs." not in script
     assert "uv build --out-dir dist" in script
     assert "sha256sum" not in script
     assert "> SHA256SUMS" not in script
@@ -251,6 +275,7 @@ def test_release_package_job_calls_viewer_tarball_tool():
 def test_release_publish_assets_cover_the_viewer_tarball(release_version):
     publish = job_body(workflow_text(), "publish")
     assert "sha256sum --strict -c SHA256SUMS" in publish
+    assert "Verify wheel, source, and viewer tarball checksums" in publish
     patterns = publish_asset_patterns(workflow_text())
     archive = f"dist/{viewer.archive_name(release_version)}"
     sdist = f"dist/{viewer.sdist_name(release_version)}"
@@ -413,3 +438,48 @@ def test_refuses_symlink_in_static_directory(tmp_path, release_version):
     write_stubs(dist, release_version)
     with pytest.raises(ValueError, match="symlink"):
         viewer.build(release_version, f"v{release_version}", dist, static)
+
+
+def test_refuses_dotfile_in_static_directory(tmp_path, release_version):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_bytes(b"<html></html>")
+    (static / ".gitignore").write_text("*\n", encoding="utf-8")
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    with pytest.raises(ValueError, match="dotfile"):
+        viewer.build(release_version, f"v{release_version}", dist, static)
+
+
+def test_refuses_bytecode_in_static_directory(tmp_path, release_version):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_bytes(b"<html></html>")
+    (static / "app.pyc").write_bytes(b"bytecode")
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    with pytest.raises(ValueError, match="bytecode"):
+        viewer.build(release_version, f"v{release_version}", dist, static)
+
+
+def test_refuses_subdirectory_in_static_directory(tmp_path, release_version):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_bytes(b"<html></html>")
+    (static / "vendor").mkdir()
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    with pytest.raises(ValueError, match="flat set"):
+        viewer.build(release_version, f"v{release_version}", dist, static)
+
+
+def test_refuses_a_wheel_for_a_different_version(tmp_path, release_version):
+    major, minor, patch = (int(part) for part in release_version.split("."))
+    other = f"{major}.{minor}.{patch + 1}"
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    wrong = viewer.wheel_name(other)
+    (dist / wrong).write_bytes(b"wheel")
+    (dist / viewer.sdist_name(release_version)).write_bytes(b"sdist")
+    with pytest.raises(ValueError, match=re.escape(f"Unexpected file in dist: {wrong}")):
+        viewer.build(release_version, f"v{release_version}", dist, STATIC)

@@ -172,9 +172,6 @@ def require_dist(dist_dir: Path, version: str) -> None:
 def build(version: str, tag: str, dist_dir: Path, static_dir: Path) -> Path:
     version = require_version(version)
     require(tag == f"v{version}", f"Tag {tag!r} does not match release version {version!r}")
-    require(
-        version_from_wheel_name(wheel_name(version)) == version, "Wheel name dropped the version"
-    )
     require_dist(dist_dir, version)
     archive = dist_dir / archive_name(version)
     write_tarball(archive, collect_static(static_dir), archive_mtime())
