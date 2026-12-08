@@ -50,11 +50,17 @@ def test_reporter_reads_the_golden_results_folder(tmp_path):
 def _assert_livingproof_results_floor(requirement: Requirement) -> None:
     assert requirement.name == "livingproof-results"
     assert "2.0.9" not in requirement.specifier
-    assert any(
-        spec.operator in {">", ">=", "==", "===", "~="}
-        and Version(spec.version) >= MINIMUM_LIVINGPROOF_RESULTS_VERSION
-        for spec in requirement.specifier
-    ), f"Expected livingproof-results floor >= 2.1.0, got {requirement.specifier!r}"
+    specifiers = list(requirement.specifier)
+    assert len(specifiers) == 1, (
+        f"Expected exactly one livingproof-results specifier, got {requirement.specifier!r}"
+    )
+    specifier = specifiers[0]
+    assert specifier.operator == ">=", (
+        f"Expected a livingproof-results '>=' floor, got {requirement.specifier!r}"
+    )
+    assert Version(specifier.version) >= MINIMUM_LIVINGPROOF_RESULTS_VERSION, (
+        f"Expected livingproof-results floor >= 2.1.0, got {requirement.specifier!r}"
+    )
 
 
 def test_livingproof_results_floor_is_2_1_0():
@@ -70,7 +76,6 @@ def test_livingproof_results_floor_is_2_1_0():
         "livingproof-results>=2.1.0",
         "livingproof-results>=2.2.0",
         "livingproof-results>=3.0.0",
-        "livingproof-results>=2.1.0,<3.0.0",
     ],
 )
 def test_livingproof_results_floor_accepts_higher_floors(spec: str) -> None:
@@ -84,6 +89,11 @@ def test_livingproof_results_floor_accepts_higher_floors(spec: str) -> None:
         "livingproof-results>=2.0.9",
         "livingproof-results>=2.0.0",
         "livingproof-results!=2.0.9",
+        "livingproof-results>=2.1.0,<3.0.0",
+        "livingproof-results==2.1.0",
+        "livingproof-results==2.2.0",
+        "livingproof-results===2.1.0",
+        "livingproof-results>=2.1.0,<=2.1.0",
     ],
 )
 def test_livingproof_results_floor_rejects_missing_or_lower_floors(spec: str) -> None:
