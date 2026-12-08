@@ -85,7 +85,7 @@ The standing org rule also applies: `>=` floors state true minimums, and only `u
 
 ## Commands
 
-`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` serves a results folder on loopback HTTP.
+`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory and writes an empty `.nojekyll` file at its root, so GitHub Pages serves the directory as static files. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` serves a results folder on loopback HTTP.
 
 Exit codes for `assemble`:
 
@@ -93,6 +93,6 @@ Exit codes for `assemble`:
 - `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
 - `2` — usage error, reported by Click.
 
-An existing directory is replaced only when it is empty, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, and the directory conforms. A results folder passed as `--output` is left unchanged.
+An existing directory is replaced only when it is empty, when it holds only a regular `.nojekyll` file, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, a regular `.nojekyll` file may also be present, and the directory conforms. A previous assemble that has no `.nojekyll` file, such as one written by an older release, is still replaced. A `.nojekyll` directory or symlink is refused. A directory that holds only other dotfiles, such as `.git/` or `.env`, is left unchanged. A results folder passed as `--output` is left unchanged.
 
 If assemble is killed while it swaps the new directory into place, `OUT` can be absent for a moment. A hidden directory whose name is `.` plus the output name plus `.assemble-` or `.replaced-` may remain beside it. Those directories are safe to delete.
