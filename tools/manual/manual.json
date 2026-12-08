@@ -1,0 +1,37 @@
+{
+  "repository": "livingproof-reporter",
+  "title": "Living Proof Reporter",
+  "kind": "cli",
+  "program": "livingproof-reporter",
+  "contract_sections": [
+    "Contracts",
+    "Commands"
+  ],
+  "api_modules": [
+    "src/livingproof_reporter/assemble.py"
+  ],
+  "contract_see_also": [
+    {
+      "title": "Living Proof Results",
+      "url": "https://docs.livingprooflabs.com/livingproof-results/",
+      "scope": "owns the run.json schema, the runs/<id>/ folder layout and index.json that the viewer reads."
+    }
+  ],
+  "related": [
+    {
+      "title": "Living Proof Results",
+      "url": "https://docs.livingprooflabs.com/livingproof-results/",
+      "scope": "Defines the result format and storage interface."
+    },
+    {
+      "title": "Living Proof Verifier",
+      "url": "https://docs.livingprooflabs.com/livingproof-verifier/",
+      "scope": "Produces verification results and evidence."
+    },
+    {
+      "title": "Report Action",
+      "url": "https://docs.livingprooflabs.com/report-action/",
+      "scope": "Publishes reports from stored verification results."
+    }
+  ]
+}
