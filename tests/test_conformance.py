@@ -8,13 +8,15 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
 
+import pytest
 from livingproof_results import GOLDEN_RUN_ID, assert_conforms, copy_golden, run_ids
 from packaging.requirements import Requirement
-from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 from livingproof_reporter.server import create_server
 
 ROOT = Path(__file__).resolve().parents[1]
+MINIMUM_LIVINGPROOF_RESULTS_VERSION = Version("2.1.0")
 
 
 def _serve(results_dir: Path) -> None:
@@ -45,11 +47,48 @@ def test_reporter_reads_the_golden_results_folder(tmp_path):
     _serve(folder)
 
 
+def _assert_livingproof_results_floor(requirement: Requirement) -> None:
+    assert requirement.name == "livingproof-results"
+    assert "2.0.9" not in requirement.specifier
+    assert any(
+        spec.operator in {">", ">=", "==", "===", "~="}
+        and Version(spec.version) >= MINIMUM_LIVINGPROOF_RESULTS_VERSION
+        for spec in requirement.specifier
+    ), f"Expected livingproof-results floor >= 2.1.0, got {requirement.specifier!r}"
+
+
 def test_livingproof_results_floor_is_2_1_0():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     requirements = [Requirement(dep) for dep in data["project"]["dependencies"]]
     (requirement,) = [item for item in requirements if item.name == "livingproof-results"]
-    assert requirement.specifier == SpecifierSet(">=2.1.0")
+    _assert_livingproof_results_floor(requirement)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "livingproof-results>=2.1.0",
+        "livingproof-results>=2.2.0",
+        "livingproof-results>=3.0.0",
+        "livingproof-results>=2.1.0,<3.0.0",
+    ],
+)
+def test_livingproof_results_floor_accepts_higher_floors(spec: str) -> None:
+    _assert_livingproof_results_floor(Requirement(spec))
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "livingproof-results",
+        "livingproof-results>=2.0.9",
+        "livingproof-results>=2.0.0",
+        "livingproof-results!=2.0.9",
+    ],
+)
+def test_livingproof_results_floor_rejects_missing_or_lower_floors(spec: str) -> None:
+    with pytest.raises(AssertionError):
+        _assert_livingproof_results_floor(Requirement(spec))
 
 
 def _record_assert_conforms(monkeypatch) -> list[Path]:
