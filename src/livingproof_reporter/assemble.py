@@ -23,6 +23,7 @@ from .viewer import SCHEMA_FILE, VIEWER_FILES, read_static_file
 
 RUNS_DIR = "runs"
 INDEX_FILE = "index.json"
+NOJEKYLL_FILE = ".nojekyll"
 ROOT_FILES = VIEWER_FILES | {SCHEMA_FILE, INDEX_FILE}
 
 
@@ -46,14 +47,17 @@ def additional_root_files() -> list[tuple[str, bytes]]:
 
 
 def assemble(results_dir: Path, output: Path) -> Path:
-    """Write the viewer and ``results_dir`` into ``output`` and return its real path.
+    """Write the viewer, an empty ``.nojekyll``, and ``results_dir`` into ``output``.
 
-    ``output`` is left byte-for-byte unchanged when this raises. A successful
-    repeat replaces ``output`` only when it is missing, empty, or already holds
-    nothing but this command's own top-level names.
+    Returns the real path of ``output``. ``output`` is left byte-for-byte
+    unchanged when this raises. A successful repeat replaces ``output`` only
+    when it is missing, empty, holds only a regular ``.nojekyll`` file, or is
+    a conforming previous assemble. A regular ``.nojekyll`` beside that
+    assemble is optional, so an older assemble that has none is still replaced.
     """
     results_dir = Path(results_dir)
     output = Path(output)
+    _refuse_output_ending_in_dotdot(output)
     _refuse_symlinks(results_dir, output)
     _refuse_output_climbs_through_missing(output)
     _refuse_overlap(results_dir, output)
@@ -101,6 +105,9 @@ def _populate(staging: Path, results_dir: Path) -> None:
                 [f"{name!r} cannot be placed at the root of the assembled directory."],
             )
         (staging / name).write_bytes(data)
+    # Written here, not through ``additional_root_files`` or
+    # ``_is_viewer_filename``: both reject dotfiles on purpose.
+    (staging / NOJEKYLL_FILE).write_bytes(b"")
     _copy_runs(staging, results_dir)
 
 
@@ -170,12 +177,30 @@ def _refuse_output_climbs_through_missing(output: Path) -> None:
         cursor = cursor.parent
 
 
+def _refuse_output_ending_in_dotdot(output: Path) -> None:
+    """Refuse a raw ``--output`` whose final path part is ``..``.
+
+    The final part is read before the path is normalised and before any
+    directory, staging directory, or backup is created. ``A/runs/..`` would
+    otherwise build the replacement inside ``A``.
+    """
+    if output.name != "..":
+        return
+    raise AssembleError(
+        "Refusing an output path.",
+        [f"--output {output} ends in '..'."],
+    )
+
+
 def _refuse_unreplaceable(output: Path) -> None:
     """Replace only an empty directory or a conforming previous assemble.
 
+    A directory that holds only a regular ``.nojekyll`` file counts as empty.
     A previous assemble has every viewer file, ``run.schema.json``,
     ``index.json`` and ``runs/``, and ``check_conformance`` accepts it. A
-    results folder, a partial copy, or extra files under ``runs/`` are refused.
+    regular ``.nojekyll`` beside those names is optional, including when an
+    older assemble has none. A ``.nojekyll`` directory or symlink, a results
+    folder, a partial copy, or extra files under ``runs/`` are refused.
     """
     if not _lexists(output):
         return
@@ -187,7 +212,7 @@ def _refuse_unreplaceable(output: Path) -> None:
             ["--output is not a directory."],
         )
     entries = sorted(output.iterdir(), key=lambda item: item.name)
-    if not entries:
+    if not entries or _only_regular_nojekyll(entries):
         return
     problems = _root_set_problems(entries)
     if problems:
@@ -201,8 +226,23 @@ def _refuse_unreplaceable(output: Path) -> None:
         ) from exc
 
 
+def _only_regular_nojekyll(entries: list[Path]) -> bool:
+    """True when ``entries`` is exactly one regular ``.nojekyll`` file."""
+    if len(entries) != 1:
+        return False
+    entry = entries[0]
+    if entry.name != NOJEKYLL_FILE or _is_symlink(entry):
+        return False
+    return stat.S_ISREG(entry.lstat().st_mode)
+
+
 def _root_set_problems(entries: list[Path]) -> list[str]:
-    """Problems when ``entries`` are not exactly one previous assemble."""
+    """Problems when ``entries`` are not one previous assemble.
+
+    A regular ``.nojekyll`` file is optional. A directory or symlink of that
+    name is refused, and the file is not required, so an older assemble that
+    has none still matches.
+    """
     required = ROOT_FILES | {RUNS_DIR}
     problems: list[str] = []
     names: set[str] = set()
@@ -216,6 +256,8 @@ def _root_set_problems(entries: list[Path]) -> list[str]:
         if name in ROOT_FILES and stat.S_ISREG(mode):
             continue
         if name == RUNS_DIR and stat.S_ISDIR(mode):
+            continue
+        if name == NOJEKYLL_FILE and stat.S_ISREG(mode):
             continue
         kind = "directory" if stat.S_ISDIR(mode) else "file"
         problems.append(f"unexpected {kind} {name!r}.")
