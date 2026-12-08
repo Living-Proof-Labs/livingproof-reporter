@@ -112,6 +112,7 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
                 "assert not list(entry_points(group='livingproof.capability.commands')); "
                 "cmd = eps[0].load(); "
                 "assert isinstance(cmd, click.Group), type(cmd); "
+                "assert sorted(cmd.commands) == ['assemble', 'serve'], sorted(cmd.commands); "
                 "print('ENTRY_POINT_OK')"
             ),
         ],
@@ -121,7 +122,10 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
 
     cli = bin_dir / "livingproof-reporter"
     assert "serve" in _run([cli, "--help"], tmp_path)
+    assert "assemble" in _run([cli, "--help"], tmp_path)
     assert "--results-dir" in _run([cli, "serve", "--help"], tmp_path)
+    assert "--results-dir" in _run([cli, "assemble", "--help"], tmp_path)
+    assert "--output" in _run([cli, "assemble", "--help"], tmp_path)
 
     proc = subprocess.Popen(
         [str(cli), "serve", "--results-dir", str(ROOT / "fixtures/local"), "--port", "0"],
