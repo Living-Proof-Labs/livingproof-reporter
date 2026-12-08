@@ -55,6 +55,32 @@ def _stderr(result) -> str:
     return result.stderr or ""
 
 
+def _tree_bytes(root: Path) -> tuple:
+    """Every relative path plus the bytes of each regular file."""
+    rows: list[tuple] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames.sort()
+        current = Path(dirpath)
+        rows.append(("dir", current.relative_to(root).as_posix()))
+        real_dirs: list[str] = []
+        for name in dirnames:
+            child = current / name
+            rel = child.relative_to(root).as_posix()
+            if child.is_symlink():
+                rows.append(("symlink-dir", rel, os.readlink(child)))
+            else:
+                real_dirs.append(name)
+        dirnames[:] = real_dirs
+        for name in sorted(filenames):
+            child = current / name
+            rel = child.relative_to(root).as_posix()
+            if child.is_symlink():
+                rows.append(("symlink", rel, os.readlink(child)))
+            else:
+                rows.append(("file", rel, child.read_bytes()))
+    return tuple(rows)
+
+
 def _files(root: Path) -> dict[str, bytes]:
     """Relative path to bytes. Symlinks are refused by the assertion."""
     found: dict[str, bytes] = {}
@@ -117,6 +143,8 @@ def test_assemble_help_lists_flags_and_exit_codes():
     assert "0  success" in result.output
     assert "1  refused" in result.output
     assert "2  usage error" in result.output
+    assert ".assemble-" in result.output
+    assert "safe to delete" in result.output
 
 
 def test_usage_error_exits_2(tmp_path):
@@ -455,6 +483,104 @@ def test_refuses_the_same_directory_for_input_and_output(tmp_path):
     assert result.exit_code == 1
     assert "--output is the same directory as --results-dir." in _stderr(result)
     assert _snapshot(folder) == before
+
+
+def test_refuses_to_replace_a_conforming_results_folder(tmp_path):
+    source = copy_golden(tmp_path / "source")
+    out = copy_golden(tmp_path / "out")
+    before = _tree_bytes(out)
+    result = _invoke(source, out)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in _stderr(result)
+    assert "Traceback" not in _stderr(result)
+    assert _tree_bytes(out) == before
+
+
+def test_refuses_swapped_results_dir_and_output(tmp_path):
+    live = copy_golden(tmp_path / "live")
+    previous = tmp_path / "previous"
+    assert _invoke(live, previous).exit_code == 0
+    before = _tree_bytes(live)
+    result = _invoke(previous, live)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in _stderr(result)
+    assert "Traceback" not in _stderr(result)
+    assert _tree_bytes(live) == before
+
+
+def test_refuses_previous_assemble_with_notes_beside_runs(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    (out / "runs" / "NOTES.txt").write_text("notes\n", encoding="utf-8")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in _stderr(result)
+    assert "Traceback" not in _stderr(result)
+    assert _tree_bytes(out) == before
+
+
+def test_refuses_previous_assemble_with_unlisted_file_in_a_run(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    (out / "runs" / GOLDEN_RUN_ID / "NOTES.txt").write_text("extra\n", encoding="utf-8")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in _stderr(result)
+    assert "Traceback" not in _stderr(result)
+    assert _tree_bytes(out) == before
+
+
+def test_refuses_directory_that_contains_only_index_html(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "index.html").write_bytes(b"<html></html>\n")
+    before = _tree_bytes(out)
+    result = _invoke(folder, out)
+    assert result.exit_code == 1
+    assert "Refusing to replace the output directory." in _stderr(result)
+    assert "Traceback" not in _stderr(result)
+    assert _tree_bytes(out) == before
+
+
+def test_output_dotdot_through_missing_directory_exits_1(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(
+        report,
+        ["assemble", "--results-dir", str(folder), "--output", "nonexist/../out"],
+    )
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert stderr.splitlines()[0].startswith("Error:")
+    assert "Traceback" not in stderr
+    assert not (tmp_path / "nonexist").exists()
+    assert not (tmp_path / "out").exists()
+
+
+def test_oserror_during_assemble_exits_1_with_a_reason(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+
+    def boom(*args, **kwargs):
+        raise OSError("simulated failure during copy")
+
+    monkeypatch.setattr(
+        "livingproof_reporter.assemble.livingproof_results.save_run",
+        boom,
+    )
+    result = _invoke(folder, out)
+    stderr = _stderr(result)
+    assert result.exit_code == 1
+    assert stderr.splitlines()[0].startswith("Error: Could not write the assembled directory.")
+    assert "simulated failure during copy" in stderr
+    assert "Traceback" not in stderr
+    assert not out.exists()
+    _no_dot_entries(tmp_path)
 
 
 def test_refuses_to_replace_a_foreign_directory(tmp_path):

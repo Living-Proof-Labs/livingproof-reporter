@@ -55,6 +55,7 @@ def assemble(results_dir: Path, output: Path) -> Path:
     results_dir = Path(results_dir)
     output = Path(output)
     _refuse_symlinks(results_dir, output)
+    _refuse_output_climbs_through_missing(output)
     _refuse_overlap(results_dir, output)
     _refuse_unreplaceable(output)
     try:
@@ -151,7 +152,31 @@ def _refuse_overlap(results_dir: Path, output: Path) -> None:
     raise AssembleError("Refusing overlapping directories.", [problem])
 
 
+def _refuse_output_climbs_through_missing(output: Path) -> None:
+    """Refuse ``..`` that climbs through a directory which does not exist.
+
+    Checked with ``lstat`` before any directory is created, so a path such as
+    ``nonexist/../out`` cannot leave ``nonexist/`` behind.
+    """
+    cursor = output.absolute().parent
+    while not _lexists(cursor):
+        if ".." in cursor.parts:
+            raise AssembleError(
+                "Refusing an output path.",
+                ["--output climbs through a directory that does not exist."],
+            )
+        if cursor.parent == cursor:
+            break
+        cursor = cursor.parent
+
+
 def _refuse_unreplaceable(output: Path) -> None:
+    """Replace only an empty directory or a conforming previous assemble.
+
+    A previous assemble has every viewer file, ``run.schema.json``,
+    ``index.json`` and ``runs/``, and ``check_conformance`` accepts it. A
+    results folder, a partial copy, or extra files under ``runs/`` are refused.
+    """
     if not _lexists(output):
         return
     if _is_symlink(output):
@@ -161,9 +186,29 @@ def _refuse_unreplaceable(output: Path) -> None:
             "Refusing to replace the output directory.",
             ["--output is not a directory."],
         )
+    entries = sorted(output.iterdir(), key=lambda item: item.name)
+    if not entries:
+        return
+    problems = _root_set_problems(entries)
+    if problems:
+        raise AssembleError("Refusing to replace the output directory.", problems)
+    try:
+        livingproof_results.check_conformance(output)
+    except livingproof_results.ConformanceError as exc:
+        raise AssembleError(
+            "Refusing to replace the output directory.",
+            list(exc.problems),
+        ) from exc
+
+
+def _root_set_problems(entries: list[Path]) -> list[str]:
+    """Problems when ``entries`` are not exactly one previous assemble."""
+    required = ROOT_FILES | {RUNS_DIR}
     problems: list[str] = []
-    for entry in sorted(output.iterdir(), key=lambda item: item.name):
+    names: set[str] = set()
+    for entry in entries:
         name = entry.name
+        names.add(name)
         if _is_symlink(entry):
             problems.append(f"{name} is a symlink.")
             continue
@@ -174,8 +219,9 @@ def _refuse_unreplaceable(output: Path) -> None:
             continue
         kind = "directory" if stat.S_ISDIR(mode) else "file"
         problems.append(f"unexpected {kind} {name!r}.")
-    if problems:
-        raise AssembleError("Refusing to replace the output directory.", problems)
+    for name in sorted(required - names):
+        problems.append(f"missing {name}.")
+    return problems
 
 
 def _swap_into_place(staging: Path, output: Path) -> None:

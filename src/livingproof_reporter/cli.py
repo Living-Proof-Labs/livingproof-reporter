@@ -67,20 +67,33 @@ def serve_command(results_dir: Path, host: str, port: int):
     "output",
     required=True,
     type=click.Path(file_okay=False, path_type=Path),
-    help="Directory to write. Created if absent. Replaced when empty or a previous assemble.",
+    help=(
+        "Directory to write. Created if absent. Replaced when empty, or when it "
+        "is a conforming previous assemble."
+    ),
 )
 def assemble_command(results_dir: Path, output: Path) -> None:
     """Copy the viewer and a results folder into one static directory.
 
     stdout on success is the resolved OUT path and nothing else.
 
+    An existing OUT is replaced only when it is empty, or when it has every
+    viewer file, run.schema.json, index.json and runs/ and that directory
+    conforms. Any other existing directory is left unchanged.
+
     \b
     Exit codes:
     0  success
     1  refused: the results folder does not conform, a path is a symlink,
-       DIR and OUT overlap, or OUT is not an empty or previous assemble.
-       stderr's first line names the reason, then one problem per line.
+       the output path climbs through a missing directory, DIR and OUT overlap,
+       OUT is not an empty or conforming previous assemble, or a filesystem
+       error stopped the write. stderr's first line names the reason, then one
+       problem per line.
     2  usage error, as Click reports it (missing flags or a path of the wrong type)
+
+    If the process is killed during the swap, OUT can be missing for a moment.
+    A hidden directory named .OUT.assemble-* or .OUT.replaced-* may be left beside it.
+    Those directories are safe to delete.
 
     \b
     Example:
@@ -90,4 +103,8 @@ def assemble_command(results_dir: Path, output: Path) -> None:
         written = assemble(results_dir, output)
     except AssembleError as exc:
         raise click.ClickException("\n".join([exc.reason, *exc.problems])) from exc
+    except OSError as exc:
+        raise click.ClickException(
+            "\n".join(["Could not write the assembled directory.", str(exc)])
+        ) from exc
     click.echo(str(written))
