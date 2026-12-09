@@ -255,7 +255,7 @@ def test_sha256sums_lists_the_viewer_tarball_once(tmp_path, release_version):
 def test_release_package_job_calls_viewer_tarball_tool():
     step = step_body(
         job_body(workflow_text(), "package"),
-        "Build tagged wheel, source archive, viewer tarball, and checksums",
+        "Add the viewer tarball and seal the release assets",
     )
     assert "VERSION: ${{ needs.release.outputs.version }}" in step
     assert "TAG: ${{ needs.release.outputs.git-tag }}" in step
@@ -266,8 +266,9 @@ def test_release_package_job_calls_viewer_tarball_tool():
     assert '--version "$VERSION"' in script
     assert '--tag "$TAG"' in script
     assert "needs.release.outputs." not in script
-    assert "uv build --out-dir dist" in script
-    assert "sha256sum" not in script
+    assert 'test "$BUILT_VERSION" = "$VERSION"' in script
+    assert "uv build" not in script
+    assert "sha256sum --strict -c -" in script
     assert "> SHA256SUMS" not in script
     assert " tar " not in script
 
@@ -375,7 +376,7 @@ def test_tag_must_match_the_release_version(tmp_path, release_version):
 
 
 def test_uv_build_dist_gitignore_is_packaged(tmp_path, release_version):
-    """The release command is `uv build --out-dir`, which writes dist/.gitignore."""
+    """The viewer tool still accepts the marker written by direct uv builds."""
     uv = shutil.which("uv")
     assert uv, "uv is required to build the release distributions"
     dist = tmp_path / "dist"
