@@ -43,16 +43,27 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-      - name: Build tagged wheel, source archive, viewer tarball, and checksums
+      - name: Build tagged wheel and source archive
+        id: package
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
+        with:
+          out-dir: dist
+          smoke-import: livingproof_reporter
+      - name: Add the viewer tarball and seal the release assets
         env:
           VERSION: ${{ needs.release.outputs.version }}
           TAG: ${{ needs.release.outputs.git-tag }}
+          BUILT_VERSION: ${{ steps.package.outputs.version }}
+          WHEEL: ${{ steps.package.outputs.wheel-name }}
+          WHEEL_SHA256: ${{ steps.package.outputs.wheel-sha256 }}
         run: |
-          uv build --out-dir dist
+          test "$BUILT_VERSION" = "$VERSION"
           python3 tools/viewer_tarball.py \
             --version "$VERSION" \
             --tag "$TAG" \
             --dist-dir dist
+          cd dist
+          printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -
       - id: assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
