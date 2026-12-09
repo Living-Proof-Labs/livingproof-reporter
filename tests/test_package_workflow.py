@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Lock the package workflow contract without tying it to one Renovate SHA."""
+
+import json
+import re
+from pathlib import Path
+
+WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+PACKAGE_ACTION = "Living-Proof-Labs/pypi-action/.github/actions/package-python"
+
+
+def _workflow(name: str) -> str:
+    return (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
+
+
+def _job(workflow: str, name: str) -> str:
+    match = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", workflow)
+    assert match is not None, f"Missing job {name}"
+    return match.group(1)
+
+
+def _package_pin(job: str) -> str:
+    pins = re.findall(rf"(?m)^ +uses: {re.escape(PACKAGE_ACTION)}@(\S+)", job)
+    (pin,) = pins
+    assert re.fullmatch(r"[0-9a-f]{40}", pin)
+    assert "id: package" in job
+    assert "out-dir: dist" in job
+    assert "smoke-import: livingproof_reporter" in job
+    return pin
+
+
+def test_candidate_and_tagged_release_use_the_same_full_sha_pin() -> None:
+    candidate = _job(_workflow("verify"), "package-candidate")
+    release = _job(_workflow("release"), "package")
+    assert _package_pin(candidate) == _package_pin(release)
+    assert "version: ${{ needs.release-candidate.outputs.pep440-version }}" in candidate
+    assert "version: ${{" not in release
+    assert "ref: ${{ needs.release.outputs.git-tag }}" in release
+    for job in (candidate, release):
+        assert "fetch-depth: 0" in job and "fetch-tags: true" in job
+        assert "persist-credentials: false" in job
+
+
+def test_candidate_is_required_on_pr_and_merge_queue() -> None:
+    verify = _workflow("verify")
+    candidate = _job(verify, "package-candidate")
+    gate = _job(verify, "verification-gate")
+    assert "github.event_name == 'pull_request'" in candidate
+    assert "github.event_name == 'merge_group'" in candidate
+    assert "!cancelled()" in candidate
+    assert "needs.release-candidate.result == 'skipped'" in candidate
+    assert "ref: ${{ github.event.pull_request.head.sha || github.sha }}" in candidate
+    assert "path: dist/" in candidate and "if-no-files-found: error" in candidate
+    for key in ("version", "wheel-name", "wheel-sha256"):
+        assert f"{key}: ${{{{ steps.package.outputs.{key} }}}}" in candidate
+    assert "artifact-id: ${{ steps.candidate.outputs.artifact-id }}" in candidate
+    assert "needs: [verify, manual, release-candidate, package-candidate]" in gate
+    assert "required-jobs: verify, manual, release-candidate, package-candidate" in gate
+    skips = json.loads(gate.split("allowed-skips: '", 1)[1].split("'", 1)[0])
+    assert skips == {
+        "push": ["release-candidate", "package-candidate"],
+        "workflow_dispatch": ["release-candidate", "package-candidate"],
+        "merge_group": ["release-candidate"],
+    }
+
+
+def test_viewer_is_in_the_sealed_github_release_but_not_in_pypi() -> None:
+    release = _workflow("release")
+    package = _job(release, "package")
+    publish = _job(release, "publish")
+    assert package.index(PACKAGE_ACTION) < package.index("python3 tools/viewer_tarball.py")
+    assert package.index("python3 tools/viewer_tarball.py") < package.index("id: assets")
+    assert "steps.package.outputs.wheel-sha256" in package
+    assert "sha256sum --strict -c SHA256SUMS" in publish
+    assert "dist/*.whl\n" in publish and "dist/*.tar.gz\n" in publish
+    assert "dist/SHA256SUMS\n" in publish
+
+    pypi = _job(_workflow("publish-pypi"), "prepare")
+    assert ' --pattern "livingproof_reporter-${VERSION}-py3-none-any.whl"' in pypi
+    assert ' --pattern "livingproof_reporter-${VERSION}.tar.gz"' in pypi
+    assert "livingproof-reporter-viewer" not in pypi
