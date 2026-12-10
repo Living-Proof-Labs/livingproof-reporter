@@ -293,6 +293,8 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
             )
         ]
         assert 'textContent = "Test-system status"' in renderer
+        assert 'document.createElement("h3")' in renderer
+        assert 'document.createElement("h4")' not in renderer
         assert "Stored on the evaluator result." in renderer
         assert "badge(" not in renderer
         assert "textContent" in renderer

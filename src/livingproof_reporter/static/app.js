@@ -438,7 +438,7 @@
 		if (rows.length === 0) return;
 		const section = document.createElement("section");
 		section.className = "evaluator-facts";
-		const groupHeading = document.createElement("h5");
+		const groupHeading = document.createElement("h4");
 		groupHeading.textContent = heading;
 		section.appendChild(groupHeading);
 		const list = document.createElement("ul");
@@ -478,16 +478,9 @@
 		article.className = "evaluator-card";
 		const head = document.createElement("header");
 		head.className = "evaluator-card-head";
-		if (card.iconSvg) {
-			const icon = document.createElement("img");
-			icon.className = "evaluator-icon";
-			icon.alt = "";
-			icon.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(card.iconSvg);
-			head.appendChild(icon);
-		}
 		const titles = document.createElement("div");
 		titles.className = "evaluator-titles";
-		const title = document.createElement("h4");
+		const title = document.createElement("h3");
 		title.textContent = card.title;
 		titles.appendChild(title);
 		const identity = [card.id, card.version].filter(function(part) {
@@ -505,7 +498,7 @@
 		if (card.findings.length > 0) {
 			const findings = document.createElement("section");
 			findings.className = "evaluator-findings";
-			const findingsHeading = document.createElement("h5");
+			const findingsHeading = document.createElement("h4");
 			findingsHeading.textContent = "Findings";
 			findings.appendChild(findingsHeading);
 			const list = document.createElement("ul");
@@ -530,7 +523,7 @@
 		if (card.scenarioVerdict || card.scenarioSummary) {
 			const scenario = document.createElement("section");
 			scenario.className = "evaluator-scenario";
-			const scenarioHeading = document.createElement("h5");
+			const scenarioHeading = document.createElement("h4");
 			scenarioHeading.textContent = "Scenario";
 			scenario.appendChild(scenarioHeading);
 			if (card.scenarioVerdict) scenario.appendChild(badge(card.scenarioVerdict));
@@ -538,6 +531,104 @@
 			article.appendChild(scenario);
 		}
 		container.appendChild(article);
+	}
+	var SVG_NS = "http://www.w3.org/2000/svg";
+	function verdictPipClass(verdict) {
+		if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE") return "pip-" + verdict;
+		return "pip-UNKNOWN";
+	}
+	function pipGlyph(verdict) {
+		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.setAttribute("viewBox", "0 0 16 16");
+		svg.setAttribute("aria-hidden", "true");
+		svg.setAttribute("focusable", "false");
+		const path = document.createElementNS(SVG_NS, "path");
+		path.setAttribute("fill", "none");
+		path.setAttribute("stroke", "currentColor");
+		path.setAttribute("stroke-width", "2.2");
+		path.setAttribute("stroke-linecap", "round");
+		path.setAttribute("stroke-linejoin", "round");
+		if (verdict === "PASS") path.setAttribute("d", "M3.2 8.2 6.1 11.1 12.8 4.4");
+		else if (verdict === "FAIL") path.setAttribute("d", "M4.2 4.2 11.8 11.8 M11.8 4.2 4.2 11.8");
+		else path.setAttribute("d", "M4 8h8");
+		svg.appendChild(path);
+		return svg;
+	}
+	function markLetter(title) {
+		const trimmed = title.trim();
+		return trimmed === "" ? "?" : trimmed.charAt(0).toLocaleUpperCase();
+	}
+	function mountIcon(markup) {
+		const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+		const root = doc.documentElement;
+		if (!(root instanceof SVGSVGElement) || doc.querySelector("parsererror")) return null;
+		const nodes = [root, ...Array.from(root.querySelectorAll("*"))];
+		for (const node of nodes) {
+			const tag = node.localName.toLowerCase();
+			if ([
+				"script",
+				"foreignobject",
+				"iframe",
+				"embed",
+				"object",
+				"image",
+				"use"
+			].includes(tag)) return null;
+			for (const attr of Array.from(node.attributes)) {
+				const name = attr.name.toLowerCase();
+				const value = attr.value.replace(/\s+/g, "").toLowerCase();
+				if (name.startsWith("on") || value.includes("javascript:")) return null;
+			}
+		}
+		const svg = document.importNode(root, true);
+		svg.setAttribute("aria-hidden", "true");
+		svg.setAttribute("focusable", "false");
+		svg.classList.add("eval-glyph");
+		return svg;
+	}
+	function evaluatorMark(card, index, panelId) {
+		const tab = document.createElement("button");
+		tab.type = "button";
+		tab.className = "eval-mark";
+		tab.id = "evaluator-tab-" + String(index);
+		tab.setAttribute("role", "tab");
+		tab.setAttribute("aria-controls", panelId);
+		const verdict = card.verdict || "UNKNOWN";
+		tab.setAttribute("aria-label", card.title + ", " + verdict);
+		const face = document.createElement("span");
+		face.className = "eval-face";
+		face.setAttribute("aria-hidden", "true");
+		const icon = card.iconSvg ? mountIcon(card.iconSvg) : null;
+		if (icon) face.appendChild(icon);
+		else {
+			const letter = document.createElement("span");
+			letter.className = "eval-fallback";
+			letter.textContent = markLetter(card.title);
+			face.appendChild(letter);
+		}
+		const pip = document.createElement("span");
+		pip.className = "eval-pip " + verdictPipClass(card.verdict);
+		pip.appendChild(pipGlyph(card.verdict));
+		face.appendChild(pip);
+		const name = document.createElement("span");
+		name.className = "eval-name";
+		name.textContent = card.title;
+		tab.appendChild(face);
+		tab.appendChild(name);
+		return tab;
+	}
+	function onEvaluatorKey(event, tabs, select) {
+		const key = event.key;
+		if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+		event.preventDefault();
+		const current = tabs.indexOf(event.currentTarget);
+		let next = current;
+		if (key === "ArrowRight") next = (current + 1) % tabs.length;
+		else if (key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
+		else if (key === "Home") next = 0;
+		else next = tabs.length - 1;
+		select(next);
+		tabs[next].focus();
 	}
 	async function renderEvaluatorResult(entry, artifact, evaluator, container) {
 		let result = null;
@@ -549,8 +640,68 @@
 		} catch (err) {
 			problem = err.message;
 		}
-		renderCard(evaluatorCard(evaluator, result), container);
+		const card = evaluatorCard(evaluator, result);
+		renderCard(card, container);
 		if (problem) addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
+		return card;
+	}
+	async function fillEvaluatorPanel(entry, run, evaluator, panel) {
+		let first = null;
+		for (const id of evaluator.artifacts || []) {
+			const artifact = files.artifactById(run, id);
+			if (artifact && artifact.role === "evaluator-result") {
+				const card = await renderEvaluatorResult(entry, artifact, evaluator, panel);
+				if (first === null) first = card;
+			}
+		}
+		if (first === null) {
+			first = evaluatorCard(evaluator, null);
+			renderCard(first, panel);
+		}
+		return first;
+	}
+	async function renderEvaluators(entry, run, section) {
+		const evaluators = run.evaluators || [];
+		if (evaluators.length === 0) return;
+		const row = document.createElement("div");
+		row.className = "eval-row";
+		row.setAttribute("role", "tablist");
+		row.setAttribute("aria-label", "Evaluators");
+		const panels = document.createElement("div");
+		panels.className = "eval-panels";
+		section.appendChild(row);
+		section.appendChild(panels);
+		const tabs = [];
+		const panelEls = [];
+		let chosen = 0;
+		function select(index) {
+			chosen = index;
+			for (let i = 0; i < tabs.length; i += 1) {
+				const on = i === index;
+				tabs[i].setAttribute("aria-selected", on ? "true" : "false");
+				tabs[i].tabIndex = on ? 0 : -1;
+				panelEls[i].hidden = !on;
+			}
+		}
+		for (let index = 0; index < evaluators.length; index += 1) {
+			const panel = document.createElement("div");
+			panel.className = "eval-panel";
+			panel.id = "evaluator-panel-" + String(index);
+			panel.setAttribute("role", "tabpanel");
+			const tab = evaluatorMark(await fillEvaluatorPanel(entry, run, evaluators[index], panel), index, panel.id);
+			panel.setAttribute("aria-labelledby", tab.id);
+			tab.addEventListener("click", function() {
+				select(index);
+			});
+			tab.addEventListener("keydown", function(event) {
+				onEvaluatorKey(event, tabs, select);
+			});
+			tabs.push(tab);
+			panelEls.push(panel);
+			row.appendChild(tab);
+			panels.appendChild(panel);
+			select(chosen);
+		}
 	}
 	function trialsTable(rows) {
 		const columns = [];
@@ -648,7 +799,7 @@
 	function renderIntegrityTrials(rows) {
 		const block = document.createElement("section");
 		block.className = "trials";
-		const title = document.createElement("h4");
+		const title = document.createElement("h3");
 		title.className = "trials-status-heading";
 		title.textContent = "Test-system status";
 		block.appendChild(title);
@@ -772,21 +923,8 @@
 		provenance.appendChild(provenanceTable);
 		detailEl.appendChild(provenance);
 		const evaluators = sectionCard("Evaluators");
-		for (const evaluator of run.evaluators || []) {
-			const section = document.createElement("section");
-			section.className = "evaluator";
-			evaluators.appendChild(section);
-			let showed = false;
-			for (const id of evaluator.artifacts || []) {
-				const artifact = files.artifactById(run, id);
-				if (artifact && artifact.role === "evaluator-result") {
-					showed = true;
-					await renderEvaluatorResult(entry, artifact, evaluator, section);
-				}
-			}
-			if (!showed) renderCard(evaluatorCard(evaluator, null), section);
-		}
 		detailEl.appendChild(evaluators);
+		await renderEvaluators(entry, run, evaluators);
 		await renderTrials(entry, run);
 		renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");

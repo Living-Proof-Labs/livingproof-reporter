@@ -378,7 +378,7 @@ a:hover {
 .verdict-banner.verdict-INCONCLUSIVE { border-left-color: var(--inconclusive); }
 
 .verdict-label,
-.evaluator-card h5 {
+.evaluator-card h4 {
   margin: 0;
   font-size: 0.75rem;
   font-weight: 600;
@@ -400,12 +400,167 @@ a:hover {
   padding: 0.2rem 0.6rem;
 }
 
+.eval-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.45rem;
+  margin: 0.15rem 0 0.85rem;
+  min-width: 0;
+}
+
+.eval-mark {
+  appearance: none;
+  flex: 0 1 11.25rem;
+  width: min(11.25rem, 100%);
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.28rem;
+  margin: 0;
+  padding: 0.55rem 0.45rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.eval-mark:hover {
+  background: color-mix(in srgb, var(--bg-muted) 85%, var(--surface));
+  border-color: var(--border);
+}
+
+.eval-mark[aria-selected="true"] {
+  background: color-mix(in srgb, var(--link) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
+}
+
+.eval-mark[aria-selected="true"]:hover {
+  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+}
+
+.eval-mark:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.eval-face {
+  position: relative;
+  width: 2.35rem;
+  height: 2.35rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-muted) 80%, var(--surface));
+  color: var(--link);
+}
+
+.eval-mark[aria-selected="true"] .eval-face {
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+}
+
+.eval-glyph {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: block;
+}
+
+.eval-fallback {
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.eval-name {
+  max-width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.eval-mark[aria-selected="true"] .eval-name {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.eval-pip {
+  position: absolute;
+  right: -0.15rem;
+  bottom: -0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--muted);
+  color: var(--surface);
+}
+
+.eval-pip svg {
+  width: 0.62rem;
+  height: 0.62rem;
+  display: block;
+}
+
+.eval-pip.pip-PASS {
+  background: #01152d;
+  color: #64dfc7;
+}
+
+.eval-pip.pip-FAIL {
+  background: var(--fail);
+  color: #fff;
+}
+
+.eval-pip.pip-INCONCLUSIVE,
+.eval-pip.pip-UNKNOWN {
+  background: var(--inconclusive);
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .eval-pip.pip-FAIL,
+  .eval-pip.pip-INCONCLUSIVE,
+  .eval-pip.pip-UNKNOWN {
+    color: #1a1200;
+  }
+}
+
+.eval-panels,
+.eval-panel {
+  min-width: 0;
+}
+
+.eval-panel {
+  margin-top: 0.15rem;
+  padding: 0.85rem 0.9rem 0.95rem;
+  border-radius: 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--link) 55%, var(--border));
+  border-top: 3px solid var(--link);
+  background: color-mix(in srgb, var(--link) 5%, var(--surface));
+}
+
+.eval-panel[hidden] {
+  display: none;
+}
+
 .evaluator-card {
-  margin-top: 0.75rem;
-  padding: 0.9rem 1rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   min-width: 0;
 }
 
@@ -420,21 +575,12 @@ a:hover {
   flex: none;
 }
 
-.evaluator-icon {
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-}
-
 .evaluator-titles {
   min-width: 0;
   flex: 1;
 }
 
-.evaluator-card h4 {
+.evaluator-card h3 {
   margin: 0;
   font-size: 1.05rem;
   line-height: 1.3;
@@ -454,7 +600,7 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.evaluator-card h5 {
+.evaluator-card h4 {
   margin-top: 0.9rem;
 }
 
