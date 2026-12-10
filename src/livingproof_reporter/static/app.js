@@ -1,7 +1,7 @@
 /* Built from viewer/src/app.ts. Edit that file, then run task viewer:build. */
 (function() {
 	// src/cards.ts
-	function textOrNull(value) {
+	function textOrNull$1(value) {
 		return typeof value === "string" && value !== "" ? value : null;
 	}
 	function iconSvg(value) {
@@ -11,7 +11,7 @@
 		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
 		return svg;
 	}
-	function objectRecord(value) {
+	function objectRecord$1(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -25,10 +25,10 @@
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
 		for (const item of raw) {
-			const fact = objectRecord(item);
-			const state = fact ? textOrNull(fact.state) : null;
-			const label = fact ? textOrNull(fact.label) : null;
-			const detail = fact ? textOrNull(fact.detail) : null;
+			const fact = objectRecord$1(item);
+			const state = fact ? textOrNull$1(fact.state) : null;
+			const label = fact ? textOrNull$1(fact.label) : null;
+			const detail = fact ? textOrNull$1(fact.detail) : null;
 			if (fact === null || state === null || label === null || detail === null || !FACT_STATES.has(state)) continue;
 			facts.push({
 				state,
@@ -45,38 +45,129 @@
 		return grouped;
 	}
 	function evaluatorCard(evaluator, result) {
-		const record = objectRecord(evaluator) || {};
-		const stored = objectRecord(result);
-		const descriptor = stored ? objectRecord(stored.descriptor) : null;
-		const scenario = stored ? objectRecord(stored.scenario) : null;
+		const record = objectRecord$1(evaluator) || {};
+		const stored = objectRecord$1(result);
+		const descriptor = stored ? objectRecord$1(stored.descriptor) : null;
+		const scenario = stored ? objectRecord$1(stored.scenario) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
 		for (const item of rawFindings) {
-			const finding = objectRecord(item);
-			const text = finding ? textOrNull(finding.text) : null;
+			const finding = objectRecord$1(item);
+			const text = finding ? textOrNull$1(finding.text) : null;
 			if (finding === null || text === null) continue;
 			findings.push({
 				text,
-				severity: textOrNull(finding.severity)
+				severity: textOrNull$1(finding.severity)
 			});
 		}
-		const title = descriptor && textOrNull(descriptor.title) || id || "Evaluator";
+		const title = descriptor && textOrNull$1(descriptor.title) || id || "Evaluator";
 		const facts = storedFacts(descriptor);
 		return {
 			id,
-			version: textOrNull(record.version),
-			verdict: textOrNull(record.verdict),
+			version: textOrNull$1(record.version),
+			verdict: textOrNull$1(record.verdict),
 			title,
-			purpose: descriptor ? textOrNull(descriptor.purpose) : null,
+			purpose: descriptor ? textOrNull$1(descriptor.purpose) : null,
 			iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
 			findings,
 			checks: factsInStates(facts, ["failed", "passed"]),
 			notChecked: factsInStates(facts, ["not_checked"]),
 			settings: factsInStates(facts, ["setting"]),
-			scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
-			scenarioSummary: scenario ? textOrNull(scenario.summary) : null
+			scenarioVerdict: scenario ? textOrNull$1(scenario.verdict) : null,
+			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null
 		};
+	}
+	// src/trials.ts
+	function objectRecord(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function textOrNull(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function countOrNull(value) {
+		if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
+		return value;
+	}
+	function trialLabel(record) {
+		const index = countOrNull(record.index);
+		if (index !== null) return "trial " + index;
+		return textOrNull(record.id);
+	}
+	function trialRow(item) {
+		const record = objectRecord(item);
+		if (record === null) return null;
+		const trial = trialLabel(record);
+		const status = textOrNull(record.verdict) ?? textOrNull(record.status);
+		const evidence = textOrNull(record.path);
+		const digest = textOrNull(record.sha256);
+		if (trial === null && status === null && evidence === null && digest === null) return null;
+		return {
+			trial,
+			status,
+			evidence,
+			digest
+		};
+	}
+	function trialsSection(manifest) {
+		const record = objectRecord(manifest);
+		if (record === null) return null;
+		const plan = objectRecord(record.plan);
+		const planTrials = plan ? objectRecord(plan.trials) : null;
+		const plannedCount = planTrials ? countOrNull(planTrials.count) : null;
+		const trials = objectRecord(record.trials);
+		const storedCount = trials ? countOrNull(trials.count) : null;
+		const rawResults = trials && Array.isArray(trials.results) ? trials.results : null;
+		if (plannedCount === null && rawResults === null) return null;
+		const results = rawResults === null ? null : [];
+		if (rawResults !== null && results !== null) for (const item of rawResults) {
+			const row = trialRow(item);
+			if (row !== null) results.push(row);
+		}
+		return {
+			plannedCount,
+			storedCount,
+			results,
+			resultEntryCount: rawResults === null ? null : rawResults.length
+		};
+	}
+	function resultsNote(section) {
+		if (section.results === null) return "This manifest does not store a trial results list.";
+		const stored = section.resultEntryCount;
+		if (stored === null) return null;
+		if (stored === 0) return "No trial results were saved.";
+		const shown = section.results.length;
+		if (shown >= stored) return null;
+		const omitted = stored - shown;
+		if (shown === 0) {
+			const noun = stored === 1 ? "trial result" : "trial results";
+			return "The manifest stores " + stored + " " + noun + ", and none of them store a trial, a status, an evidence path, or a digest.";
+		}
+		const noun = omitted === 1 ? "trial result does" : "trial results do";
+		return omitted + " " + noun + " not store a trial, a status, an evidence path, or a digest.";
+	}
+	function trialsSummary(section) {
+		const rows = [];
+		if (section.plannedCount !== null) rows.push({
+			label: "Planned trials",
+			value: String(section.plannedCount)
+		});
+		if (section.storedCount !== null) rows.push({
+			label: "Stored trial count",
+			value: String(section.storedCount)
+		});
+		const note = resultsNote(section);
+		const shown = section.results === null ? 0 : section.results.length;
+		if (note !== null && shown === 0) rows.push({
+			label: "Trial results",
+			value: note
+		});
+		return rows;
+	}
+	function omittedResultsNote(section) {
+		if (section.results === null || section.results.length === 0) return null;
+		return resultsNote(section);
 	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
@@ -278,6 +369,109 @@
 		renderCard(evaluatorCard(evaluator, result), container);
 		if (problem) addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
 	}
+	function trialsTable(rows) {
+		const columns = [];
+		if (rows.some(function(row) {
+			return row.trial !== null;
+		})) columns.push({
+			key: "trial",
+			label: "Trial"
+		});
+		if (rows.some(function(row) {
+			return row.status !== null;
+		})) columns.push({
+			key: "status",
+			label: "Status"
+		});
+		if (rows.some(function(row) {
+			return row.evidence !== null;
+		})) columns.push({
+			key: "evidence",
+			label: "Evidence"
+		});
+		if (rows.some(function(row) {
+			return row.digest !== null;
+		})) columns.push({
+			key: "digest",
+			label: "Digest"
+		});
+		const table = document.createElement("table");
+		table.className = "trials-table";
+		const head = document.createElement("thead");
+		const headRow = document.createElement("tr");
+		for (const column of columns) {
+			const cell = document.createElement("th");
+			cell.scope = "col";
+			cell.textContent = column.label;
+			headRow.appendChild(cell);
+		}
+		head.appendChild(headRow);
+		table.appendChild(head);
+		const body = document.createElement("tbody");
+		for (const row of rows) {
+			const tr = document.createElement("tr");
+			for (const column of columns) {
+				const cell = document.createElement("td");
+				cell.dataset.label = column.label;
+				const value = row[column.key];
+				if (column.key === "status" && value !== null && [
+					"PASS",
+					"FAIL",
+					"INCONCLUSIVE"
+				].includes(value)) cell.appendChild(badge(value));
+				else cell.textContent = value === null ? "—" : value;
+				tr.appendChild(cell);
+			}
+			body.appendChild(tr);
+		}
+		table.appendChild(body);
+		return table;
+	}
+	function renderTrialsBlock(section, trialName) {
+		const block = document.createElement("section");
+		block.className = "trials";
+		if (trialName) addText(block, "trials-name", trialName);
+		const summary = document.createElement("table");
+		summary.className = "meta-table";
+		for (const row of trialsSummary(section)) addRow(summary, row.label, row.value);
+		if (summary.rows.length > 0) block.appendChild(summary);
+		if (section.results !== null && section.results.length > 0) block.appendChild(trialsTable(section.results));
+		const omitted = omittedResultsNote(section);
+		if (omitted) addText(block, "trials-note", omitted);
+		return block;
+	}
+	async function loadTrialsBlock(entry, artifact) {
+		let manifest = null;
+		let problem = null;
+		try {
+			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			if (!response.ok) throw new Error("HTTP " + response.status);
+			manifest = await response.json();
+		} catch (err) {
+			problem = err.message;
+		}
+		const section = problem === null ? trialsSection(manifest) : null;
+		if (section === null && problem === null) return null;
+		const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
+		if (section === null) {
+			const block = document.createElement("section");
+			block.className = "trials";
+			if (trialName) addText(block, "trials-name", trialName);
+			addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
+			return block;
+		}
+		return renderTrialsBlock(section, trialName);
+	}
+	async function renderTrials(entry, run) {
+		const blocks = [];
+		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
+			const block = await loadTrialsBlock(entry, artifact);
+			if (block) blocks.push(block);
+		}
+		if (blocks.length === 0) return;
+		detailEl.appendChild(heading("Trials"));
+		for (const block of blocks) detailEl.appendChild(block);
+	}
 	async function renderRunDetail(entry, run) {
 		clear(detailEl);
 		detailEl.appendChild(verdictBanner(run));
@@ -308,6 +502,7 @@
 			}
 			if (!showed) renderCard(evaluatorCard(evaluator, null), section);
 		}
+		await renderTrials(entry, run);
 		detailEl.appendChild(heading("Files"));
 		const list = document.createElement("table");
 		list.className = "meta-table";

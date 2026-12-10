@@ -4,6 +4,13 @@
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact } from "./cards";
 import type { RunFiles } from "./run-files";
+import {
+  omittedResultsNote,
+  trialsSection,
+  trialsSummary,
+  type TrialResultRow,
+  type TrialsSection,
+} from "./trials";
 
 declare global {
   interface Window {
@@ -255,6 +262,142 @@ async function renderEvaluatorResult(
   }
 }
 
+function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
+  const columns: { key: keyof TrialResultRow; label: string }[] = [];
+  if (
+    rows.some(function (row) {
+      return row.trial !== null;
+    })
+  ) {
+    columns.push({ key: "trial", label: "Trial" });
+  }
+  if (
+    rows.some(function (row) {
+      return row.status !== null;
+    })
+  ) {
+    columns.push({ key: "status", label: "Status" });
+  }
+  if (
+    rows.some(function (row) {
+      return row.evidence !== null;
+    })
+  ) {
+    columns.push({ key: "evidence", label: "Evidence" });
+  }
+  if (
+    rows.some(function (row) {
+      return row.digest !== null;
+    })
+  ) {
+    columns.push({ key: "digest", label: "Digest" });
+  }
+  const table = document.createElement("table");
+  table.className = "trials-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const column of columns) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = column.label;
+    headRow.appendChild(cell);
+  }
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const body = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    for (const column of columns) {
+      const cell = document.createElement("td");
+      cell.dataset.label = column.label;
+      const value = row[column.key];
+      if (
+        column.key === "status" &&
+        value !== null &&
+        ["PASS", "FAIL", "INCONCLUSIVE"].includes(value)
+      ) {
+        cell.appendChild(badge(value));
+      } else {
+        cell.textContent = value === null ? "—" : value;
+      }
+      tr.appendChild(cell);
+    }
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+  return table;
+}
+
+function renderTrialsBlock(section: TrialsSection, trialName: string | null): HTMLElement {
+  const block = document.createElement("section");
+  block.className = "trials";
+  if (trialName) {
+    addText(block, "trials-name", trialName);
+  }
+  const summary = document.createElement("table");
+  summary.className = "meta-table";
+  for (const row of trialsSummary(section)) {
+    addRow(summary, row.label, row.value);
+  }
+  if (summary.rows.length > 0) {
+    block.appendChild(summary);
+  }
+  if (section.results !== null && section.results.length > 0) {
+    block.appendChild(trialsTable(section.results));
+  }
+  const omitted = omittedResultsNote(section);
+  if (omitted) {
+    addText(block, "trials-note", omitted);
+  }
+  return block;
+}
+
+async function loadTrialsBlock(entry: any, artifact: any): Promise<HTMLElement | null> {
+  let manifest: unknown = null;
+  let problem: string | null = null;
+  try {
+    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    manifest = await response.json();
+  } catch (err) {
+    problem = (err as Error).message;
+  }
+  const section = problem === null ? trialsSection(manifest) : null;
+  if (section === null && problem === null) {
+    return null;
+  }
+  const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
+  if (section === null) {
+    const block = document.createElement("section");
+    block.className = "trials";
+    if (trialName) {
+      addText(block, "trials-name", trialName);
+    }
+    addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
+    return block;
+  }
+  return renderTrialsBlock(section, trialName);
+}
+
+async function renderTrials(entry: any, run: any): Promise<void> {
+  const blocks: HTMLElement[] = [];
+  for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
+    const block = await loadTrialsBlock(entry, artifact);
+    if (block) {
+      blocks.push(block);
+    }
+  }
+  if (blocks.length === 0) {
+    return;
+  }
+  detailEl.appendChild(heading("Trials"));
+  for (const block of blocks) {
+    detailEl.appendChild(block);
+  }
+}
+
 async function renderRunDetail(entry: any, run: any): Promise<void> {
   clear(detailEl);
   detailEl.appendChild(verdictBanner(run));
@@ -288,6 +431,8 @@ async function renderRunDetail(entry: any, run: any): Promise<void> {
       renderCard(evaluatorCard(evaluator, null), section);
     }
   }
+
+  await renderTrials(entry, run);
 
   detailEl.appendChild(heading("Files"));
   const list = document.createElement("table");
