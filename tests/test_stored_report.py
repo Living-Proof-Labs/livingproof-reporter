@@ -19,7 +19,7 @@ def test_the_shipped_page_shows_the_saved_run_text():
         assert "JSON.parse" in text
         assert "JSON.stringify" not in text
         assert "01a25f2c-0fd3-7286-9922-c10e236e02be" not in text
-        assert text.index('heading("Files")') < text.rindex("renderStoredReport")
+        assert text.index('sectionCard("Files")') < text.rindex("renderStoredReport")
     wrap = (
         ".lossless-json {\n"
         "  margin: 0.75rem 0 0;\n"

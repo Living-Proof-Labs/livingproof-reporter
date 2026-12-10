@@ -378,10 +378,20 @@
 		});
 		return schemaPromise;
 	}
-	function heading(text) {
-		const h = document.createElement("h3");
-		h.textContent = text;
-		return h;
+	function sectionCard(title) {
+		const section = document.createElement("section");
+		section.className = "card";
+		const heading = document.createElement("h2");
+		heading.textContent = title;
+		section.appendChild(heading);
+		return section;
+	}
+	function showDetailMessage(text) {
+		clear(detailEl);
+		const note = document.createElement("p");
+		note.className = "card card-note";
+		note.textContent = text;
+		detailEl.appendChild(note);
 	}
 	function artifactLink(entry, artifact) {
 		const a = document.createElement("a");
@@ -397,11 +407,6 @@
 			"FAIL",
 			"INCONCLUSIVE"
 		].includes(verdict) ? " verdict-" + verdict : "");
-		const label = document.createElement("p");
-		label.className = "verdict-label";
-		label.textContent = "Run verdict";
-		banner.appendChild(label);
-		banner.appendChild(badge(verdict));
 		const trial = run && run.trial && run.trial.name;
 		if (trial) {
 			const name = document.createElement("p");
@@ -409,6 +414,11 @@
 			name.textContent = trial;
 			banner.appendChild(name);
 		}
+		const label = document.createElement("p");
+		label.className = "verdict-label";
+		label.textContent = "Run verdict";
+		banner.appendChild(label);
+		banner.appendChild(badge(verdict));
 		return banner;
 	}
 	function addText(parent, className, text) {
@@ -699,16 +709,17 @@
 			if (rows !== null && rows.length > 0) integrity.push(renderIntegrityTrials(rows));
 		}
 		if (blocks.length === 0 && integrity.length === 0) return;
-		detailEl.appendChild(heading("Trials"));
-		for (const block of blocks) detailEl.appendChild(block);
-		for (const block of integrity) detailEl.appendChild(block);
+		const section = sectionCard("Trials");
+		for (const block of blocks) section.appendChild(block);
+		for (const block of integrity) section.appendChild(block);
+		detailEl.appendChild(section);
 	}
 	function renderEvidence(entry, run) {
 		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
 		if (rows.length === 0) return;
-		detailEl.appendChild(heading("Evidence"));
-		const section = document.createElement("section");
-		section.className = "evidence";
+		const section = sectionCard("Evidence");
+		const body = document.createElement("div");
+		body.className = "evidence";
 		for (const row of rows) {
 			const table = document.createElement("table");
 			table.className = "meta-table";
@@ -719,13 +730,14 @@
 			if (row.trial !== null) addRow(table, "Trial", row.trial);
 			if (row.mediaType !== null) addRow(table, "Media type", row.mediaType);
 			if (row.digest !== null) addRow(table, "Digest", row.digest);
-			section.appendChild(table);
+			body.appendChild(table);
 		}
+		section.appendChild(body);
 		detailEl.appendChild(section);
 	}
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
-		details.className = "lossless";
+		details.className = "card lossless";
 		details.open = true;
 		const summary = document.createElement("summary");
 		summary.textContent = "Full lossless report";
@@ -742,7 +754,8 @@
 	}
 	async function renderRunDetail(entry, run, stored) {
 		clear(detailEl);
-		detailEl.appendChild(verdictBanner(run));
+		const summary = sectionCard("Summary");
+		summary.appendChild(verdictBanner(run));
 		const table = document.createElement("table");
 		table.className = "meta-table";
 		addRow(table, "Run ID", run.id);
@@ -750,17 +763,19 @@
 		addRow(table, "Trial", run.trial && run.trial.name);
 		addRow(table, "Verdict", badge(run.verdict));
 		addRow(table, "Started At", run.started_at);
-		detailEl.appendChild(table);
-		detailEl.appendChild(heading("Provenance"));
-		const provenance = document.createElement("table");
-		provenance.className = "meta-table";
-		for (const row of provenanceRows(run && run.provenance)) addRow(provenance, row.label, row.value);
+		summary.appendChild(table);
+		detailEl.appendChild(summary);
+		const provenance = sectionCard("Provenance");
+		const provenanceTable = document.createElement("table");
+		provenanceTable.className = "meta-table";
+		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, row.value);
+		provenance.appendChild(provenanceTable);
 		detailEl.appendChild(provenance);
-		detailEl.appendChild(heading("Evaluators"));
+		const evaluators = sectionCard("Evaluators");
 		for (const evaluator of run.evaluators || []) {
 			const section = document.createElement("section");
 			section.className = "evaluator";
-			detailEl.appendChild(section);
+			evaluators.appendChild(section);
 			let showed = false;
 			for (const id of evaluator.artifacts || []) {
 				const artifact = files.artifactById(run, id);
@@ -771,16 +786,18 @@
 			}
 			if (!showed) renderCard(evaluatorCard(evaluator, null), section);
 		}
+		detailEl.appendChild(evaluators);
 		await renderTrials(entry, run);
 		renderEvidence(entry, run);
-		detailEl.appendChild(heading("Files"));
+		const filesCard = sectionCard("Files");
 		const list = document.createElement("table");
 		list.className = "meta-table";
 		for (const artifact of files.findArtifacts(run)) {
 			const scope = [artifact.evaluator, artifact.trial].filter(Boolean).join(" / ");
 			addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
 		}
-		detailEl.appendChild(list);
+		filesCard.appendChild(list);
+		detailEl.appendChild(filesCard);
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 		detailEl.appendChild(renderStoredReport(manifestPath, stored));
 	}
@@ -789,10 +806,10 @@
 		button.setAttribute("aria-current", "true");
 		const entryProblem = files.entryProblem(entry);
 		if (entryProblem) {
-			detailEl.textContent = "Cannot show run: " + entryProblem;
+			showDetailMessage("Cannot show run: " + entryProblem);
 			return;
 		}
-		detailEl.textContent = "Loading " + entry.manifest + "…";
+		showDetailMessage("Loading " + entry.manifest + "…");
 		try {
 			const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
@@ -802,7 +819,7 @@
 			if (problem) throw new Error(problem);
 			await renderRunDetail(entry, run, stored);
 		} catch (err) {
-			detailEl.textContent = "Failed to load run: " + err.message;
+			showDetailMessage("Failed to load run: " + err.message);
 		}
 	}
 	async function init() {

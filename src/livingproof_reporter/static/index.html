@@ -14,16 +14,15 @@
       <p class="subtitle">Static viewer reading saved <code>index.json</code> and the <code>run.json</code> of each run at view time.</p>
     </div>
   </header>
-  <main class="layout">
-    <section class="panel" aria-labelledby="runs-heading">
+  <main class="report">
+    <section class="card" aria-labelledby="runs-heading">
       <h2 id="runs-heading">Runs</h2>
       <div id="runs-status" class="status">Loading index.json…</div>
       <ul id="runs-list" class="runs-list"></ul>
     </section>
-    <section class="panel" aria-labelledby="detail-heading">
-      <h2 id="detail-heading">Run Detail</h2>
-      <div id="run-detail" class="run-detail">Select a run to inspect its saved result.</div>
-    </section>
+    <div id="run-detail" class="report-cards">
+      <p class="card card-note">Select a run to inspect its saved result.</p>
+    </div>
   </main>
   <script src="run-files.js" defer></script>
   <script src="app.js" defer></script>

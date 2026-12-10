@@ -38,8 +38,17 @@ def test_the_header_uses_the_report_masthead_and_a_relative_typeface():
         assert "#01152d" in css
         assert "3px solid #0e8785" in css
         assert "#64dfc7" in css
-        assert "grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr)" in css
-        assert "grid-template-columns: minmax(0, 1fr)" in css
+        assert ".report {" in css
+        assert "gap: 1.35rem;" in css
+        assert "border-radius: 1rem;" in css
+        assert "0 12px 32px rgba(1, 21, 45, 0.06)" in css
+        assert "minmax(260px, 1fr) minmax(0, 2fr)" not in css
+    for page in pages:
+        assert '<main class="report">' in page
+        assert 'class="card"' in page
+        assert 'class="layout"' not in page
+        assert 'class="panel"' not in page
+        assert "Run Detail" not in page
     source = (ROOT / "viewer" / "fonts" / FONT).read_bytes()
     shipped = (STATIC / FONT).read_bytes()
     assert source[:4] == b"wOF2"

@@ -67,7 +67,7 @@ Report Action calls `assemble` and uploads that directory as a workflow artifact
 
 ### Print
 
-Reports get a print layout through a CSS print stylesheet, on the same pattern as the mobile layout. The browser's Print and Save as PDF use that stylesheet. The print stylesheet is not in the repository yet. A narrow window stacks the run list above the verdict and evaluator cards. Building PDFs in continuous integration with a headless browser is a possible later option. It is not part of this agreement.
+Reports get a print layout through a CSS print stylesheet, on the same pattern as the mobile layout. The browser's Print and Save as PDF use that stylesheet. The print stylesheet is not in the repository yet. The report is a single column of cards on a desktop width and on a narrow window, with the run list above the verdict and the stored sections. Building PDFs in continuous integration with a headless browser is a possible later option. It is not part of this agreement.
 
 ### First milestone
 
@@ -75,7 +75,7 @@ Use the saved system-test runs under `fixtures/system-test` unchanged. Start wit
 
 Design fixtures live in this repository under `fixtures/design/`, kept apart from `fixtures/system-test` and `fixtures/local`. `fixtures/design/g1-hallway/` is one saved results folder, copied unchanged. `fixtures/design/README.md` records where those files came from. Changes to the Results contract wait until a real case needs them.
 
-The shipped page shows the run verdict, the stored provenance, and structured evaluator cards on a desktop layout and on a narrow screen. Reporter continuous integration builds a candidate wheel, installs it, and attaches a preview artifact for the pass, fail, and advisory cases. Those uploaded reports, and `serve` and `assemble` of the unchanged saved runs from that installed wheel, load the page, its scripts, styles, JSON, and artifact links under a repository URL prefix such as `/livingproof-reporter/`. The verdict and evaluator cards still show.
+The shipped page shows the run verdict, the stored provenance, and structured evaluator cards as a single column of cards on a desktop width and on a narrow screen. Reporter continuous integration builds a candidate wheel, installs it, and attaches a preview artifact for the pass, fail, and advisory cases. Those uploaded reports, and `serve` and `assemble` of the unchanged saved runs from that installed wheel, load the page, its scripts, styles, JSON, and artifact links under a repository URL prefix such as `/livingproof-reporter/`. The verdict and evaluator cards still show.
 
 ### Data and the page
 

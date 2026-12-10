@@ -165,7 +165,7 @@ def test_the_shipped_page_draws_evidence_after_trials_and_before_files():
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (app, source):
-        assert 'heading("Evidence")' in text
+        assert 'sectionCard("Evidence")' in text
         assert 'findArtifacts(run, { role: "observation" })' in text
         assert "files.artifactUrl(entry, { path: row.path })" in text
         assert "textContent" in text
@@ -174,14 +174,14 @@ def test_the_shipped_page_draws_evidence_after_trials_and_before_files():
         assert re.search(
             r"await renderTrials\(entry, run\);\s*"
             r"renderEvidence\(entry, run\);\s*"
-            r"detailEl\.appendChild\(heading\(\"Files\"\)\);",
+            r"const filesCard = sectionCard\(\"Files\"\);",
             text,
         )
         body = text[
             text.index("function renderEvidence") : text.index("function renderStoredReport")
         ]
-        assert body.index("rows.length === 0") < body.index('heading("Evidence")')
-        assert "return" in body[: body.index('heading("Evidence")')]
+        assert body.index("rows.length === 0") < body.index('sectionCard("Evidence")')
+        assert "return" in body[: body.index('sectionCard("Evidence")')]
     assert 'record.role !== "observation"' in helper
     assert "sha256" in helper
     assert "media_type" in helper
