@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "id": "01a25d2f-0899-7207-aa77-8918af254044",
+      "verdict": "PASS",
+      "trial": {
+        "name": "livingproof-integration-fixture"
+      },
+      "started_at": "2026-12-09T23:41:33Z",
+      "manifest": "runs/01a25d2f-0899-7207-aa77-8918af254044/run.json"
+    }
+  ]
+}

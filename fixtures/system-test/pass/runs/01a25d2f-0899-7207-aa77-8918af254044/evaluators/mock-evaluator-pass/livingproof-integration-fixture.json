@@ -1,0 +1,36 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "mock-evaluator-pass",
+    "version": "0.0.0",
+    "execution": "deterministic",
+    "display_name": "Mock pass",
+    "publisher": "Living Proof Labs (mock)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"none\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-09T23:41:33Z",
+    "completed_at": "2026-12-09T23:41:33Z"
+  },
+  "descriptor": {
+    "title": "Mock pass",
+    "purpose": "Test fixture only. Mock evaluators check nothing. Mock pass is a test fixture. It checks nothing.",
+    "version": "0.0.0",
+    "tier": "verdict",
+    "kind": "Test fixture",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"none\"/></svg>",
+    "icon_accessible_name": "Mock pass",
+    "success_copy": "Test fixture only. Mock evaluators check nothing. Mock pass passed because it always passes."
+  },
+  "scenario": {
+    "verdict": "PASS",
+    "summary": "Test fixture only. Mock evaluators check nothing. Mock pass always passes."
+  }
+}

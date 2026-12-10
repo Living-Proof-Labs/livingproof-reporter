@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "id": "01a25d2f-0975-7181-9e7e-78d4c5555c27",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "livingproof-integration-fixture"
+      },
+      "started_at": "2026-12-09T23:41:33Z",
+      "manifest": "runs/01a25d2f-0975-7181-9e7e-78d4c5555c27/run.json"
+    }
+  ]
+}

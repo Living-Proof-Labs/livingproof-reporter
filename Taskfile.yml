@@ -30,6 +30,20 @@ tasks:
     desc: Build the repository manual
     cmds:
       - .venv-docs/bin/python tools/manual/build.py
+      - |
+        set -eu
+        if [ -n "${MANUAL_VERSION:-}" ]; then
+          (cd dist && sha256sum --strict -c SHA256SUMS)
+          uv pip install --python .venv/bin/python --no-deps --reinstall dist/livingproof_reporter-*.whl
+          test "$(.venv/bin/livingproof-reporter --version)" = "livingproof-reporter, version $MANUAL_VERSION"
+        fi
+        for example in pass fail advisory; do
+          results="fixtures/system-test/$example"
+          report="artifacts/manual/html/examples/$example"
+          .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
+          cmp "$results/index.json" "$report/index.json"
+          diff -r "$results/runs" "$report/runs"
+        done
   manual:verify:
     desc: Verify the built repository manual
     cmds:

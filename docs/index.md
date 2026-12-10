@@ -2,6 +2,21 @@
 
 Displays stored results in a browser.
 
+## System-test reports
+
+Open a saved mock run to inspect its verdict, evaluator results, and observations.
+Each Reporter release renders the same three results from
+[system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074).
+
+- <a href="examples/pass/">Passing report</a>
+- <a href="examples/fail/">Failing report</a>
+- <a href="examples/advisory/">Advisory report</a>
+
+To try a pull request, open its verification run and download the
+`reporter-candidate-report-<case>-<run_id>-<attempt>` artifact. Extract it,
+run `python3 -m http.server --bind 127.0.0.1` inside the extracted folder,
+and open <http://127.0.0.1:8000/>.
+
 ## Scope
 
 Display saved results and synchronized evidence in a browser. The viewer reads JSON
