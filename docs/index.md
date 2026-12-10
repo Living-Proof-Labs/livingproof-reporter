@@ -20,6 +20,17 @@ is hosted under a repository prefix such as `/livingproof-reporter/`, which
 is how a GitHub Pages project site is served. The page, its scripts, and its
 styles use relative links.
 
+## Gallery
+
+Open a saved design fixture rendered by the current viewer. The folder is
+copied unchanged and stays separate from the system-test reports above.
+
+- <a href="gallery/g1-hallway/">G1 hallway report</a>
+
+The G1 hallway page is the saved results folder from
+[livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216).
+`fixtures/design/README.md` records that artifact and its checksums.
+
 ## Scope
 
 Display saved results and synchronized evidence in a browser. The viewer reads JSON
