@@ -2,9 +2,9 @@
 // Display fields for one evaluator card. The page draws only what the run and
 // the evaluator result already store: id, version, and verdict on the run;
 // descriptor title, purpose, findings, icon, and facts, plus the scenario
-// verdict and summary, on the result. The origin line is the stored publisher
-// and tier from that same result. No DOM access, so tests can load this file
-// under Node.
+// verdict and summary, on the result. The origin line is the stored publisher,
+// tier, and graded time from that same result. No DOM access, so tests can
+// load this file under Node.
 
 export interface EvaluatorFinding {
   text: string;
@@ -34,8 +34,8 @@ export interface EvaluatorCard {
   settings: EvaluatorFact[];
   scenarioVerdict: string | null;
   scenarioSummary: string | null;
-  // Null when the result stores no publisher, source, or tier. The page
-  // leaves the line off rather than showing an empty placeholder.
+  // Null when the result stores no publisher, source, tier, or graded time.
+  // The page leaves the line off rather than showing an empty placeholder.
   origin: string | null;
 }
 
@@ -84,13 +84,22 @@ const TIER_LABELS: Record<string, string> = {
 // is the same attribution when the two strings match, so it is not repeated.
 // When only source is stored, that string is still "Published by", because
 // it is the only stored attribution. When they differ, both stay, and the
-// source keeps its own label. Kind and graded time are not part of this line.
+// source keeps its own label. Kind is not part of this line.
+// Graded is timestamps.completed_at, shown as stored. started_at is when
+// grading began, so it is not the graded time and is left off. A missing or
+// non-string completed_at leaves Graded off. The run's times are not read.
+function gradedAt(result: Record<string, unknown> | null): string | null {
+  const timestamps = result ? objectRecord(result.timestamps) : null;
+  return timestamps ? textOrNull(timestamps.completed_at) : null;
+}
+
 function originLine(result: Record<string, unknown> | null): string | null {
   const storedEvaluator = result ? objectRecord(result.evaluator) : null;
   const descriptor = result ? objectRecord(result.descriptor) : null;
   const publisher = storedEvaluator ? textOrNull(storedEvaluator.publisher) : null;
   const source = descriptor ? textOrNull(descriptor.source) : null;
   const tier = descriptor ? textOrNull(descriptor.tier) : null;
+  const graded = gradedAt(result);
   const parts: string[] = [];
   if (publisher !== null) {
     parts.push("Published by " + publisher);
@@ -102,6 +111,9 @@ function originLine(result: Record<string, unknown> | null): string | null {
   }
   if (tier !== null) {
     parts.push("Tier " + (TIER_LABELS[tier] || tier));
+  }
+  if (graded !== null) {
+    parts.push("Graded " + graded);
   }
   return parts.length === 0 ? null : parts.join(" · ");
 }

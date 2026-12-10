@@ -103,9 +103,14 @@ def test_fail_card_uses_the_stored_display_fields():
     assert "source" not in result["descriptor"]
     assert result["evaluator"]["publisher"] == "Living Proof Labs (mock)"
     assert result["descriptor"]["tier"] == "verdict"
-    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Verdict"
+    assert result["timestamps"]["started_at"] == "2026-12-09T23:41:35Z"
+    assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:35Z"
+    assert card["origin"] == (
+        "Published by Living Proof Labs (mock) · Tier Verdict · Graded 2026-12-09T23:41:35Z"
+    )
+    assert card["origin"].count("2026-12-09T23:41:35Z") == 1
     assert "Test fixture" not in card["origin"]
-    assert "Graded" not in card["origin"]
+    assert "Dec" not in card["origin"]
     _assert_no_stored_facts(card)
 
 
@@ -118,7 +123,10 @@ def test_pass_card_shows_the_scenario_and_not_the_success_copy():
     assert card["scenarioVerdict"] == "PASS"
     assert card["scenarioSummary"].endswith("Mock pass always passes.")
     assert "source" not in result["descriptor"]
-    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Verdict"
+    assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:33Z"
+    assert card["origin"] == (
+        "Published by Living Proof Labs (mock) · Tier Verdict · Graded 2026-12-09T23:41:33Z"
+    )
     assert result["descriptor"]["success_copy"] not in json.dumps(card)
     assert card["iconSvg"].startswith("<svg")
     _assert_no_stored_facts(card)
@@ -135,7 +143,10 @@ def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
     assert card["scenarioVerdict"] is None
     assert card["scenarioSummary"] is None
     assert result["descriptor"]["tier"] == "observation"
-    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Observation"
+    assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:33Z"
+    assert card["origin"] == (
+        "Published by Living Proof Labs (mock) · Tier Observation · Graded 2026-12-09T23:41:33Z"
+    )
     assert result["advisory"]["summary"] not in json.dumps(card)
     assert "descriptor" not in card
     _assert_no_stored_facts(card)
@@ -177,7 +188,11 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
     assert "conclusion" not in card
     assert "publisher" not in result["evaluator"]
     assert "descriptor" not in result
+    assert "timestamps" not in result
+    assert run["started_at"] == "2026-12-07T00:55:39Z"
+    assert run["provenance"]["completed_at"] == "2026-12-07T00:55:39Z"
     assert card["origin"] is None
+    assert "2026-12-07" not in json.dumps(card)
     _assert_no_stored_facts(card)
 
 
@@ -249,11 +264,16 @@ def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     assert result["descriptor"]["source"] == "Living Proof Labs"
     assert result["descriptor"]["tier"] == "test_system_status"
     assert result["descriptor"]["kind"] == "Test system"
-    assert card["origin"] == "Published by Living Proof Labs · Tier Test-system status"
+    assert result["timestamps"]["started_at"] == "2026-12-10T08:57:33Z"
+    assert result["timestamps"]["completed_at"] == "2026-12-10T08:57:33Z"
+    assert card["origin"] == (
+        "Published by Living Proof Labs · Tier Test-system status · Graded 2026-12-10T08:57:33Z"
+    )
+    assert card["origin"].count("2026-12-10T08:57:33Z") == 1
     assert "Source " not in card["origin"]
     assert "Test system" not in card["origin"]
     assert "integrity" not in card["origin"]
-    assert "Graded" not in card["origin"]
+    assert "Dec" not in card["origin"]
     assert "scenario" not in result
 
 
@@ -334,9 +354,8 @@ def test_origin_shows_stored_publisher_and_tier_and_leaves_the_rest_off():
             "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
         },
     )
-    assert agreed["origin"] == "Published by Same Lab"
+    assert agreed["origin"] == "Published by Same Lab · Graded 2026-12-10T08:57:33Z"
     assert "Test fixture" not in agreed["origin"]
-    assert "2026" not in agreed["origin"]
 
     source_only = _card(
         {"id": "example", "version": "1", "verdict": "PASS"},
@@ -371,6 +390,54 @@ def test_origin_shows_stored_publisher_and_tier_and_leaves_the_rest_off():
     assert _card({"id": "example", "version": "1", "verdict": "PASS"}, None)["origin"] is None
 
 
+def test_graded_time_is_the_stored_completed_at():
+    example = {"id": "example", "version": "1", "verdict": "PASS"}
+    graded = _card(example, {"timestamps": {"completed_at": "2026-12-10T08:57:33Z"}})
+    assert graded["origin"] == "Graded 2026-12-10T08:57:33Z"
+
+    both = _card(
+        example,
+        {
+            "timestamps": {
+                "started_at": "2026-12-10T08:00:00Z",
+                "completed_at": "2026-12-10T08:57:33Z",
+            }
+        },
+    )
+    assert both["origin"] == "Graded 2026-12-10T08:57:33Z"
+    assert "08:00:00Z" not in both["origin"]
+
+    started_only = _card(example, {"timestamps": {"started_at": "2026-12-10T08:57:33Z"}})
+    assert started_only["origin"] is None
+
+    with_publisher = _card(
+        {"id": "example", "version": "1", "verdict": "INCONCLUSIVE"},
+        {
+            "evaluator": {"publisher": "Living Proof Labs"},
+            "descriptor": {"tier": "test_system_status"},
+            "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+        },
+    )
+    assert with_publisher["origin"] == (
+        "Published by Living Proof Labs · Tier Test-system status · Graded 2026-12-10T08:57:33Z"
+    )
+    assert "Dec" not in with_publisher["origin"]
+    assert "EST" not in with_publisher["origin"]
+
+    raw = _card(example, {"timestamps": {"completed_at": "2026-12-10T08:57:33Z <img>"}})
+    assert raw["origin"] == "Graded 2026-12-10T08:57:33Z <img>"
+
+    blank = _card(
+        example,
+        {"timestamps": {"completed_at": "", "started_at": "2026-12-07T00:55:39Z"}},
+    )
+    assert blank["origin"] is None
+    for value in (None, [], "2026-12-10T08:57:33Z", 1, {"completed_at": None}):
+        assert _card(example, {"timestamps": value})["origin"] is None
+    number = _card(example, {"timestamps": {"completed_at": 1765357053}})
+    assert number["origin"] is None
+
+
 def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
@@ -378,6 +445,7 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     assert "evaluator-card" in app
     assert "evaluator-origin" in app
     assert "Published by " in app
+    assert "Graded " in app
     assert "innerHTML" not in app
     assert "json-block" not in app
     assert "Run verdict" in app

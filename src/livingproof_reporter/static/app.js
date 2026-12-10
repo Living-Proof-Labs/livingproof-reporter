@@ -28,18 +28,24 @@
 		review: "Review",
 		observation: "Observation"
 	};
+	function gradedAt(result) {
+		const timestamps = result ? objectRecord$2(result.timestamps) : null;
+		return timestamps ? textOrNull$1(timestamps.completed_at) : null;
+	}
 	function originLine(result) {
 		const storedEvaluator = result ? objectRecord$2(result.evaluator) : null;
 		const descriptor = result ? objectRecord$2(result.descriptor) : null;
 		const publisher = storedEvaluator ? textOrNull$1(storedEvaluator.publisher) : null;
 		const source = descriptor ? textOrNull$1(descriptor.source) : null;
 		const tier = descriptor ? textOrNull$1(descriptor.tier) : null;
+		const graded = gradedAt(result);
 		const parts = [];
 		if (publisher !== null) {
 			parts.push("Published by " + publisher);
 			if (source !== null && source !== publisher) parts.push("Source " + source);
 		} else if (source !== null) parts.push("Published by " + source);
 		if (tier !== null) parts.push("Tier " + (TIER_LABELS[tier] || tier));
+		if (graded !== null) parts.push("Graded " + graded);
 		return parts.length === 0 ? null : parts.join(" · ");
 	}
 	function storedFacts(descriptor) {
