@@ -3,6 +3,7 @@
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact } from "./cards";
+import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import {
@@ -402,6 +403,38 @@ async function renderTrials(entry: any, run: any): Promise<void> {
   }
 }
 
+// Observation files the open run stores. The link uses artifactUrl, the same
+// relative URL as the Files list. A run with no observation stays without
+// this section. There is no video player: a missing video is not invented.
+function renderEvidence(entry: any, run: any): void {
+  const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
+  if (rows.length === 0) {
+    return;
+  }
+  detailEl.appendChild(heading("Evidence"));
+  const section = document.createElement("section");
+  section.className = "evidence";
+  for (const row of rows) {
+    const table = document.createElement("table");
+    table.className = "meta-table";
+    const link = document.createElement("a");
+    link.href = files.artifactUrl(entry, { path: row.path });
+    link.textContent = row.path;
+    addRow(table, "File", link);
+    if (row.trial !== null) {
+      addRow(table, "Trial", row.trial);
+    }
+    if (row.mediaType !== null) {
+      addRow(table, "Media type", row.mediaType);
+    }
+    if (row.digest !== null) {
+      addRow(table, "Digest", row.digest);
+    }
+    section.appendChild(table);
+  }
+  detailEl.appendChild(section);
+}
+
 // The saved run.json text, shown as stored. The page does not reformat it.
 function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
   const details = document.createElement("details");
@@ -460,6 +493,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   }
 
   await renderTrials(entry, run);
+  renderEvidence(entry, run);
 
   detailEl.appendChild(heading("Files"));
   const list = document.createElement("table");

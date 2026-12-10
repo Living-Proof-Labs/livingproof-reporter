@@ -11,7 +11,7 @@
 		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
 		return svg;
 	}
-	function objectRecord$2(value) {
+	function objectRecord$3(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -29,12 +29,12 @@
 		observation: "Observation"
 	};
 	function gradedAt(result) {
-		const timestamps = result ? objectRecord$2(result.timestamps) : null;
+		const timestamps = result ? objectRecord$3(result.timestamps) : null;
 		return timestamps ? textOrNull$1(timestamps.completed_at) : null;
 	}
 	function originLine(result) {
-		const storedEvaluator = result ? objectRecord$2(result.evaluator) : null;
-		const descriptor = result ? objectRecord$2(result.descriptor) : null;
+		const storedEvaluator = result ? objectRecord$3(result.evaluator) : null;
+		const descriptor = result ? objectRecord$3(result.descriptor) : null;
 		const publisher = storedEvaluator ? textOrNull$1(storedEvaluator.publisher) : null;
 		const source = descriptor ? textOrNull$1(descriptor.source) : null;
 		const tier = descriptor ? textOrNull$1(descriptor.tier) : null;
@@ -52,7 +52,7 @@
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
 		for (const item of raw) {
-			const fact = objectRecord$2(item);
+			const fact = objectRecord$3(item);
 			const state = fact ? textOrNull$1(fact.state) : null;
 			const label = fact ? textOrNull$1(fact.label) : null;
 			const detail = fact ? textOrNull$1(fact.detail) : null;
@@ -72,15 +72,15 @@
 		return grouped;
 	}
 	function evaluatorCard(evaluator, result) {
-		const record = objectRecord$2(evaluator) || {};
-		const stored = objectRecord$2(result);
-		const descriptor = stored ? objectRecord$2(stored.descriptor) : null;
-		const scenario = stored ? objectRecord$2(stored.scenario) : null;
+		const record = objectRecord$3(evaluator) || {};
+		const stored = objectRecord$3(result);
+		const descriptor = stored ? objectRecord$3(stored.descriptor) : null;
+		const scenario = stored ? objectRecord$3(stored.scenario) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
 		for (const item of rawFindings) {
-			const finding = objectRecord$2(item);
+			const finding = objectRecord$3(item);
 			const text = finding ? textOrNull$1(finding.text) : null;
 			if (finding === null || text === null) continue;
 			findings.push({
@@ -105,6 +105,31 @@
 			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null,
 			origin: originLine(stored)
 		};
+	}
+	// src/evidence.ts
+	function objectRecord$2(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function storedText(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function observationRows(artifacts) {
+		if (!Array.isArray(artifacts)) return [];
+		const rows = [];
+		for (const item of artifacts) {
+			const record = objectRecord$2(item);
+			if (record === null || record.role !== "observation") continue;
+			const path = storedText(record.path);
+			if (path === null) continue;
+			rows.push({
+				path,
+				trial: storedText(record.trial),
+				mediaType: storedText(record.media_type),
+				digest: storedText(record.sha256)
+			});
+		}
+		return rows;
 	}
 	// src/provenance.ts
 	var SCALAR_FIELDS = [
@@ -601,6 +626,26 @@
 		detailEl.appendChild(heading("Trials"));
 		for (const block of blocks) detailEl.appendChild(block);
 	}
+	function renderEvidence(entry, run) {
+		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
+		if (rows.length === 0) return;
+		detailEl.appendChild(heading("Evidence"));
+		const section = document.createElement("section");
+		section.className = "evidence";
+		for (const row of rows) {
+			const table = document.createElement("table");
+			table.className = "meta-table";
+			const link = document.createElement("a");
+			link.href = files.artifactUrl(entry, { path: row.path });
+			link.textContent = row.path;
+			addRow(table, "File", link);
+			if (row.trial !== null) addRow(table, "Trial", row.trial);
+			if (row.mediaType !== null) addRow(table, "Media type", row.mediaType);
+			if (row.digest !== null) addRow(table, "Digest", row.digest);
+			section.appendChild(table);
+		}
+		detailEl.appendChild(section);
+	}
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
 		details.className = "lossless";
@@ -650,6 +695,7 @@
 			if (!showed) renderCard(evaluatorCard(evaluator, null), section);
 		}
 		await renderTrials(entry, run);
+		renderEvidence(entry, run);
 		detailEl.appendChild(heading("Files"));
 		const list = document.createElement("table");
 		list.className = "meta-table";
