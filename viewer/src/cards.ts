@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Display fields for one evaluator card. The page draws only what the run and
 // the evaluator result already store: id, version, and verdict on the run;
-// descriptor title, purpose, findings, and icon, plus the scenario verdict
-// and summary, on the result. No DOM access, so tests can load this file
-// under Node.
+// descriptor title, purpose, findings, icon, and facts, plus the scenario
+// verdict and summary, on the result. No DOM access, so tests can load this
+// file under Node.
 
 export interface EvaluatorFinding {
   text: string;
   severity: string | null;
+}
+
+// One stored descriptor.facts row. The page does not invent rows that the
+// result did not store, and it does not keep a row that is missing its state,
+// label, or detail.
+export interface EvaluatorFact {
+  state: string;
+  label: string;
+  detail: string;
+  usesDefault: boolean;
 }
 
 export interface EvaluatorCard {
@@ -18,6 +28,9 @@ export interface EvaluatorCard {
   purpose: string | null;
   iconSvg: string | null;
   findings: EvaluatorFinding[];
+  checks: EvaluatorFact[];
+  notChecked: EvaluatorFact[];
+  settings: EvaluatorFact[];
   scenarioVerdict: string | null;
   scenarioSummary: string | null;
 }
@@ -49,6 +62,50 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
+// The descriptor contract allows these states and no others. Anything else is
+// not a stored check, so it is left off the card.
+const FACT_STATES = new Set(["failed", "passed", "not_checked", "setting"]);
+
+function storedFacts(descriptor: Record<string, unknown> | null): EvaluatorFact[] {
+  const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
+  const facts: EvaluatorFact[] = [];
+  for (const item of raw) {
+    const fact = objectRecord(item);
+    const state = fact ? textOrNull(fact.state) : null;
+    const label = fact ? textOrNull(fact.label) : null;
+    const detail = fact ? textOrNull(fact.detail) : null;
+    if (
+      fact === null ||
+      state === null ||
+      label === null ||
+      detail === null ||
+      !FACT_STATES.has(state)
+    ) {
+      continue;
+    }
+    facts.push({
+      state: state,
+      label: label,
+      detail: detail,
+      usesDefault: state === "setting" && fact.default === true,
+    });
+  }
+  return facts;
+}
+
+// Failed rows lead the checks group. Within one state, stored order is kept.
+function factsInStates(facts: EvaluatorFact[], states: readonly string[]): EvaluatorFact[] {
+  const grouped: EvaluatorFact[] = [];
+  for (const state of states) {
+    for (const fact of facts) {
+      if (fact.state === state) {
+        grouped.push(fact);
+      }
+    }
+  }
+  return grouped;
+}
+
 export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCard {
   const record = objectRecord(evaluator) || {};
   const stored = objectRecord(result);
@@ -66,6 +123,7 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     findings.push({ text: text, severity: textOrNull(finding.severity) });
   }
   const title = (descriptor && textOrNull(descriptor.title)) || id || "Evaluator";
+  const facts = storedFacts(descriptor);
   return {
     id: id,
     version: textOrNull(record.version),
@@ -74,6 +132,9 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     purpose: descriptor ? textOrNull(descriptor.purpose) : null,
     iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
     findings: findings,
+    checks: factsInStates(facts, ["failed", "passed"]),
+    notChecked: factsInStates(facts, ["not_checked"]),
+    settings: factsInStates(facts, ["setting"]),
     scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
     scenarioSummary: scenario ? textOrNull(scenario.summary) : null,
   };

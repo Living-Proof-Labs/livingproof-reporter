@@ -15,6 +15,35 @@
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
+	var FACT_STATES = /* @__PURE__ */ new Set([
+		"failed",
+		"passed",
+		"not_checked",
+		"setting"
+	]);
+	function storedFacts(descriptor) {
+		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
+		const facts = [];
+		for (const item of raw) {
+			const fact = objectRecord(item);
+			const state = fact ? textOrNull(fact.state) : null;
+			const label = fact ? textOrNull(fact.label) : null;
+			const detail = fact ? textOrNull(fact.detail) : null;
+			if (fact === null || state === null || label === null || detail === null || !FACT_STATES.has(state)) continue;
+			facts.push({
+				state,
+				label,
+				detail,
+				usesDefault: state === "setting" && fact.default === true
+			});
+		}
+		return facts;
+	}
+	function factsInStates(facts, states) {
+		const grouped = [];
+		for (const state of states) for (const fact of facts) if (fact.state === state) grouped.push(fact);
+		return grouped;
+	}
 	function evaluatorCard(evaluator, result) {
 		const record = objectRecord(evaluator) || {};
 		const stored = objectRecord(result);
@@ -33,6 +62,7 @@
 			});
 		}
 		const title = descriptor && textOrNull(descriptor.title) || id || "Evaluator";
+		const facts = storedFacts(descriptor);
 		return {
 			id,
 			version: textOrNull(record.version),
@@ -41,6 +71,9 @@
 			purpose: descriptor ? textOrNull(descriptor.purpose) : null,
 			iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
 			findings,
+			checks: factsInStates(facts, ["failed", "passed"]),
+			notChecked: factsInStates(facts, ["not_checked"]),
+			settings: factsInStates(facts, ["setting"]),
 			scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
 			scenarioSummary: scenario ? textOrNull(scenario.summary) : null
 		};
@@ -121,6 +154,52 @@
 		node.textContent = text;
 		parent.appendChild(node);
 	}
+	function factStateLabel(state) {
+		if (state === "failed") return "Failed";
+		if (state === "passed") return "Passed";
+		if (state === "not_checked") return "Not checked";
+		if (state === "setting") return "Setting";
+		return state;
+	}
+	function renderFactGroup(heading, rows, article) {
+		if (rows.length === 0) return;
+		const section = document.createElement("section");
+		section.className = "evaluator-facts";
+		const groupHeading = document.createElement("h5");
+		groupHeading.textContent = heading;
+		section.appendChild(groupHeading);
+		const list = document.createElement("ul");
+		list.className = "fact-list";
+		for (const fact of rows) {
+			const item = document.createElement("li");
+			item.className = "fact-row fact-" + fact.state;
+			const state = document.createElement("span");
+			state.className = "fact-state";
+			state.textContent = factStateLabel(fact.state);
+			const body = document.createElement("div");
+			body.className = "fact-body";
+			const label = document.createElement("p");
+			label.className = "fact-label";
+			label.textContent = fact.label;
+			if (fact.usesDefault) {
+				const marker = document.createElement("span");
+				marker.className = "fact-default";
+				marker.textContent = "Default";
+				label.appendChild(document.createTextNode(" "));
+				label.appendChild(marker);
+			}
+			const detail = document.createElement("p");
+			detail.className = "fact-detail";
+			detail.textContent = fact.detail;
+			body.appendChild(label);
+			body.appendChild(detail);
+			item.appendChild(state);
+			item.appendChild(body);
+			list.appendChild(item);
+		}
+		section.appendChild(list);
+		article.appendChild(section);
+	}
 	function renderCard(card, container) {
 		const article = document.createElement("article");
 		article.className = "evaluator-card";
@@ -146,6 +225,9 @@
 		head.appendChild(badge(card.verdict));
 		article.appendChild(head);
 		if (card.purpose) addText(article, "evaluator-purpose", card.purpose);
+		renderFactGroup("Checks", card.checks, article);
+		renderFactGroup("Not checked", card.notChecked, article);
+		renderFactGroup("Settings used", card.settings, article);
 		if (card.findings.length > 0) {
 			const findings = document.createElement("section");
 			findings.className = "evaluator-findings";
