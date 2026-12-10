@@ -133,10 +133,163 @@ body {
   font-weight: 600;
 }
 
-pre.json-block {
-  padding: 0.75rem;
-  border-radius: 6px;
+.verdict-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.9rem;
   border: 1px solid var(--border);
-  overflow-x: auto;
+  border-left: 4px solid var(--muted);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.verdict-banner.verdict-PASS { border-left-color: var(--pass); }
+.verdict-banner.verdict-FAIL { border-left-color: var(--fail); }
+.verdict-banner.verdict-INCONCLUSIVE { border-left-color: var(--inconclusive); }
+
+.verdict-label,
+.evaluator-card h5 {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.verdict-trial,
+.evaluator-id {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.verdict-banner .badge {
+  font-size: 0.95rem;
+  padding: 0.2rem 0.6rem;
+}
+
+.evaluator-card {
+  margin-top: 0.75rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.evaluator-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.evaluator-card-head .badge {
+  flex: none;
+}
+
+.evaluator-icon {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.evaluator-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.evaluator-card h4 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.evaluator-id {
+  margin-top: 0.15rem;
   font-size: 0.85rem;
+}
+
+.evaluator-purpose,
+.scenario-summary,
+.evaluator-error {
+  margin: 0.75rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.evaluator-card h5 {
+  margin-top: 0.9rem;
+}
+
+.evaluator-findings ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.evaluator-findings li + li {
+  margin-top: 0.35rem;
+}
+
+.finding-severity {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--inconclusive);
+}
+
+.finding-text {
+  overflow-wrap: anywhere;
+}
+
+.evaluator-scenario .badge {
+  display: inline-block;
+  margin-top: 0.35rem;
+}
+
+.scenario-summary {
+  margin-top: 0.45rem;
+}
+
+.evaluator-error {
+  color: var(--fail);
+}
+
+@media (max-width: 720px) {
+  .page-header {
+    padding: 1rem;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .meta-table,
+  .meta-table tbody,
+  .meta-table tr,
+  .meta-table th,
+  .meta-table td {
+    display: block;
+    width: auto;
+  }
+
+  .meta-table th {
+    padding-bottom: 0;
+  }
+
+  .meta-table td {
+    padding-top: 0.1rem;
+  }
+
+  .run-button {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
 }

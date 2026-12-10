@@ -67,7 +67,7 @@ Report Action calls `assemble` and uploads that directory as a workflow artifact
 
 ### Print
 
-Reports get a print layout through a CSS print stylesheet, on the same pattern as the mobile layout. The browser's Print and Save as PDF use that stylesheet. The print stylesheet is not in the repository yet, and the current page has no mobile layout yet. Building PDFs in continuous integration with a headless browser is a possible later option. It is not part of this agreement.
+Reports get a print layout through a CSS print stylesheet, on the same pattern as the mobile layout. The browser's Print and Save as PDF use that stylesheet. The print stylesheet is not in the repository yet. A narrow window stacks the run list above the verdict and evaluator cards. Building PDFs in continuous integration with a headless browser is a possible later option. It is not part of this agreement.
 
 ### First milestone
 
@@ -75,7 +75,7 @@ Use the saved system-test runs under `fixtures/system-test` unchanged. Start wit
 
 Design fixtures live in this repository under `fixtures/`, kept apart from `fixtures/system-test` and `fixtures/local`. That separate design-fixture set is not in the tree yet. Changes to the Results contract wait until a real case needs them.
 
-The current page already shows a verdict and evaluator results on a desktop layout. Reporter continuous integration already builds a candidate wheel. The manual build already assembles these three saved runs for the documentation site, and a pull request's verification run can attach a preview artifact of each one. The milestone is to make the verdict and evaluator cards work on desktop and mobile for one unchanged system-test run, and then confirm that candidate-wheel preview.
+The shipped page shows the run verdict and structured evaluator cards on a desktop layout and on a narrow screen. Reporter continuous integration already builds a candidate wheel. The manual build already assembles these three saved runs for the documentation site, and a pull request's verification run attaches a preview artifact of each one. Confirming that candidate-wheel preview, including serve and assemble under a repository URL prefix, remains part of this milestone.
 
 ### Data and the page
 
@@ -84,7 +84,7 @@ Historic results are JSON. A newer viewer renders a run in a supported format in
 ## Contracts
 
 - **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code writes and rebuilds `index.json`. The viewer reads it first, then fetches the runs it lists.
-- **Evaluator cards** (to consume): drawn from display fields already stored in the Results JSON. On the run, each evaluator's `id`, `version`, and `verdict`. On the evaluator result, the `descriptor` (title, purpose, findings, and icon) and the scenario `verdict` and `summary`. The shipped page shows the run verdict and the evaluator id, version, and verdict, and it prints the evaluator-result JSON. Structured cards from those display fields are the first milestone. Custom views supplied by an evaluator, per-test results, and health bookmarks are outside this agreement. The extension contract and the delivery mechanism for any such view stay open. Assemble does not copy evaluator-supplied view files.
+- **Evaluator cards** (to consume): drawn from display fields already stored in the Results JSON. On the run, each evaluator's `id`, `version`, and `verdict`. On the evaluator result, the `descriptor` (title, purpose, findings, and icon) and the scenario `verdict` and `summary`. The shipped page shows the run verdict and structured evaluator cards from those display fields. Custom views supplied by an evaluator, per-test results, and health bookmarks are outside this agreement. The extension contract and the delivery mechanism for any such view stay open. Assemble does not copy evaluator-supplied view files.
 - **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build lives in `viewer/` and writes `src/livingproof_reporter/static/`. The packaging jobs run that build, and the wheel and the release tarball pack that directory.
 
 ## Relationships
