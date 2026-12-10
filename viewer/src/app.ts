@@ -189,6 +189,9 @@ function renderCard(card: EvaluatorCard, container: HTMLElement): void {
   if (identity.length > 0) {
     addText(titles, "evaluator-id", identity.join(" · "));
   }
+  if (card.origin) {
+    addText(titles, "evaluator-origin", card.origin);
+  }
   head.appendChild(titles);
   head.appendChild(badge(card.verdict));
   article.appendChild(head);

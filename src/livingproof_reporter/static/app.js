@@ -21,6 +21,27 @@
 		"not_checked",
 		"setting"
 	]);
+	var TIER_LABELS = {
+		verdict: "Verdict",
+		health_finding: "Health finding",
+		test_system_status: "Test-system status",
+		review: "Review",
+		observation: "Observation"
+	};
+	function originLine(result) {
+		const storedEvaluator = result ? objectRecord$2(result.evaluator) : null;
+		const descriptor = result ? objectRecord$2(result.descriptor) : null;
+		const publisher = storedEvaluator ? textOrNull$1(storedEvaluator.publisher) : null;
+		const source = descriptor ? textOrNull$1(descriptor.source) : null;
+		const tier = descriptor ? textOrNull$1(descriptor.tier) : null;
+		const parts = [];
+		if (publisher !== null) {
+			parts.push("Published by " + publisher);
+			if (source !== null && source !== publisher) parts.push("Source " + source);
+		} else if (source !== null) parts.push("Published by " + source);
+		if (tier !== null) parts.push("Tier " + (TIER_LABELS[tier] || tier));
+		return parts.length === 0 ? null : parts.join(" · ");
+	}
 	function storedFacts(descriptor) {
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
@@ -75,7 +96,8 @@
 			notChecked: factsInStates(facts, ["not_checked"]),
 			settings: factsInStates(facts, ["setting"]),
 			scenarioVerdict: scenario ? textOrNull$1(scenario.verdict) : null,
-			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null
+			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null,
+			origin: originLine(stored)
 		};
 	}
 	// src/provenance.ts
@@ -412,6 +434,7 @@
 			return part !== null && part !== "";
 		});
 		if (identity.length > 0) addText(titles, "evaluator-id", identity.join(" · "));
+		if (card.origin) addText(titles, "evaluator-origin", card.origin);
 		head.appendChild(titles);
 		head.appendChild(badge(card.verdict));
 		article.appendChild(head);

@@ -2,8 +2,9 @@
 // Display fields for one evaluator card. The page draws only what the run and
 // the evaluator result already store: id, version, and verdict on the run;
 // descriptor title, purpose, findings, icon, and facts, plus the scenario
-// verdict and summary, on the result. No DOM access, so tests can load this
-// file under Node.
+// verdict and summary, on the result. The origin line is the stored publisher
+// and tier from that same result. No DOM access, so tests can load this file
+// under Node.
 
 export interface EvaluatorFinding {
   text: string;
@@ -33,6 +34,9 @@ export interface EvaluatorCard {
   settings: EvaluatorFact[];
   scenarioVerdict: string | null;
   scenarioSummary: string | null;
+  // Null when the result stores no publisher, source, or tier. The page
+  // leaves the line off rather than showing an empty placeholder.
+  origin: string | null;
 }
 
 function textOrNull(value: unknown): string | null {
@@ -65,6 +69,42 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
 // The descriptor contract allows these states and no others. Anything else is
 // not a stored check, so it is left off the card.
 const FACT_STATES = new Set(["failed", "passed", "not_checked", "setting"]);
+
+// Wording from the legacy evaluator footer for the five descriptor tiers.
+// A stored tier outside this list is shown as stored.
+const TIER_LABELS: Record<string, string> = {
+  verdict: "Verdict",
+  health_finding: "Health finding",
+  test_system_status: "Test-system status",
+  review: "Review",
+  observation: "Observation",
+};
+
+// evaluator.publisher is the legacy "Published by" value. descriptor.source
+// is the same attribution when the two strings match, so it is not repeated.
+// When only source is stored, that string is still "Published by", because
+// it is the only stored attribution. When they differ, both stay, and the
+// source keeps its own label. Kind and graded time are not part of this line.
+function originLine(result: Record<string, unknown> | null): string | null {
+  const storedEvaluator = result ? objectRecord(result.evaluator) : null;
+  const descriptor = result ? objectRecord(result.descriptor) : null;
+  const publisher = storedEvaluator ? textOrNull(storedEvaluator.publisher) : null;
+  const source = descriptor ? textOrNull(descriptor.source) : null;
+  const tier = descriptor ? textOrNull(descriptor.tier) : null;
+  const parts: string[] = [];
+  if (publisher !== null) {
+    parts.push("Published by " + publisher);
+    if (source !== null && source !== publisher) {
+      parts.push("Source " + source);
+    }
+  } else if (source !== null) {
+    parts.push("Published by " + source);
+  }
+  if (tier !== null) {
+    parts.push("Tier " + (TIER_LABELS[tier] || tier));
+  }
+  return parts.length === 0 ? null : parts.join(" · ");
+}
 
 function storedFacts(descriptor: Record<string, unknown> | null): EvaluatorFact[] {
   const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
@@ -137,5 +177,6 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     settings: factsInStates(facts, ["setting"]),
     scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
     scenarioSummary: scenario ? textOrNull(scenario.summary) : null,
+    origin: originLine(stored),
   };
 }

@@ -24,6 +24,7 @@ CARD_FIELDS = {
     "settings",
     "scenarioVerdict",
     "scenarioSummary",
+    "origin",
 }
 
 DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
@@ -99,6 +100,12 @@ def test_fail_card_uses_the_stored_display_fields():
     ]
     assert card["scenarioVerdict"] == "FAIL"
     assert card["scenarioSummary"].endswith("Mock fail always fails.")
+    assert "source" not in result["descriptor"]
+    assert result["evaluator"]["publisher"] == "Living Proof Labs (mock)"
+    assert result["descriptor"]["tier"] == "verdict"
+    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Verdict"
+    assert "Test fixture" not in card["origin"]
+    assert "Graded" not in card["origin"]
     _assert_no_stored_facts(card)
 
 
@@ -110,6 +117,8 @@ def test_pass_card_shows_the_scenario_and_not_the_success_copy():
     assert card["findings"] == []
     assert card["scenarioVerdict"] == "PASS"
     assert card["scenarioSummary"].endswith("Mock pass always passes.")
+    assert "source" not in result["descriptor"]
+    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Verdict"
     assert result["descriptor"]["success_copy"] not in json.dumps(card)
     assert card["iconSvg"].startswith("<svg")
     _assert_no_stored_facts(card)
@@ -125,6 +134,8 @@ def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
     assert card["findings"] == []
     assert card["scenarioVerdict"] is None
     assert card["scenarioSummary"] is None
+    assert result["descriptor"]["tier"] == "observation"
+    assert card["origin"] == "Published by Living Proof Labs (mock) · Tier Observation"
     assert result["advisory"]["summary"] not in json.dumps(card)
     assert "descriptor" not in card
     _assert_no_stored_facts(card)
@@ -164,6 +175,9 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
     assert card["findings"] == []
     assert card["scenarioVerdict"] is None
     assert "conclusion" not in card
+    assert "publisher" not in result["evaluator"]
+    assert "descriptor" not in result
+    assert card["origin"] is None
     _assert_no_stored_facts(card)
 
 
@@ -231,6 +245,15 @@ def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     ]
     assert card["scenarioVerdict"] is None
     assert card["scenarioSummary"] is None
+    assert result["evaluator"]["publisher"] == "Living Proof Labs"
+    assert result["descriptor"]["source"] == "Living Proof Labs"
+    assert result["descriptor"]["tier"] == "test_system_status"
+    assert result["descriptor"]["kind"] == "Test system"
+    assert card["origin"] == "Published by Living Proof Labs · Tier Test-system status"
+    assert "Source " not in card["origin"]
+    assert "Test system" not in card["origin"]
+    assert "integrity" not in card["origin"]
+    assert "Graded" not in card["origin"]
     assert "scenario" not in result
 
 
@@ -299,6 +322,53 @@ def test_facts_keep_stored_rows_and_drop_anything_incomplete():
     assert "Drop" not in rendered
     assert "Missing label" not in rendered
     assert "Missing detail" not in rendered
+    assert card["origin"] is None
+
+
+def test_origin_shows_stored_publisher_and_tier_and_leaves_the_rest_off():
+    agreed = _card(
+        {"id": "example", "version": "1", "verdict": "PASS"},
+        {
+            "evaluator": {"publisher": "Same Lab"},
+            "descriptor": {"source": "Same Lab", "kind": "Test fixture", "tier": ""},
+            "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+        },
+    )
+    assert agreed["origin"] == "Published by Same Lab"
+    assert "Test fixture" not in agreed["origin"]
+    assert "2026" not in agreed["origin"]
+
+    source_only = _card(
+        {"id": "example", "version": "1", "verdict": "PASS"},
+        {"descriptor": {"source": "Only Source", "tier": "health_finding"}},
+    )
+    assert source_only["origin"] == "Published by Only Source · Tier Health finding"
+
+    disagreed = _card(
+        {"id": "example", "version": "1", "verdict": "INCONCLUSIVE"},
+        {
+            "evaluator": {"publisher": "Living Proof Labs", "kind": "integrity"},
+            "descriptor": {"source": "Someone else", "tier": "review", "kind": "Test system"},
+        },
+    )
+    assert disagreed["origin"] == (
+        "Published by Living Proof Labs · Source Someone else · Tier Review"
+    )
+    assert "integrity" not in disagreed["origin"]
+    assert "Test system" not in disagreed["origin"]
+
+    unknown = _card(
+        {"id": "example", "version": "1", "verdict": "PASS"},
+        {"descriptor": {"tier": "custom_tier"}},
+    )
+    assert unknown["origin"] == "Tier custom_tier"
+
+    absent = _card(
+        {"id": "example", "version": "1", "verdict": "PASS"},
+        {"evaluator": {"publisher": ""}, "descriptor": {"source": "", "tier": 1}},
+    )
+    assert absent["origin"] is None
+    assert _card({"id": "example", "version": "1", "verdict": "PASS"}, None)["origin"] is None
 
 
 def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
@@ -306,6 +376,9 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     assert "evaluator-card" in app
+    assert "evaluator-origin" in app
+    assert "Published by " in app
+    assert "innerHTML" not in app
     assert "json-block" not in app
     assert "Run verdict" in app
     assert "Checks" in app
@@ -314,8 +387,20 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     assert "rows.length === 0" in app
     assert ".evaluator-card" in style
     fact_wrap = ".fact-label,\n.fact-detail {\n  margin: 0;\n  overflow-wrap: anywhere;\n}"
+    origin = ".evaluator-id,\n.evaluator-origin {\n  margin-top: 0.15rem;\n  font-size: 0.85rem;\n}"
+    origin_wrap = (
+        ".verdict-trial,\n"
+        ".evaluator-id,\n"
+        ".evaluator-origin {\n"
+        "  margin: 0;\n"
+        "  color: var(--muted);\n"
+        "  overflow-wrap: anywhere;\n"
+        "}"
+    )
     for text in (style, source):
         assert fact_wrap in text
+        assert origin in text
+        assert origin_wrap in text
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
     wrap = ".meta-table td,\n.panel a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
