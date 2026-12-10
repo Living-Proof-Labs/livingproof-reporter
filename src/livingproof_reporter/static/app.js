@@ -11,7 +11,7 @@
 		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
 		return svg;
 	}
-	function objectRecord$1(value) {
+	function objectRecord$2(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -25,7 +25,7 @@
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
 		for (const item of raw) {
-			const fact = objectRecord$1(item);
+			const fact = objectRecord$2(item);
 			const state = fact ? textOrNull$1(fact.state) : null;
 			const label = fact ? textOrNull$1(fact.label) : null;
 			const detail = fact ? textOrNull$1(fact.detail) : null;
@@ -45,15 +45,15 @@
 		return grouped;
 	}
 	function evaluatorCard(evaluator, result) {
-		const record = objectRecord$1(evaluator) || {};
-		const stored = objectRecord$1(result);
-		const descriptor = stored ? objectRecord$1(stored.descriptor) : null;
-		const scenario = stored ? objectRecord$1(stored.scenario) : null;
+		const record = objectRecord$2(evaluator) || {};
+		const stored = objectRecord$2(result);
+		const descriptor = stored ? objectRecord$2(stored.descriptor) : null;
+		const scenario = stored ? objectRecord$2(stored.scenario) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
 		for (const item of rawFindings) {
-			const finding = objectRecord$1(item);
+			const finding = objectRecord$2(item);
 			const text = finding ? textOrNull$1(finding.text) : null;
 			if (finding === null || text === null) continue;
 			findings.push({
@@ -77,6 +77,106 @@
 			scenarioVerdict: scenario ? textOrNull$1(scenario.verdict) : null,
 			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null
 		};
+	}
+	// src/provenance.ts
+	var SCALAR_FIELDS = [
+		{
+			key: "verifier_version",
+			label: "Verifier Version",
+			always: true
+		},
+		{
+			key: "config_ref",
+			label: "Config Ref",
+			always: false
+		},
+		{
+			key: "config_sha256",
+			label: "Config Digest",
+			always: false
+		},
+		{
+			key: "commit",
+			label: "Commit",
+			always: true
+		},
+		{
+			key: "completed_at",
+			label: "Completed At",
+			always: true
+		},
+		{
+			key: "ci_run_url",
+			label: "CI Run",
+			always: false
+		}
+	];
+	var SIMULATOR_FIELDS = [
+		{
+			key: "name",
+			label: "Simulator"
+		},
+		{
+			key: "distribution",
+			label: "Simulator Distribution"
+		},
+		{
+			key: "version",
+			label: "Simulator Version"
+		},
+		{
+			key: "entry_point",
+			label: "Simulator Entry Point"
+		}
+	];
+	function objectRecord$1(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function scalarText(value) {
+		if (value === null) return null;
+		if (typeof value === "string") return value;
+	}
+	function pushScalar(rows, record, field) {
+		if (!(record !== null && Object.hasOwn(record, field.key))) {
+			if (field.always) rows.push({
+				label: field.label,
+				value: null
+			});
+			return;
+		}
+		const text = scalarText(record[field.key]);
+		if (text === void 0) return;
+		rows.push({
+			label: field.label,
+			value: text
+		});
+	}
+	function simulatorRows(value) {
+		if (value === null) return [{
+			label: "Simulator",
+			value: null
+		}];
+		const record = objectRecord$1(value);
+		if (record === null) return [];
+		const rows = [];
+		for (const field of SIMULATOR_FIELDS) {
+			if (!Object.hasOwn(record, field.key)) continue;
+			const text = scalarText(record[field.key]);
+			if (text === void 0) continue;
+			rows.push({
+				label: field.label,
+				value: text
+			});
+		}
+		return rows;
+	}
+	function provenanceRows(provenance) {
+		const record = objectRecord$1(provenance);
+		const rows = [];
+		for (const field of SCALAR_FIELDS) pushScalar(rows, record, field);
+		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
+		return rows;
 	}
 	// src/trials.ts
 	function objectRecord(value) {
@@ -492,7 +592,6 @@
 	async function renderRunDetail(entry, run, stored) {
 		clear(detailEl);
 		detailEl.appendChild(verdictBanner(run));
-		const provenance = run.provenance || {};
 		const table = document.createElement("table");
 		table.className = "meta-table";
 		addRow(table, "Run ID", run.id);
@@ -500,10 +599,12 @@
 		addRow(table, "Trial", run.trial && run.trial.name);
 		addRow(table, "Verdict", badge(run.verdict));
 		addRow(table, "Started At", run.started_at);
-		addRow(table, "Completed At", provenance.completed_at);
-		addRow(table, "Verifier Version", provenance.verifier_version);
-		addRow(table, "Commit", provenance.commit);
 		detailEl.appendChild(table);
+		detailEl.appendChild(heading("Provenance"));
+		const provenance = document.createElement("table");
+		provenance.className = "meta-table";
+		for (const row of provenanceRows(run && run.provenance)) addRow(provenance, row.label, row.value);
+		detailEl.appendChild(provenance);
 		detailEl.appendChild(heading("Evaluators"));
 		for (const evaluator of run.evaluators || []) {
 			const section = document.createElement("section");
