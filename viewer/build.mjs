@@ -48,8 +48,10 @@ try {
       rollupOptions: {
         output: {
           exports: "named",
-          banner:
+          banner: [
+            "// SPDX-License-Identifier: Apache-2.0",
             "/* Built from viewer/src/run-files.ts. Edit that file, then run task viewer:build. */",
+          ].join("\n"),
         },
       },
     },

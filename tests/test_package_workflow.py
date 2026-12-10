@@ -81,6 +81,61 @@ def test_viewer_is_in_the_sealed_github_release_but_not_in_pypi() -> None:
     assert "livingproof-reporter-viewer" not in pypi
 
 
+def _setup_pin(job: str, action: str) -> re.Match[str]:
+    if action == "actions/setup-node":
+        pattern = (
+            rf"(?m)^ +(?:- )?uses: {re.escape(action)}@(?P<pin>\S+) # v\d+\.\d+\.\d+\n"
+            r" +with:\n"
+            r" +node-version: (?P<version>\d+)\s*$"
+        )
+    else:
+        pattern = (
+            rf"(?m)^ +(?:- )?uses: {re.escape(action)}@(?P<pin>\S+) # v\d+\.\d+\.\d+\n"
+            r" +with:\n"
+            r" +version: '(?P<version>[^']+)'\s*$"
+        )
+    matches = list(re.finditer(pattern, job))
+    assert len(matches) == 1, f"{action} should be set up once"
+    return matches[0]
+
+
+def _packaging_jobs() -> tuple[str, str]:
+    verify = _workflow("verify")
+    return _job(verify, "package-candidate"), _job(_workflow("release"), "package")
+
+
+def test_packaging_jobs_rebuild_the_viewer_before_packing() -> None:
+    """The wheel and the release tarball are packed after a fresh viewer build."""
+    verify_job = _job(_workflow("verify"), "verify")
+    candidate, release = _packaging_jobs()
+    node = _setup_pin(verify_job, "actions/setup-node")
+    task_setup = _setup_pin(verify_job, "go-task/setup-task")
+    assert node.group("version") == "24"
+    for job in (candidate, release):
+        found_node = _setup_pin(job, "actions/setup-node")
+        found_task = _setup_pin(job, "go-task/setup-task")
+        assert (found_node.group("pin"), found_node.group("version")) == (
+            node.group("pin"),
+            "24",
+        )
+        assert (found_task.group("pin"), found_task.group("version")) == (
+            task_setup.group("pin"),
+            task_setup.group("version"),
+        )
+    for job in (candidate, release):
+        install = job.index("npm ci --ignore-scripts --prefix viewer")
+        build = job.index("task viewer:build")
+        package = job.index(PACKAGE_ACTION)
+        assert job.index("actions/setup-node@") < install
+        assert job.index("go-task/setup-task@") < build
+        lines = job[install:].splitlines()
+        assert lines[0].strip() == "npm ci --ignore-scripts --prefix viewer"
+        assert lines[1].strip() == "task viewer:build"
+        assert install < build < package
+    tarball = release.index("python3 tools/viewer_tarball.py")
+    assert release.index("task viewer:build") < tarball
+
+
 def test_system_test_is_non_required_and_uses_pinned_shared_workflow():
     verify = _workflow("verify")
     system = _job(verify, "system-test")

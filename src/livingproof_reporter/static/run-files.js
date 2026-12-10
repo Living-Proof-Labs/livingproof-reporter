@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /* Built from viewer/src/run-files.ts. Edit that file, then run task viewer:build. */
 (function(global, factory) {
 	typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : (global = typeof globalThis !== "undefined" ? globalThis : global || self, factory(global.LivingProofRun = {}));
