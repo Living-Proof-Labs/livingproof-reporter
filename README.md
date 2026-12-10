@@ -96,3 +96,13 @@ Exit codes for `assemble`:
 An existing directory is replaced only when it is empty, when it holds only a regular `.nojekyll` file, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, a regular `.nojekyll` file may also be present, and the directory conforms. A previous assemble that has no `.nojekyll` file, such as one written by an older release, is still replaced. A `.nojekyll` directory or symlink is refused. A directory that holds only other dotfiles, such as `.git/` or `.env`, is left unchanged. A results folder passed as `--output` is left unchanged.
 
 If assemble is killed while it swaps the new directory into place, `OUT` can be absent for a moment. A hidden directory whose name is `.` plus the output name plus `.assemble-` or `.replaced-` may remain beside it. Those directories are safe to delete.
+
+## Development container
+
+GitHub Codespaces opens this repository from `.devcontainer/devcontainer.json`. That file uses the published Living Proof development image, pinned by its multi-arch index digest. Creating the container runs `task setup`. Inside the container, run the repository commands directly:
+
+```sh
+task setup
+task verify
+```
+

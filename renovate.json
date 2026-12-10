@@ -11,7 +11,8 @@
     "npm",
     "pip-compile",
     "custom.regex",
-    "pep621"
+    "pep621",
+    "devcontainer"
   ],
   "packageRules": [
     {
