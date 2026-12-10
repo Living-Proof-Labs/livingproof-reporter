@@ -75,7 +75,7 @@ Use the saved system-test runs under `fixtures/system-test` unchanged. Start wit
 
 Design fixtures live in this repository under `fixtures/`, kept apart from `fixtures/system-test` and `fixtures/local`. That separate design-fixture set is not in the tree yet. Changes to the Results contract wait until a real case needs them.
 
-The shipped page shows the run verdict and structured evaluator cards on a desktop layout and on a narrow screen. Reporter continuous integration already builds a candidate wheel. The manual build already assembles these three saved runs for the documentation site, and a pull request's verification run attaches a preview artifact of each one. Confirming that candidate-wheel preview, including serve and assemble under a repository URL prefix, remains part of this milestone.
+The shipped page shows the run verdict and structured evaluator cards on a desktop layout and on a narrow screen. Reporter continuous integration builds a candidate wheel and, from that installed wheel, assembles each saved run into a preview artifact. `serve` and that assembled directory both load the page, its scripts, styles, JSON, and artifact links under a repository URL prefix such as `/livingproof-reporter/`. The verdict and evaluator cards still show.
 
 ### Data and the page
 
