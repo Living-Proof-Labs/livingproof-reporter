@@ -857,6 +857,42 @@ def test_serve_reads_the_assembled_directory(tmp_path):
         server.server_close()
 
 
+def test_static_host_serves_an_assembled_report_under_a_repository_prefix(tmp_path):
+    """The assembled directory loads under /<repo>/, as a GitHub Pages project site does."""
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "livingproof-reporter"
+    assert _invoke(folder, out).exit_code == 0
+    handler = partial(_QuietHandler, directory=str(tmp_path))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{httpd.server_address[1]}/livingproof-reporter/"
+        page = urlopen(base).read()
+        assert page == (out / "index.html").read_bytes()
+        assert b'href="style.css"' in page
+        assert b'src="app.js"' in page
+        assert b'src="run-files.js"' in page
+        assert b'href="/' not in page
+        assert b'src="/' not in page
+        for name in ("style.css", "app.js", "run-files.js", "run.schema.json"):
+            assert urlopen(base + name).read() == (out / name).read_bytes()
+        served_index = urlopen(base + "index.json").read()
+        assert served_index == (folder / "index.json").read_bytes()
+        manifest = json.loads(served_index.decode("utf-8"))["runs"][0]["manifest"]
+        served_run = urlopen(base + manifest).read()
+        assert served_run == (folder / manifest).read_bytes()
+        run_doc = json.loads(served_run.decode("utf-8"))
+        artifact = run_doc["artifacts"][0]
+        rel = "/".join(quote(part, safe="") for part in artifact["path"].split("/"))
+        served = urlopen(f"{base}runs/{quote(GOLDEN_RUN_ID, safe='')}/{rel}").read()
+        source = folder.joinpath("runs", GOLDEN_RUN_ID, *artifact["path"].split("/"))
+        assert served == source.read_bytes()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_static_host_serves_assembled_files_without_the_reporter_server(tmp_path):
     folder = copy_golden(tmp_path / "golden")
     out = tmp_path / "out"

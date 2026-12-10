@@ -15,7 +15,10 @@ Each Reporter release renders the same three results from
 To try a pull request, open its verification run and download the
 `reporter-candidate-report-<case>-<run_id>-<attempt>` artifact. Extract it,
 run `python3 -m http.server --bind 127.0.0.1` inside the extracted folder,
-and open <http://127.0.0.1:8000/>.
+and open <http://127.0.0.1:8000/>. The same files also load when that folder
+is hosted under a repository prefix such as `/livingproof-reporter/`, which
+is how a GitHub Pages project site is served. The page, its scripts, and its
+styles use relative links.
 
 ## Scope
 
