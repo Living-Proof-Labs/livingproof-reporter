@@ -471,10 +471,10 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
         assert origin_wrap in text
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
-    wrap = ".meta-table td,\n.panel a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
+    wrap = ".meta-table td,\n.card a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
+    column = ".report > .card,\n.report-cards,\n.report-cards > .card {\n  min-width: 0;\n}"
     for text in (style, source):
         assert "@media (max-width: 720px)" in text
-        assert "grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr)" in text
-        assert "grid-template-columns: minmax(0, 1fr)" in text
-        assert ".layout > .panel {\n  min-width: 0;\n}" in text
+        assert "minmax(260px, 1fr) minmax(0, 2fr)" not in text
+        assert column in text
         assert wrap in text

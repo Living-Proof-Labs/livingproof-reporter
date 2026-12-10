@@ -106,10 +106,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 :root {
   color-scheme: light dark;
   --bg: #f4f7fb;
+  --bg-muted: #e8eef5;
   --surface: #ffffff;
-  --border: #d0d7de;
+  --border: #d5dee9;
   --text: #1f2328;
   --muted: #59636e;
+  --shadow: 0 12px 32px rgba(1, 21, 45, 0.06);
   --pass: #1a7f37;
   --fail: #cf222e;
   --inconclusive: #9a6700;
@@ -120,10 +122,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d1117;
+    --bg-muted: #111827;
     --surface: #161b22;
     --border: #30363d;
     --text: #e6edf3;
     --muted: #8b949e;
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
     --pass: #3fb950;
     --fail: #f85149;
     --inconclusive: #d29922;
@@ -173,10 +177,14 @@ a:hover {
   padding: 1.75rem 0 2.15rem;
 }
 
-.page-header-inner {
-  width: min(1200px, 100%);
+.page-header-inner,
+.report {
+  width: min(76rem, calc(100% - 2.5rem));
   margin-inline: auto;
-  padding: 0 2rem;
+}
+
+.page-header-inner {
+  padding: 0;
 }
 
 .eyebrow {
@@ -211,30 +219,46 @@ a:hover {
   font-size: 0.92em;
 }
 
-.layout {
+.report {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
-  gap: 1.5rem;
-  width: min(1200px, 100%);
-  margin-inline: auto;
-  padding: 1.5rem 2rem;
+  gap: 1.35rem;
+  padding: 2.25rem 0 4rem;
 }
 
-/* A long commit or file path must not set the column's minimum width. */
-.layout > .panel {
+/* A long commit or file path must not set a card's minimum width. */
+.report > .card,
+.report-cards,
+.report-cards > .card {
   min-width: 0;
 }
 
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1.25rem;
+.report-cards {
+  display: grid;
+  gap: 1.35rem;
 }
 
-.panel h2 {
-  margin-top: 0;
-  font-size: 1.1rem;
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+  padding: 1.6rem 1.7rem 1.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card > h2,
+.lossless > summary {
+  margin: 0 0 1.1rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.card-note {
+  margin: 0;
 }
 
 .runs-list {
@@ -303,29 +327,50 @@ a:hover {
 }
 
 .meta-table th {
-  width: 180px;
+  width: 14rem;
+  padding-right: 1.25rem;
   color: var(--muted);
   font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .meta-table td,
-.panel a,
+.card a,
 .finding-severity,
 .badge {
   overflow-wrap: anywhere;
+}
+
+.card > .meta-table {
+  margin-top: 0;
+}
+
+.card > .meta-table:last-child {
+  margin-bottom: 0;
 }
 
 .verdict-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.85rem;
-  margin: 0 0 1rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--border);
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.35rem;
+  padding: 0 0 0.15rem 0.85rem;
+  border: 0;
   border-left: 4px solid var(--muted);
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 0;
+  background: transparent;
+}
+
+.verdict-banner .verdict-trial {
+  flex: 1 0 100%;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .verdict-banner.verdict-PASS { border-left-color: var(--pass); }
@@ -360,6 +405,7 @@ a:hover {
   padding: 0.9rem 1rem 1rem;
   border: 1px solid var(--border);
   border-radius: 8px;
+  background: var(--bg);
   min-width: 0;
 }
 
@@ -533,10 +579,32 @@ a:hover {
   max-width: 100%;
 }
 
-.lossless summary {
+.lossless > summary {
+  list-style: none;
   cursor: pointer;
-  font-size: 1.17em;
-  font-weight: 700;
+  margin-bottom: 0;
+}
+
+.lossless > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lossless > summary::after {
+  content: "Show";
+  float: right;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--link);
+}
+
+.lossless[open] > summary {
+  margin-bottom: 1rem;
+}
+
+.lossless[open] > summary::after {
+  content: "Hide";
 }
 
 .lossless-path {
@@ -611,19 +679,31 @@ a:hover {
   font-weight: 600;
 }
 
+.trials-table thead th {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--bg-muted);
+}
+
 @media (max-width: 720px) {
   .page-header {
     padding: 1.25rem 0 1.5rem;
   }
 
-  .page-header-inner {
-    padding: 0 1rem;
+  .page-header-inner,
+  .report {
+    width: min(76rem, calc(100% - 1.5rem));
   }
 
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1rem;
-    gap: 1rem;
+  .report {
+    padding: 1.25rem 0 2.5rem;
+  }
+
+  .card {
+    padding: 1.2rem 1.15rem 1.3rem;
+    border-radius: 0.85rem;
   }
 
   .meta-table,

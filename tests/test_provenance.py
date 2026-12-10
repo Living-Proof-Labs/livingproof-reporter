@@ -154,13 +154,13 @@ def test_the_shipped_page_draws_provenance_with_text_content():
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (app, source):
-        assert 'heading("Provenance")' in text
+        assert 'sectionCard("Provenance")' in text
         assert "provenanceRows" in text
         assert 'addRow(table, "Started At", run.started_at)' in text
         assert 'addRow(table, "Completed At"' not in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        assert text.index('heading("Provenance")') < text.index('heading("Evaluators")')
+        assert text.index('sectionCard("Provenance")') < text.index('sectionCard("Evaluators")')
     for text in (app, helper):
         assert "Config Digest" in text
         assert "CI Run" in text

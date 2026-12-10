@@ -71,10 +71,21 @@ function loadSchema(): Promise<any> {
   return schemaPromise;
 }
 
-function heading(text: string): HTMLHeadingElement {
-  const h = document.createElement("h3");
-  h.textContent = text;
-  return h;
+function sectionCard(title: string): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "card";
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  section.appendChild(heading);
+  return section;
+}
+
+function showDetailMessage(text: string): void {
+  clear(detailEl);
+  const note = document.createElement("p");
+  note.className = "card card-note";
+  note.textContent = text;
+  detailEl.appendChild(note);
 }
 
 function artifactLink(entry: any, artifact: any): HTMLAnchorElement {
@@ -89,11 +100,6 @@ function verdictBanner(run: any): HTMLDivElement {
   const verdict = run && run.verdict;
   const known = ["PASS", "FAIL", "INCONCLUSIVE"].includes(verdict);
   banner.className = "verdict-banner" + (known ? " verdict-" + verdict : "");
-  const label = document.createElement("p");
-  label.className = "verdict-label";
-  label.textContent = "Run verdict";
-  banner.appendChild(label);
-  banner.appendChild(badge(verdict));
   const trial = run && run.trial && run.trial.name;
   if (trial) {
     const name = document.createElement("p");
@@ -101,6 +107,11 @@ function verdictBanner(run: any): HTMLDivElement {
     name.textContent = trial;
     banner.appendChild(name);
   }
+  const label = document.createElement("p");
+  label.className = "verdict-label";
+  label.textContent = "Run verdict";
+  banner.appendChild(label);
+  banner.appendChild(badge(verdict));
   return banner;
 }
 
@@ -463,13 +474,14 @@ async function renderTrials(entry: any, run: any): Promise<void> {
   if (blocks.length === 0 && integrity.length === 0) {
     return;
   }
-  detailEl.appendChild(heading("Trials"));
+  const section = sectionCard("Trials");
   for (const block of blocks) {
-    detailEl.appendChild(block);
+    section.appendChild(block);
   }
   for (const block of integrity) {
-    detailEl.appendChild(block);
+    section.appendChild(block);
   }
+  detailEl.appendChild(section);
 }
 
 // Observation files the open run stores. The link uses artifactUrl, the same
@@ -480,9 +492,9 @@ function renderEvidence(entry: any, run: any): void {
   if (rows.length === 0) {
     return;
   }
-  detailEl.appendChild(heading("Evidence"));
-  const section = document.createElement("section");
-  section.className = "evidence";
+  const section = sectionCard("Evidence");
+  const body = document.createElement("div");
+  body.className = "evidence";
   for (const row of rows) {
     const table = document.createElement("table");
     table.className = "meta-table";
@@ -499,15 +511,16 @@ function renderEvidence(entry: any, run: any): void {
     if (row.digest !== null) {
       addRow(table, "Digest", row.digest);
     }
-    section.appendChild(table);
+    body.appendChild(table);
   }
+  section.appendChild(body);
   detailEl.appendChild(section);
 }
 
 // The saved run.json text, shown as stored. The page does not reformat it.
 function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
   const details = document.createElement("details");
-  details.className = "lossless";
+  details.className = "card lossless";
   details.open = true;
   const summary = document.createElement("summary");
   summary.textContent = "Full lossless report";
@@ -525,7 +538,8 @@ function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
 
 async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
   clear(detailEl);
-  detailEl.appendChild(verdictBanner(run));
+  const summary = sectionCard("Summary");
+  summary.appendChild(verdictBanner(run));
   const table = document.createElement("table");
   table.className = "meta-table";
   addRow(table, "Run ID", run.id);
@@ -533,21 +547,23 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addRow(table, "Trial", run.trial && run.trial.name);
   addRow(table, "Verdict", badge(run.verdict));
   addRow(table, "Started At", run.started_at);
-  detailEl.appendChild(table);
+  summary.appendChild(table);
+  detailEl.appendChild(summary);
 
-  detailEl.appendChild(heading("Provenance"));
-  const provenance = document.createElement("table");
-  provenance.className = "meta-table";
+  const provenance = sectionCard("Provenance");
+  const provenanceTable = document.createElement("table");
+  provenanceTable.className = "meta-table";
   for (const row of provenanceRows(run && run.provenance)) {
-    addRow(provenance, row.label, row.value);
+    addRow(provenanceTable, row.label, row.value);
   }
+  provenance.appendChild(provenanceTable);
   detailEl.appendChild(provenance);
 
-  detailEl.appendChild(heading("Evaluators"));
+  const evaluators = sectionCard("Evaluators");
   for (const evaluator of run.evaluators || []) {
     const section = document.createElement("section");
     section.className = "evaluator";
-    detailEl.appendChild(section);
+    evaluators.appendChild(section);
     let showed = false;
     for (const id of evaluator.artifacts || []) {
       const artifact = files.artifactById(run, id);
@@ -560,18 +576,20 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
       renderCard(evaluatorCard(evaluator, null), section);
     }
   }
+  detailEl.appendChild(evaluators);
 
   await renderTrials(entry, run);
   renderEvidence(entry, run);
 
-  detailEl.appendChild(heading("Files"));
+  const filesCard = sectionCard("Files");
   const list = document.createElement("table");
   list.className = "meta-table";
   for (const artifact of files.findArtifacts(run)) {
     const scope = [artifact.evaluator, artifact.trial].filter(Boolean).join(" / ");
     addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
   }
-  detailEl.appendChild(list);
+  filesCard.appendChild(list);
+  detailEl.appendChild(filesCard);
   const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
   detailEl.appendChild(renderStoredReport(manifestPath, stored));
 }
@@ -583,10 +601,10 @@ async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
   button.setAttribute("aria-current", "true");
   const entryProblem = files.entryProblem(entry);
   if (entryProblem) {
-    detailEl.textContent = "Cannot show run: " + entryProblem;
+    showDetailMessage("Cannot show run: " + entryProblem);
     return;
   }
-  detailEl.textContent = "Loading " + entry.manifest + "…";
+  showDetailMessage("Loading " + entry.manifest + "…");
   try {
     const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
     if (!response.ok) {
@@ -600,7 +618,7 @@ async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
     }
     await renderRunDetail(entry, run, stored);
   } catch (err) {
-    detailEl.textContent = "Failed to load run: " + (err as Error).message;
+    showDetailMessage("Failed to load run: " + (err as Error).message);
   }
 }
 
