@@ -40,3 +40,7 @@ def test_shipped_static_files_match_the_vite_build(tmp_path):
     shipped = {path.name: path.read_bytes() for path in STATIC.iterdir() if path.is_file()}
     assert set(built) == set(shipped) == set(VIEWER_FILES)
     assert built == shipped
+    assert built["run-files.js"].startswith(
+        b"// SPDX-License-Identifier: Apache-2.0\n"
+        b"/* Built from viewer/src/run-files.ts. Edit that file, then run task viewer:build. */\n"
+    )

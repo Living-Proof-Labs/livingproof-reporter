@@ -10,7 +10,7 @@ Display saved results and synchronized evidence in a browser. Read JSON at view 
 
 The shipped viewer is static HTML, CSS, and browser JavaScript. The versioned GitHub release tarball is those static files and has no server runtime inside it. At view time the page reads `index.json` and each run's JSON in the browser. There is no Node runtime and no Python HTML renderer on that path. Dynamic means the page renders in the browser from the saved JSON.
 
-The viewer sources are in `viewer/`. `task viewer:build` writes the flat files under `src/livingproof_reporter/static/`. The wheel and the release tarball contain those built files. The packaging jobs do not run that build yet; they pack the files already in that directory.
+The viewer sources are in `viewer/`. `task viewer:build` writes the flat files under `src/livingproof_reporter/static/`. The candidate and release packaging jobs run that build, then pack the wheel and the release tarball from those files.
 
 ## Role in Living Proof
 
@@ -45,13 +45,13 @@ This is the proposed direction from the 2026-12-10 discussion, under review in t
 
 The viewer will be built with Vite, plain HTML and CSS, and a little TypeScript. React and other heavy frameworks are outside this design. Node is used for development and builds only. The shipped viewer stays static HTML, CSS, and browser JavaScript that reads `index.json` and each run's JSON at view time. There is no Node runtime and no Python HTML renderer at view time. Dynamic means the page renders in the browser from the saved JSON.
 
-The Vite project is already in `viewer/`. It builds this page from plain HTML, CSS, and a little TypeScript, and writes `src/livingproof_reporter/static/`. Running that build inside the packaging jobs is not done yet.
+The Vite project is already in `viewer/`. It builds this page from plain HTML, CSS, and a little TypeScript, and writes `src/livingproof_reporter/static/`. The packaging jobs run that build before they pack the wheel and the release tarball.
 
 ### Delivery
 
 The Python wheel stays the delivery format. The built viewer files are bundled in the wheel alongside the Python CLI plugin, so the Living Proof CLI, Report Action, and the candidate system test keep installing Reporter the same way. The Node build runs before packaging, and the packaged files are the built output. The GitHub release viewer tarball remains the built static files.
 
-The wheel, the plugin entry point, and the release tarball are already how this package is published. The Node build is in `viewer/`. Running it before packaging, so a wheel built without a prior `task viewer:build` still ships a fresh viewer, is not wired yet.
+The wheel, the plugin entry point, and the release tarball are already how this package is published. The Node build is in `viewer/`. The packaging jobs run `task viewer:build` before they pack, so the wheel and the release tarball ship that fresh build.
 
 ### Serve
 
@@ -85,7 +85,7 @@ Historic results are JSON. A newer viewer renders a run in a supported format in
 
 - **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code writes and rebuilds `index.json`. The viewer reads it first, then fetches the runs it lists.
 - **Evaluator cards** (to consume): drawn from display fields already stored in the Results JSON. On the run, each evaluator's `id`, `version`, and `verdict`. On the evaluator result, the `descriptor` (title, purpose, findings, and icon) and the scenario `verdict` and `summary`. The shipped page shows the run verdict and the evaluator id, version, and verdict, and it prints the evaluator-result JSON. Structured cards from those display fields are the first milestone. Custom views supplied by an evaluator, per-test results, and health bookmarks are outside this agreement. The extension contract and the delivery mechanism for any such view stay open. Assemble does not copy evaluator-supplied view files.
-- **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build lives in `viewer/` and writes `src/livingproof_reporter/static/`, which is what the wheel and the release tarball pack. Running that build inside the packaging job is not wired yet.
+- **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build lives in `viewer/` and writes `src/livingproof_reporter/static/`. The packaging jobs run that build, and the wheel and the release tarball pack that directory.
 
 ## Relationships
 

@@ -45,6 +45,17 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: '3.54.0'
+      # Packaging reads src/livingproof_reporter/static. Rebuild it first.
+      - name: Build the viewer before packaging
+        run: |
+          npm ci --ignore-scripts --prefix viewer
+          task viewer:build
       - name: Build tagged wheel and source archive
         id: package
         uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
