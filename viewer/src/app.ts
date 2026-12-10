@@ -2,6 +2,7 @@
 // Browser page for the static viewer. Loaded after run-files.js, which sets
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
+import { evaluatorCard, type EvaluatorCard } from "./cards";
 import type { RunFiles } from "./run-files";
 
 declare global {
@@ -65,13 +66,6 @@ function heading(text: string): HTMLHeadingElement {
   return h;
 }
 
-function jsonBlock(value: unknown): HTMLPreElement {
-  const pre = document.createElement("pre");
-  pre.className = "json-block";
-  pre.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  return pre;
-}
-
 function artifactLink(entry: any, artifact: any): HTMLAnchorElement {
   const a = document.createElement("a");
   a.href = files.artifactUrl(entry, artifact);
@@ -79,23 +73,130 @@ function artifactLink(entry: any, artifact: any): HTMLAnchorElement {
   return a;
 }
 
-async function renderEvaluatorResult(entry: any, artifact: any, container: HTMLElement): Promise<void> {
+function verdictBanner(run: any): HTMLDivElement {
+  const banner = document.createElement("div");
+  const verdict = run && run.verdict;
+  const known = ["PASS", "FAIL", "INCONCLUSIVE"].includes(verdict);
+  banner.className = "verdict-banner" + (known ? " verdict-" + verdict : "");
   const label = document.createElement("p");
-  label.appendChild(artifactLink(entry, artifact));
-  container.appendChild(label);
+  label.className = "verdict-label";
+  label.textContent = "Run verdict";
+  banner.appendChild(label);
+  banner.appendChild(badge(verdict));
+  const trial = run && run.trial && run.trial.name;
+  if (trial) {
+    const name = document.createElement("p");
+    name.className = "verdict-trial";
+    name.textContent = trial;
+    banner.appendChild(name);
+  }
+  return banner;
+}
+
+function addText(parent: HTMLElement, className: string, text: string): void {
+  const node = document.createElement("p");
+  node.className = className;
+  node.textContent = text;
+  parent.appendChild(node);
+}
+
+function renderCard(card: EvaluatorCard, container: HTMLElement): void {
+  const article = document.createElement("article");
+  article.className = "evaluator-card";
+  const head = document.createElement("header");
+  head.className = "evaluator-card-head";
+  if (card.iconSvg) {
+    const icon = document.createElement("img");
+    icon.className = "evaluator-icon";
+    icon.alt = "";
+    icon.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(card.iconSvg);
+    head.appendChild(icon);
+  }
+  const titles = document.createElement("div");
+  titles.className = "evaluator-titles";
+  const title = document.createElement("h4");
+  title.textContent = card.title;
+  titles.appendChild(title);
+  const identity = [card.id, card.version].filter(function (part) {
+    return part !== null && part !== "";
+  });
+  if (identity.length > 0) {
+    addText(titles, "evaluator-id", identity.join(" · "));
+  }
+  head.appendChild(titles);
+  head.appendChild(badge(card.verdict));
+  article.appendChild(head);
+  if (card.purpose) {
+    addText(article, "evaluator-purpose", card.purpose);
+  }
+  if (card.findings.length > 0) {
+    const findings = document.createElement("section");
+    findings.className = "evaluator-findings";
+    const findingsHeading = document.createElement("h5");
+    findingsHeading.textContent = "Findings";
+    findings.appendChild(findingsHeading);
+    const list = document.createElement("ul");
+    for (const finding of card.findings) {
+      const item = document.createElement("li");
+      if (finding.severity) {
+        const severity = document.createElement("span");
+        severity.className = "finding-severity";
+        severity.textContent = finding.severity;
+        item.appendChild(severity);
+        item.appendChild(document.createTextNode(" "));
+      }
+      const text = document.createElement("span");
+      text.className = "finding-text";
+      text.textContent = finding.text;
+      item.appendChild(text);
+      list.appendChild(item);
+    }
+    findings.appendChild(list);
+    article.appendChild(findings);
+  }
+  if (card.scenarioVerdict || card.scenarioSummary) {
+    const scenario = document.createElement("section");
+    scenario.className = "evaluator-scenario";
+    const scenarioHeading = document.createElement("h5");
+    scenarioHeading.textContent = "Scenario";
+    scenario.appendChild(scenarioHeading);
+    if (card.scenarioVerdict) {
+      scenario.appendChild(badge(card.scenarioVerdict));
+    }
+    if (card.scenarioSummary) {
+      addText(scenario, "scenario-summary", card.scenarioSummary);
+    }
+    article.appendChild(scenario);
+  }
+  container.appendChild(article);
+}
+
+async function renderEvaluatorResult(
+  entry: any,
+  artifact: any,
+  evaluator: any,
+  container: HTMLElement,
+): Promise<void> {
+  let result: unknown = null;
+  let problem: string | null = null;
   try {
     const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
     if (!response.ok) {
       throw new Error("HTTP " + response.status);
     }
-    container.appendChild(jsonBlock(await response.json()));
+    result = await response.json();
   } catch (err) {
-    container.appendChild(jsonBlock("Failed to load result: " + (err as Error).message));
+    problem = (err as Error).message;
+  }
+  renderCard(evaluatorCard(evaluator, result), container);
+  if (problem) {
+    addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
   }
 }
 
 async function renderRunDetail(entry: any, run: any): Promise<void> {
   clear(detailEl);
+  detailEl.appendChild(verdictBanner(run));
   const provenance = run.provenance || {};
   const table = document.createElement("table");
   table.className = "meta-table";
@@ -112,17 +213,18 @@ async function renderRunDetail(entry: any, run: any): Promise<void> {
   detailEl.appendChild(heading("Evaluators"));
   for (const evaluator of run.evaluators || []) {
     const section = document.createElement("section");
-    const title = document.createElement("h4");
-    title.textContent = evaluator.id + " " + (evaluator.version || "");
-    title.appendChild(document.createTextNode(" "));
-    title.appendChild(badge(evaluator.verdict));
-    section.appendChild(title);
+    section.className = "evaluator";
     detailEl.appendChild(section);
+    let showed = false;
     for (const id of evaluator.artifacts || []) {
       const artifact = files.artifactById(run, id);
       if (artifact && artifact.role === "evaluator-result") {
-        await renderEvaluatorResult(entry, artifact, section);
+        showed = true;
+        await renderEvaluatorResult(entry, artifact, evaluator, section);
       }
+    }
+    if (!showed) {
+      renderCard(evaluatorCard(evaluator, null), section);
     }
   }
 

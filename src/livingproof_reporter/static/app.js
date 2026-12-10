@@ -1,5 +1,50 @@
 /* Built from viewer/src/app.ts. Edit that file, then run task viewer:build. */
 (function() {
+	// src/cards.ts
+	function textOrNull(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function iconSvg(value) {
+		if (typeof value !== "string") return null;
+		const svg = value.trim();
+		if (!/^<svg(\s|>)/i.test(svg) || !/<\/svg>$/i.test(svg)) return null;
+		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
+		return svg;
+	}
+	function objectRecord(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function evaluatorCard(evaluator, result) {
+		const record = objectRecord(evaluator) || {};
+		const stored = objectRecord(result);
+		const descriptor = stored ? objectRecord(stored.descriptor) : null;
+		const scenario = stored ? objectRecord(stored.scenario) : null;
+		const id = typeof record.id === "string" ? record.id : "";
+		const findings = [];
+		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
+		for (const item of rawFindings) {
+			const finding = objectRecord(item);
+			const text = finding ? textOrNull(finding.text) : null;
+			if (finding === null || text === null) continue;
+			findings.push({
+				text,
+				severity: textOrNull(finding.severity)
+			});
+		}
+		const title = descriptor && textOrNull(descriptor.title) || id || "Evaluator";
+		return {
+			id,
+			version: textOrNull(record.version),
+			verdict: textOrNull(record.verdict),
+			title,
+			purpose: descriptor ? textOrNull(descriptor.purpose) : null,
+			iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
+			findings,
+			scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
+			scenarioSummary: scenario ? textOrNull(scenario.summary) : null
+		};
+	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
 	var listEl = document.getElementById("runs-list");
@@ -42,32 +87,118 @@
 		h.textContent = text;
 		return h;
 	}
-	function jsonBlock(value) {
-		const pre = document.createElement("pre");
-		pre.className = "json-block";
-		pre.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-		return pre;
-	}
 	function artifactLink(entry, artifact) {
 		const a = document.createElement("a");
 		a.href = files.artifactUrl(entry, artifact);
 		a.textContent = artifact.path;
 		return a;
 	}
-	async function renderEvaluatorResult(entry, artifact, container) {
+	function verdictBanner(run) {
+		const banner = document.createElement("div");
+		const verdict = run && run.verdict;
+		banner.className = "verdict-banner" + ([
+			"PASS",
+			"FAIL",
+			"INCONCLUSIVE"
+		].includes(verdict) ? " verdict-" + verdict : "");
 		const label = document.createElement("p");
-		label.appendChild(artifactLink(entry, artifact));
-		container.appendChild(label);
+		label.className = "verdict-label";
+		label.textContent = "Run verdict";
+		banner.appendChild(label);
+		banner.appendChild(badge(verdict));
+		const trial = run && run.trial && run.trial.name;
+		if (trial) {
+			const name = document.createElement("p");
+			name.className = "verdict-trial";
+			name.textContent = trial;
+			banner.appendChild(name);
+		}
+		return banner;
+	}
+	function addText(parent, className, text) {
+		const node = document.createElement("p");
+		node.className = className;
+		node.textContent = text;
+		parent.appendChild(node);
+	}
+	function renderCard(card, container) {
+		const article = document.createElement("article");
+		article.className = "evaluator-card";
+		const head = document.createElement("header");
+		head.className = "evaluator-card-head";
+		if (card.iconSvg) {
+			const icon = document.createElement("img");
+			icon.className = "evaluator-icon";
+			icon.alt = "";
+			icon.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(card.iconSvg);
+			head.appendChild(icon);
+		}
+		const titles = document.createElement("div");
+		titles.className = "evaluator-titles";
+		const title = document.createElement("h4");
+		title.textContent = card.title;
+		titles.appendChild(title);
+		const identity = [card.id, card.version].filter(function(part) {
+			return part !== null && part !== "";
+		});
+		if (identity.length > 0) addText(titles, "evaluator-id", identity.join(" · "));
+		head.appendChild(titles);
+		head.appendChild(badge(card.verdict));
+		article.appendChild(head);
+		if (card.purpose) addText(article, "evaluator-purpose", card.purpose);
+		if (card.findings.length > 0) {
+			const findings = document.createElement("section");
+			findings.className = "evaluator-findings";
+			const findingsHeading = document.createElement("h5");
+			findingsHeading.textContent = "Findings";
+			findings.appendChild(findingsHeading);
+			const list = document.createElement("ul");
+			for (const finding of card.findings) {
+				const item = document.createElement("li");
+				if (finding.severity) {
+					const severity = document.createElement("span");
+					severity.className = "finding-severity";
+					severity.textContent = finding.severity;
+					item.appendChild(severity);
+					item.appendChild(document.createTextNode(" "));
+				}
+				const text = document.createElement("span");
+				text.className = "finding-text";
+				text.textContent = finding.text;
+				item.appendChild(text);
+				list.appendChild(item);
+			}
+			findings.appendChild(list);
+			article.appendChild(findings);
+		}
+		if (card.scenarioVerdict || card.scenarioSummary) {
+			const scenario = document.createElement("section");
+			scenario.className = "evaluator-scenario";
+			const scenarioHeading = document.createElement("h5");
+			scenarioHeading.textContent = "Scenario";
+			scenario.appendChild(scenarioHeading);
+			if (card.scenarioVerdict) scenario.appendChild(badge(card.scenarioVerdict));
+			if (card.scenarioSummary) addText(scenario, "scenario-summary", card.scenarioSummary);
+			article.appendChild(scenario);
+		}
+		container.appendChild(article);
+	}
+	async function renderEvaluatorResult(entry, artifact, evaluator, container) {
+		let result = null;
+		let problem = null;
 		try {
 			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
-			container.appendChild(jsonBlock(await response.json()));
+			result = await response.json();
 		} catch (err) {
-			container.appendChild(jsonBlock("Failed to load result: " + err.message));
+			problem = err.message;
 		}
+		renderCard(evaluatorCard(evaluator, result), container);
+		if (problem) addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
 	}
 	async function renderRunDetail(entry, run) {
 		clear(detailEl);
+		detailEl.appendChild(verdictBanner(run));
 		const provenance = run.provenance || {};
 		const table = document.createElement("table");
 		table.className = "meta-table";
@@ -83,16 +214,17 @@
 		detailEl.appendChild(heading("Evaluators"));
 		for (const evaluator of run.evaluators || []) {
 			const section = document.createElement("section");
-			const title = document.createElement("h4");
-			title.textContent = evaluator.id + " " + (evaluator.version || "");
-			title.appendChild(document.createTextNode(" "));
-			title.appendChild(badge(evaluator.verdict));
-			section.appendChild(title);
+			section.className = "evaluator";
 			detailEl.appendChild(section);
+			let showed = false;
 			for (const id of evaluator.artifacts || []) {
 				const artifact = files.artifactById(run, id);
-				if (artifact && artifact.role === "evaluator-result") await renderEvaluatorResult(entry, artifact, section);
+				if (artifact && artifact.role === "evaluator-result") {
+					showed = true;
+					await renderEvaluatorResult(entry, artifact, evaluator, section);
+				}
 			}
+			if (!showed) renderCard(evaluatorCard(evaluator, null), section);
 		}
 		detailEl.appendChild(heading("Files"));
 		const list = document.createElement("table");

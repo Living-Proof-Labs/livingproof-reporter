@@ -4,7 +4,7 @@ Displays stored results in a browser.
 
 ## System-test reports
 
-Open a saved mock run to inspect its verdict, evaluator results, and observations.
+Open a saved mock run to inspect its verdict, evaluator cards, and observations.
 Each Reporter release renders the same three results from
 [system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074).
 
