@@ -10,7 +10,15 @@ from __future__ import annotations
 
 import importlib.resources
 
-VIEWER_FILES = frozenset({"index.html", "app.js", "run-files.js", "style.css"})
+VIEWER_FILES = frozenset(
+    {
+        "index.html",
+        "app.js",
+        "run-files.js",
+        "style.css",
+        "dm-sans-latin.woff2",
+    }
+)
 SCHEMA_FILE = "run.schema.json"
 
 
