@@ -356,6 +356,46 @@ body {
   color: var(--fail);
 }
 
+.trials {
+  min-width: 0;
+}
+
+.trials-name,
+.trials-note {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.trials-name {
+  color: var(--muted);
+}
+
+.trials-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.trials-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0.75rem 0 0;
+}
+
+.trials-table th,
+.trials-table td {
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.trials-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 @media (max-width: 720px) {
   .page-header {
     padding: 1rem;
@@ -387,5 +427,38 @@ body {
   .run-button {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+
+  .trials-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .trials-table,
+  .trials-table tbody,
+  .trials-table tr,
+  .trials-table td {
+    display: block;
+    width: auto;
+  }
+
+  .trials-table tr {
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .trials-table td {
+    border-bottom: 0;
+    padding: 0.2rem 0;
+  }
+
+  .trials-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-weight: 600;
   }
 }
