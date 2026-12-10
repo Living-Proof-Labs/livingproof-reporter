@@ -8,9 +8,9 @@ Open a saved mock run to inspect its verdict, evaluator results, and observation
 Each Reporter release renders the same three results from
 [system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074).
 
-- [Passing report](/livingproof-reporter/examples/pass/)
-- [Failing report](/livingproof-reporter/examples/fail/)
-- [Advisory report](/livingproof-reporter/examples/advisory/)
+- <a href="examples/pass/">Passing report</a>
+- <a href="examples/fail/">Failing report</a>
+- <a href="examples/advisory/">Advisory report</a>
 
 To try a pull request, open its verification run and download the
 `reporter-candidate-report-<case>-<run_id>-<attempt>` artifact. Extract it,
