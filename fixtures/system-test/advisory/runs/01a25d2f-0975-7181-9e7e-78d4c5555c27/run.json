@@ -1,0 +1,70 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a25d2f-0975-7181-9e7e-78d4c5555c27",
+  "trial": {
+    "name": "livingproof-integration-fixture"
+  },
+  "verdict": "INCONCLUSIVE",
+  "started_at": "2026-12-09T23:41:33Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "config.json",
+    "config_sha256": "7445bea21dcbc5dd2a3432de689475a542414141bf84dbbf9ea87514999c5e01",
+    "commit": null,
+    "completed_at": "2026-12-09T23:41:33Z",
+    "ci_run_url": null,
+    "simulator": {
+      "name": "mock",
+      "distribution": "livingproof-sim",
+      "version": "1.2.1",
+      "entry_point": "livingproof_sim.contract:FakeSimulator"
+    }
+  },
+  "evaluators": [
+    {
+      "id": "mock-evaluator-advisory",
+      "version": "0.0.0",
+      "grading": "none",
+      "verdict": "INCONCLUSIVE",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/mock-evaluator-advisory/livingproof-integration-fixture.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/livingproof-integration-fixture/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "livingproof-integration-fixture",
+      "path": "trials/livingproof-integration-fixture/evidence-manifest/manifest.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/livingproof-integration-fixture/observation/observations.mcap",
+      "role": "observation",
+      "trial": "livingproof-integration-fixture",
+      "path": "trials/livingproof-integration-fixture/observation/observations.mcap",
+      "sha256": "6fe55650faf31401d2a4b66c4a0628d6650989172a4fb41969b3cada27d090f6",
+      "media_type": "application/x-mcap"
+    },
+    {
+      "id": "trials/livingproof-integration-fixture/observation/sim-observations.mcap",
+      "role": "observation",
+      "trial": "livingproof-integration-fixture",
+      "path": "trials/livingproof-integration-fixture/observation/sim-observations.mcap",
+      "sha256": "32eb8915f0c4c2be6e40f7cec76b49400a664484086da783e60d6accf0fbafb7",
+      "media_type": "application/x-mcap"
+    },
+    {
+      "id": "evaluators/mock-evaluator-advisory/livingproof-integration-fixture.json",
+      "role": "evaluator-result",
+      "evaluator": "mock-evaluator-advisory",
+      "trial": "livingproof-integration-fixture",
+      "path": "evaluators/mock-evaluator-advisory/livingproof-integration-fixture.json",
+      "sha256": "a07f2f2fed12df1506ed3bd1f10363eab7d4d49e166db0b488105ca55d59ab96",
+      "media_type": "application/json"
+    }
+  ]
+}

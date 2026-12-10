@@ -1,0 +1,35 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "mock-evaluator-advisory",
+    "version": "0.0.0",
+    "execution": "deterministic",
+    "display_name": "Mock advisory",
+    "publisher": "Living Proof Labs (mock)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"none\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-09T23:41:33Z",
+    "completed_at": "2026-12-09T23:41:33Z"
+  },
+  "descriptor": {
+    "title": "Mock advisory",
+    "purpose": "Test fixture only. Mock evaluators check nothing. Mock advisory is a test fixture. It checks nothing.",
+    "version": "0.0.0",
+    "tier": "observation",
+    "kind": "Test fixture",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"none\"/></svg>",
+    "icon_accessible_name": "Mock advisory"
+  },
+  "advisory": {
+    "summary": "Test fixture only. Mock evaluators check nothing. Mock advisory checked nothing and recorded no grade.",
+    "details": "Test fixture only. Mock evaluators check nothing. Mock advisory is a test fixture. It writes this fixed observation and does not grade."
+  }
+}
