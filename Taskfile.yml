@@ -50,6 +50,11 @@ tasks:
           cmp "$results/index.json" "$report/index.json"
           diff -r "$results/runs" "$report/runs"
         done
+        results="fixtures/design/g1-hallway"
+        report="artifacts/manual/html/gallery/g1-hallway"
+        .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
+        cmp "$results/index.json" "$report/index.json"
+        diff -r "$results/runs" "$report/runs"
   manual:verify:
     desc: Verify the built repository manual
     cmds:

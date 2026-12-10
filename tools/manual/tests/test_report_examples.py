@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Follow the rendered example links in a preview and at the Pages project path."""
+"""Follow the rendered example and gallery links in a preview and at the Pages project path."""
 
 import json
 import re
@@ -44,6 +44,18 @@ def test_home_links_to_saved_results(tmp_path, prefix):
                 manifest = json.loads(index)["runs"][0]["manifest"]
                 with urlopen(urljoin(report, manifest)) as response:
                     assert response.read() == (fixture / manifest).read_bytes()
+            (href,) = [href for href, text in links.items() if text == "G1 hallway report"]
+            report = urljoin(home, href)
+            assert report == urljoin(home, "gallery/g1-hallway/")
+            with urlopen(report) as response:
+                assert b"app.js" in response.read()
+            fixture = ROOT / "fixtures/design/g1-hallway"
+            with urlopen(urljoin(report, "index.json")) as response:
+                index = response.read()
+            assert index == (fixture / "index.json").read_bytes()
+            manifest = json.loads(index)["runs"][0]["manifest"]
+            with urlopen(urljoin(report, manifest)) as response:
+                assert response.read() == (fixture / manifest).read_bytes()
         finally:
             server.shutdown()
             thread.join()
