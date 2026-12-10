@@ -106,6 +106,108 @@
 			origin: originLine(stored)
 		};
 	}
+	// src/icon.ts
+	var BLOCKED_ELEMENT = /<\s*(?:script|style|foreignobject|iframe|embed|object|image|use|link|animate|animatetransform|set|mpath|feimage)\b/i;
+	function decodeEntities(value) {
+		let decoded = "";
+		for (let index = 0; index < value.length; index += 1) {
+			if (value[index] !== "&") {
+				decoded += value[index];
+				continue;
+			}
+			const end = value.indexOf(";", index + 1);
+			if (end === -1 || end - index > 12) {
+				decoded += value[index];
+				continue;
+			}
+			const token = value.slice(index + 1, end);
+			let code = null;
+			if (/^#x[0-9a-f]+$/i.test(token)) code = Number.parseInt(token.slice(2), 16);
+			else if (/^#\d+$/.test(token)) code = Number.parseInt(token.slice(1), 10);
+			else if (/^amp$/i.test(token)) {
+				decoded += "&";
+				index = end;
+				continue;
+			} else if (/^lt$/i.test(token)) {
+				decoded += "<";
+				index = end;
+				continue;
+			} else if (/^gt$/i.test(token)) {
+				decoded += ">";
+				index = end;
+				continue;
+			} else if (/^quot$/i.test(token)) {
+				decoded += "\"";
+				index = end;
+				continue;
+			} else if (/^apos$/i.test(token)) {
+				decoded += "'";
+				index = end;
+				continue;
+			}
+			if (code === null) {
+				decoded += value[index];
+				continue;
+			}
+			if (!Number.isFinite(code) || code < 0 || code > 1114111) return null;
+			try {
+				decoded += String.fromCodePoint(code);
+			} catch {
+				return null;
+			}
+			index = end;
+		}
+		return decoded;
+	}
+	function localFragment(target) {
+		const compact = target.replace(/\s+/g, "");
+		let decoded = compact;
+		try {
+			decoded = decodeURIComponent(compact);
+		} catch {
+			return false;
+		}
+		return decoded.startsWith("#") && !/[:/\\]/.test(decoded.slice(1));
+	}
+	function attributesStayLocal(svg, name) {
+		const pattern = new RegExp("(?:^|[\\s])" + name + "\\s*=\\s*", "gi");
+		for (const match of svg.matchAll(pattern)) {
+			const rest = svg.slice((match.index ?? 0) + match[0].length);
+			const quote = rest[0];
+			if (quote !== "'" && quote !== "\"") return false;
+			const end = rest.indexOf(quote, 1);
+			if (end === -1 || !localFragment(rest.slice(1, end))) return false;
+		}
+		return true;
+	}
+	function referencesStayLocal(svg) {
+		let from = 0;
+		const lower = svg.toLowerCase();
+		while (from < svg.length) {
+			const start = lower.indexOf("url(", from);
+			if (start === -1) break;
+			const open = svg.indexOf("(", start);
+			const close = svg.indexOf(")", open + 1);
+			if (open === -1 || close === -1) return false;
+			let target = svg.slice(open + 1, close).trim();
+			const quote = target[0];
+			if ((quote === "'" || quote === "\"") && target.endsWith(quote)) target = target.slice(1, -1).trim();
+			if (!localFragment(target)) return false;
+			from = close + 1;
+		}
+		return attributesStayLocal(svg, "(?:xlink:)?href") && attributesStayLocal(svg, "src");
+	}
+	function safeMarkIcon(markup) {
+		if (typeof markup !== "string") return null;
+		const svg = markup.trim();
+		if (!/^<svg(\s|>)/i.test(svg) || !/<\/svg>$/i.test(svg)) return null;
+		const decoded = decodeEntities(svg);
+		if (decoded === null) return null;
+		if (BLOCKED_ELEMENT.test(decoded) || /(?:^|[\s/"'])style\s*=/i.test(decoded)) return null;
+		if (/\son[a-z]+\s*=/i.test(decoded) || /javascript:/i.test(decoded)) return null;
+		if (!referencesStayLocal(decoded)) return null;
+		return svg;
+	}
 	// src/evidence.ts
 	function objectRecord$2(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -558,33 +660,13 @@
 		const trimmed = title.trim();
 		return trimmed === "" ? "?" : trimmed.charAt(0).toLocaleUpperCase();
 	}
-	function mountIcon(markup) {
-		const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
-		const root = doc.documentElement;
-		if (!(root instanceof SVGSVGElement) || doc.querySelector("parsererror")) return null;
-		const nodes = [root, ...Array.from(root.querySelectorAll("*"))];
-		for (const node of nodes) {
-			const tag = node.localName.toLowerCase();
-			if ([
-				"script",
-				"foreignobject",
-				"iframe",
-				"embed",
-				"object",
-				"image",
-				"use"
-			].includes(tag)) return null;
-			for (const attr of Array.from(node.attributes)) {
-				const name = attr.name.toLowerCase();
-				const value = attr.value.replace(/\s+/g, "").toLowerCase();
-				if (name.startsWith("on") || value.includes("javascript:")) return null;
-			}
-		}
-		const svg = document.importNode(root, true);
-		svg.setAttribute("aria-hidden", "true");
-		svg.setAttribute("focusable", "false");
-		svg.classList.add("eval-glyph");
-		return svg;
+	function markGlyph(markup) {
+		const safe = safeMarkIcon(markup);
+		if (safe === null) return null;
+		const glyph = document.createElement("span");
+		glyph.className = "eval-glyph";
+		glyph.style.setProperty("--mark-icon", "url(\"data:image/svg+xml," + encodeURIComponent(safe) + "\")");
+		return glyph;
 	}
 	function evaluatorMark(card, index, panelId) {
 		const tab = document.createElement("button");
@@ -598,7 +680,7 @@
 		const face = document.createElement("span");
 		face.className = "eval-face";
 		face.setAttribute("aria-hidden", "true");
-		const icon = card.iconSvg ? mountIcon(card.iconSvg) : null;
+		const icon = card.iconSvg ? markGlyph(card.iconSvg) : null;
 		if (icon) face.appendChild(icon);
 		else {
 			const letter = document.createElement("span");

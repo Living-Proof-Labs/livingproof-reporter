@@ -3,6 +3,7 @@
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact } from "./cards";
+import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
@@ -286,32 +287,20 @@ function markLetter(title: string): string {
   return trimmed === "" ? "?" : trimmed.charAt(0).toLocaleUpperCase();
 }
 
-// The mark draws the stored descriptor icon so its strokes pick up the mark colour.
-function mountIcon(markup: string): SVGSVGElement | null {
-  const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
-  const root = doc.documentElement;
-  if (!(root instanceof SVGSVGElement) || doc.querySelector("parsererror")) {
+// The stored icon is a CSS mask painted in the face colour. The SVG stays
+// inside the mask URL, so a style rule in the picture cannot restyle the page.
+function markGlyph(markup: string): HTMLSpanElement | null {
+  const safe = safeMarkIcon(markup);
+  if (safe === null) {
     return null;
   }
-  const nodes = [root, ...Array.from(root.querySelectorAll("*"))];
-  for (const node of nodes) {
-    const tag = node.localName.toLowerCase();
-    if (["script", "foreignobject", "iframe", "embed", "object", "image", "use"].includes(tag)) {
-      return null;
-    }
-    for (const attr of Array.from(node.attributes)) {
-      const name = attr.name.toLowerCase();
-      const value = attr.value.replace(/\s+/g, "").toLowerCase();
-      if (name.startsWith("on") || value.includes("javascript:")) {
-        return null;
-      }
-    }
-  }
-  const svg = document.importNode(root, true);
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  svg.classList.add("eval-glyph");
-  return svg;
+  const glyph = document.createElement("span");
+  glyph.className = "eval-glyph";
+  glyph.style.setProperty(
+    "--mark-icon",
+    'url("data:image/svg+xml,' + encodeURIComponent(safe) + '")',
+  );
+  return glyph;
 }
 
 function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTMLButtonElement {
@@ -327,7 +316,7 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
   const face = document.createElement("span");
   face.className = "eval-face";
   face.setAttribute("aria-hidden", "true");
-  const icon = card.iconSvg ? mountIcon(card.iconSvg) : null;
+  const icon = card.iconSvg ? markGlyph(card.iconSvg) : null;
   if (icon) {
     face.appendChild(icon);
   } else {

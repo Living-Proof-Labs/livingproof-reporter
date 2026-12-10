@@ -472,6 +472,12 @@ a:hover {
   width: 1.2rem;
   height: 1.2rem;
   display: block;
+  background-color: currentColor;
+  mask-image: var(--mark-icon);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  mask-mode: alpha;
 }
 
 .eval-fallback {
