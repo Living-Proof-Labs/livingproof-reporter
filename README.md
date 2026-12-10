@@ -10,7 +10,7 @@ Display saved results and synchronized evidence in a browser. Read JSON at view 
 
 The shipped viewer is static HTML, CSS, and browser JavaScript. The versioned GitHub release tarball is those static files and has no server runtime inside it. At view time the page reads `index.json` and each run's JSON in the browser. There is no Node runtime and no Python HTML renderer on that path. Dynamic means the page renders in the browser from the saved JSON.
 
-The build tooling under [Agreed direction (2026-12-10)](#agreed-direction-2026-12-10) is not in the repository yet. Today the wheel and the release tarball contain the hand-written files under `src/livingproof_reporter/static/`.
+The build tooling under [Proposed direction (2026-12-10)](#proposed-direction-2026-12-10) is not in the repository yet. Today the wheel and the release tarball contain the hand-written files under `src/livingproof_reporter/static/`.
 
 ## Role in Living Proof
 
@@ -18,7 +18,7 @@ Reporter is the viewer for saved results. It reads `index.json` and each run's `
 
 The Python wheel is how the Living Proof CLI, Report Action, and the candidate system test install Reporter. The viewer files are bundled in that wheel with the Python CLI plugin. The GitHub release tarball remains the built static files. Reporter is not an npm package.
 
-**Superseded on 2026-12-10.** An earlier note said Reporter ships as a GitHub release tarball for copying into the Living Proof image. The tarball is still attached to the release. The install path for the CLI, Report Action, and the candidate system test is the wheel. The full delivery note is under Agreed direction.
+**Superseded on 2026-12-10.** An earlier note said Reporter ships as a GitHub release tarball for copying into the Living Proof image. The tarball is still attached to the release. The install path for the CLI, Report Action, and the candidate system test is the wheel. The full delivery note is under Proposed direction.
 
 `livingproof report assemble` and `livingproof report serve` are this package's plugin commands. Assemble copies the viewer and a results folder into one directory and calls Results code to rebuild `index.json`. It does not copy view files supplied by an evaluator. Custom views stay outside this agreement. See Contracts.
 
@@ -37,9 +37,9 @@ flowchart LR
 
 *Highlighted: this repository's part. Custom evaluator views are outside this agreement.*
 
-## Agreed direction (2026-12-10)
+## Proposed direction (2026-12-10)
 
-Aaron, Keel, and Rivet agreed the following on 2026-12-10. This is the direction to build. A sentence below says when the repository already does the thing. Everything else in this section is agreed direction, not a claim that it is built.
+This is the proposed direction from the 2026-12-10 discussion, under review in this pull request. A sentence below says when the repository already does the thing. Everything else in this section is proposed, not a claim that it is built.
 
 ### Build
 
@@ -57,11 +57,11 @@ Python is the runtime for the CLI. `livingproof report serve --results-dir DIR` 
 
 ### Publish
 
-`assemble` exports the viewer and a copy of the selected results as a directory. That directory can be served from GitHub Pages or any static web server. A tarball is an optional way to share that directory. People opening a published report need only a browser. They do not need Python or Node. Static hosting is not a hard requirement on the page design. The assembled output must still be servable from GitHub Pages or locally.
+`assemble` exports the viewer and a copy of the selected results as a directory. That directory can be served from GitHub Pages or any static web server. People opening a published report need only a browser. They do not need Python or Node. Static hosting is not a hard requirement on the page design. The assembled output must still be servable from GitHub Pages or locally. A tarball of that assembled directory is left unspecified until someone needs to share one. This contract names no command, filename, or release asset for it. The GitHub release viewer tarball is a different file: the built viewer files only.
 
 Report Action calls `assemble` and uploads that directory as a workflow artifact. It does not deploy GitHub Pages. The caller's workflow deploys the artifact to Pages when a site is wanted.
 
-`assemble` already writes that directory, including an empty `.nojekyll` file, as Commands describes. The optional tarball of an assembled directory is not a command today. It is separate from the GitHub release viewer tarball, which is the built viewer files only.
+`assemble` already writes that directory, including an empty `.nojekyll` file, as Commands describes.
 
 ### Print
 
@@ -69,7 +69,7 @@ Reports get a print layout through a CSS print stylesheet, on the same pattern a
 
 ### First milestone
 
-Use one of the saved system-test runs under `fixtures/system-test` unchanged. The tree has three of those runs today: `pass`, `fail`, and `advisory`. The first case to exercise is `fail`: it shows a failing verdict and an evaluator card, and the saved files stay unchanged. Get the verdict and the evaluator cards working on desktop and mobile. Then verify that Reporter continuous integration can preview the candidate wheel.
+Use the saved system-test runs under `fixtures/system-test` unchanged. Start with `fail`, then check `pass` and `advisory`. A failing report is where the verdict and the evaluator cards have the most to explain, and the saved files stay unchanged. Get those cards working on desktop and mobile. Then verify that Reporter continuous integration can preview the candidate wheel.
 
 Design fixtures live in this repository under `fixtures/`, kept apart from `fixtures/system-test` and `fixtures/local`. That separate design-fixture set is not in the tree yet. Changes to the Results contract wait until a real case needs them.
 
@@ -83,7 +83,7 @@ Historic results are JSON. A newer viewer renders a run in a supported format in
 
 - **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code writes and rebuilds `index.json`. The viewer reads it first, then fetches the runs it lists.
 - **Evaluator cards** (to consume): drawn from display fields already stored in the Results JSON. On the run, each evaluator's `id`, `version`, and `verdict`. On the evaluator result, the `descriptor` (title, purpose, findings, and icon) and the scenario `verdict` and `summary`. The shipped page shows the run verdict and the evaluator id, version, and verdict, and it prints the evaluator-result JSON. Structured cards from those display fields are the first milestone. Custom views supplied by an evaluator, per-test results, and health bookmarks are outside this agreement. The extension contract and the delivery mechanism for any such view stay open. Assemble does not copy evaluator-supplied view files.
-- **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build that will produce those packaged files is agreed direction and is not built yet.
+- **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build that will produce those packaged files is proposed and is not built yet. Where that project lives, and how the build runs before packaging, is left to the dev-setup change.
 
 ## Relationships
 
@@ -118,12 +118,12 @@ sequenceDiagram
 
 ## Design decisions
 
-These were agreed in discussion on 2026-12-07. The static viewer, `serve`, and the viewer release tarball are built. The remaining points are the intended design and are not all built yet. Where this section disagrees with [Agreed direction (2026-12-10)](#agreed-direction-2026-12-10), the later agreement supersedes it.
+These were agreed in discussion on 2026-12-07. The static viewer, `serve`, and the viewer release tarball are built. The remaining points are the intended design and are not all built yet. Where this section disagrees with [Proposed direction (2026-12-10)](#proposed-direction-2026-12-10), the later proposal supersedes it.
 
 - **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>/run.json` with that run's files beside it, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Assemble already calls that rebuild. Because the index can be rebuilt at any time, it will never be the source of truth.
 - **Each run will have a UUIDv7 id.** UUIDv7 ids are ordered by time, so runs will sort without a lookup. A run file will say what ran and its provenance, but never where it is stored. The results tool will turn the id into a location.
 - **Adapters will push and pull.** Every non-filesystem store will be an adapter with two jobs: push a folder's new runs up, and pull runs back down into the same folder layout. Both will be keyed by id, so repeating either will be safe.
-- **The viewer is static files, read in the browser.** Assemble copies the viewer and the results folder into one directory and calls Results code to write `index.json`. Report Action uploads that directory as a workflow artifact. The caller's workflow deploys it to Pages when a site is wanted. Local viewing uses `serve`, because a browser cannot fetch JSON over `file://`. Custom evaluator views are outside this agreement. **Superseded on 2026-12-10:** delivery as release tarballs copied into the Living Proof image, the line that there will be no server-side code, and the line that report itself deploys Pages. Delivery is the Python wheel, the release tarball remains the built static files, and `serve` is a local file server. The page still has no rendering runtime. See Agreed direction.
+- **The viewer is static files, read in the browser.** Assemble copies the viewer and the results folder into one directory and calls Results code to write `index.json`. Report Action uploads that directory as a workflow artifact. The caller's workflow deploys it to Pages when a site is wanted. Local viewing uses `serve`, because a browser cannot fetch JSON over `file://`. Custom evaluator views are outside this agreement. **Superseded on 2026-12-10:** delivery as release tarballs copied into the Living Proof image, the line that there will be no server-side code, and the line that report itself deploys Pages. Delivery is the Python wheel, the release tarball remains the built static files, and `serve` is a local file server. The page still has no rendering runtime. See Proposed direction.
 - **Verify and report stay separate.** Verify is read-only. Report assembles a directory and uploads it as an artifact. The caller's workflow deploys that artifact to Pages when a site is wanted. Workflows will never request `pull-requests: write`, and results will never go into PR comments.
 - **CI wrappers will stay thin.** CI integrations will only call tested package code, because they will be rewritten for GitLab, CircleCI and others. Contracts will ship as versioned packages with JSON Schemas. The `livingproof` coordinator will refuse mismatched contract versions. (It has no version check today.)
 
