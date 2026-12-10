@@ -54,10 +54,15 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 2fr;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
   gap: 1.5rem;
   padding: 1.5rem 2rem;
   max-width: 1200px;
+}
+
+/* A long commit or file path must not set the column's minimum width. */
+.layout > .panel {
+  min-width: 0;
 }
 
 .panel {
@@ -131,6 +136,13 @@ body {
   width: 180px;
   color: var(--muted);
   font-weight: 600;
+}
+
+.meta-table td,
+.panel a,
+.finding-severity,
+.badge {
+  overflow-wrap: anywhere;
 }
 
 .verdict-banner {
@@ -266,7 +278,7 @@ body {
   }
 
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 1rem;
     gap: 1rem;
   }

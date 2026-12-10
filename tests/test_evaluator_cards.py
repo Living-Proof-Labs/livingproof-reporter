@@ -152,11 +152,17 @@ def test_an_icon_with_a_script_is_not_a_picture():
 def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
+    source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     assert "evaluator-card" in app
     assert "json-block" not in app
     assert "Run verdict" in app
-    assert "@media (max-width: 720px)" in style
-    assert "grid-template-columns: 1fr" in style
     assert ".evaluator-card" in style
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
+    wrap = ".meta-table td,\n.panel a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
+    for text in (style, source):
+        assert "@media (max-width: 720px)" in text
+        assert "grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr)" in text
+        assert "grid-template-columns: minmax(0, 1fr)" in text
+        assert ".layout > .panel {\n  min-width: 0;\n}" in text
+        assert wrap in text
