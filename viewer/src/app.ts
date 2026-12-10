@@ -398,7 +398,26 @@ async function renderTrials(entry: any, run: any): Promise<void> {
   }
 }
 
-async function renderRunDetail(entry: any, run: any): Promise<void> {
+// The saved run.json text, shown as stored. The page does not reformat it.
+function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
+  const details = document.createElement("details");
+  details.className = "lossless";
+  details.open = true;
+  const summary = document.createElement("summary");
+  summary.textContent = "Full lossless report";
+  details.appendChild(summary);
+  const path = document.createElement("p");
+  path.className = "lossless-path";
+  path.textContent = manifestPath;
+  details.appendChild(path);
+  const pre = document.createElement("pre");
+  pre.className = "lossless-json";
+  pre.textContent = stored;
+  details.appendChild(pre);
+  return details;
+}
+
+async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
   clear(detailEl);
   detailEl.appendChild(verdictBanner(run));
   const provenance = run.provenance || {};
@@ -442,6 +461,8 @@ async function renderRunDetail(entry: any, run: any): Promise<void> {
     addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
   }
   detailEl.appendChild(list);
+  const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
+  detailEl.appendChild(renderStoredReport(manifestPath, stored));
 }
 
 async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
@@ -460,12 +481,13 @@ async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
     if (!response.ok) {
       throw new Error("HTTP " + response.status);
     }
-    const run = await response.json();
+    const stored = await response.text();
+    const run = JSON.parse(stored);
     const problem = files.formatProblem(await loadSchema(), run);
     if (problem) {
       throw new Error(problem);
     }
-    await renderRunDetail(entry, run);
+    await renderRunDetail(entry, run, stored);
   } catch (err) {
     detailEl.textContent = "Failed to load run: " + (err as Error).message;
   }
