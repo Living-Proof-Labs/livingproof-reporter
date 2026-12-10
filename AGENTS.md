@@ -9,9 +9,10 @@ Local additions:
 - This repository provides the `livingproof-reporter` distribution and its
   `report` entry point under `livingproof.commands`.
 - Do not depend on the `livingproof` umbrella CLI.
-- Keep the viewer static HTML, CSS, and JavaScript reading `index.json` and
-  run JSON at view time; no Python HTML renderer, no Node runtime, and no
-  trial execution or storage management.
+- Keep the shipped viewer static HTML, CSS, and browser JavaScript reading
+  `index.json` and run JSON at view time. No Python HTML renderer, and no
+  Node runtime in that built output. Node is only for the Vite build under
+  `viewer/`. No trial execution or storage management.
 - Original repository content is Apache-2.0.
 - Use `task setup` and `task verify`.
 - Substantive changes stay in a draft pull request until independent review.
