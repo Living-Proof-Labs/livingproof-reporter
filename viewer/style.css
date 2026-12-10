@@ -356,6 +356,38 @@ body {
   color: var(--fail);
 }
 
+.lossless {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lossless summary {
+  cursor: pointer;
+  font-size: 1.17em;
+  font-weight: 700;
+}
+
+.lossless-path {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.lossless-json {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.9rem;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 .trials {
   min-width: 0;
 }

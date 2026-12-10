@@ -472,7 +472,24 @@
 		detailEl.appendChild(heading("Trials"));
 		for (const block of blocks) detailEl.appendChild(block);
 	}
-	async function renderRunDetail(entry, run) {
+	function renderStoredReport(manifestPath, stored) {
+		const details = document.createElement("details");
+		details.className = "lossless";
+		details.open = true;
+		const summary = document.createElement("summary");
+		summary.textContent = "Full lossless report";
+		details.appendChild(summary);
+		const path = document.createElement("p");
+		path.className = "lossless-path";
+		path.textContent = manifestPath;
+		details.appendChild(path);
+		const pre = document.createElement("pre");
+		pre.className = "lossless-json";
+		pre.textContent = stored;
+		details.appendChild(pre);
+		return details;
+	}
+	async function renderRunDetail(entry, run, stored) {
 		clear(detailEl);
 		detailEl.appendChild(verdictBanner(run));
 		const provenance = run.provenance || {};
@@ -511,6 +528,8 @@
 			addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
 		}
 		detailEl.appendChild(list);
+		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
+		detailEl.appendChild(renderStoredReport(manifestPath, stored));
 	}
 	async function loadRun(entry, button) {
 		for (const btn of listEl.querySelectorAll(".run-button")) btn.removeAttribute("aria-current");
@@ -524,10 +543,11 @@
 		try {
 			const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
-			const run = await response.json();
+			const stored = await response.text();
+			const run = JSON.parse(stored);
 			const problem = files.formatProblem(await loadSchema(), run);
 			if (problem) throw new Error(problem);
-			await renderRunDetail(entry, run);
+			await renderRunDetail(entry, run, stored);
 		} catch (err) {
 			detailEl.textContent = "Failed to load run: " + err.message;
 		}
