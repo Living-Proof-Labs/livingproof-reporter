@@ -120,8 +120,10 @@ body {
 
 .meta-table {
   width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   margin: 0.75rem 0 1.25rem;
+  table-layout: fixed;
 }
 
 .meta-table th,
@@ -130,6 +132,7 @@ body {
   padding: 0.4rem 0.5rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 .meta-table th {

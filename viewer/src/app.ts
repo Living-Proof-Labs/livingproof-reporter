@@ -3,6 +3,7 @@
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact } from "./cards";
+import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import {
   omittedResultsNote,
@@ -420,7 +421,6 @@ function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
 async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
   clear(detailEl);
   detailEl.appendChild(verdictBanner(run));
-  const provenance = run.provenance || {};
   const table = document.createElement("table");
   table.className = "meta-table";
   addRow(table, "Run ID", run.id);
@@ -428,10 +428,15 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addRow(table, "Trial", run.trial && run.trial.name);
   addRow(table, "Verdict", badge(run.verdict));
   addRow(table, "Started At", run.started_at);
-  addRow(table, "Completed At", provenance.completed_at);
-  addRow(table, "Verifier Version", provenance.verifier_version);
-  addRow(table, "Commit", provenance.commit);
   detailEl.appendChild(table);
+
+  detailEl.appendChild(heading("Provenance"));
+  const provenance = document.createElement("table");
+  provenance.className = "meta-table";
+  for (const row of provenanceRows(run && run.provenance)) {
+    addRow(provenance, row.label, row.value);
+  }
+  detailEl.appendChild(provenance);
 
   detailEl.appendChild(heading("Evaluators"));
   for (const evaluator of run.evaluators || []) {
