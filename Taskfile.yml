@@ -6,11 +6,17 @@ tasks:
     desc: Sync locked dependencies into the project environment
     cmds:
       - uv sync --locked --no-python-downloads
+      - npm ci --ignore-scripts --prefix viewer
   check:
-    desc: Check Python with locked Ruff
+    desc: Check Python with locked Ruff and typecheck the viewer
     cmds:
       - uv run --locked --no-sync --no-python-downloads ruff check .
       - uv run --locked --no-sync --no-python-downloads ruff format --check .
+      - npm run check --prefix viewer
+  viewer:build:
+    desc: Build the static viewer into src/livingproof_reporter/static
+    cmds:
+      - npm run build --prefix viewer
   test:
     desc: Run locked pytest
     cmds:

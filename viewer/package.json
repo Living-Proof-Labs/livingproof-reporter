@@ -1,0 +1,16 @@
+{
+  "name": "viewer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vite build for the livingproof-reporter static viewer. Not an npm package. Node is for this build only.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

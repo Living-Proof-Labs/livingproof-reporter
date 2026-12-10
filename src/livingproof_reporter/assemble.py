@@ -5,8 +5,9 @@ The only input is a local results folder. Remote stores are pulled into one
 by their own adapter before this runs. This module does not import a store
 adapter, and it does not serve files or open a network connection.
 
-Evaluator views are not copied yet. :func:`additional_root_files` is the place
-they will be added when evaluators ship them. The command has no flag for that.
+Custom evaluator views stay outside this agreement. The extension contract
+and how any such view would be delivered are left open. This command does
+not copy evaluator-supplied view files, and it has no flag for that.
 """
 
 from __future__ import annotations
@@ -40,8 +41,8 @@ class AssembleError(Exception):
 def additional_root_files() -> list[tuple[str, bytes]]:
     """Extra files placed beside the viewer.
 
-    Evaluator views will be returned here, with no command-line flag, once
-    evaluators ship them. Nothing is added today.
+    Nothing is added today. Custom evaluator views are not copied. Whether
+    and how they would be delivered is left open.
     """
     return []
 
