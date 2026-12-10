@@ -4,15 +4,23 @@ Status: the static viewer and `serve` under `livingproof report` are released in
 
 ## Scope
 
-Display saved results and synchronized evidence in a browser. Read JSON at view time so older runs benefit from viewer updates. No trial execution or storage management.
+Display saved results and synchronized evidence in a browser. Read JSON at view time so older runs benefit from viewer updates. Historic results stay JSON, and a newer viewer renders the runs it can read in the updated style. No trial execution or storage management.
 
 ## Technology
 
-Static HTML, CSS and JavaScript. The versioned bundle is the GitHub release tarball of those static files, with no server runtime inside it.
+The shipped viewer is static HTML, CSS, and browser JavaScript. The versioned GitHub release tarball is those static files and has no server runtime inside it. At view time the page reads `index.json` and each run's JSON in the browser. There is no Node runtime and no Python HTML renderer on that path. Dynamic means the page renders in the browser from the saved JSON.
+
+The build tooling under [Proposed direction (2026-12-10)](#proposed-direction-2026-12-10) is not in the repository yet. Today the wheel and the release tarball contain the hand-written files under `src/livingproof_reporter/static/`.
 
 ## Role in Living Proof
 
-Reporter is the static viewer. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update will also improve the display of old runs. It ships as a GitHub release tarball for copying into the Living Proof image, not as an npm package. Assembly will run through the `livingproof` CLI, Results code will write `index.json`, and `serve` is this package's plugin command (#1).
+Reporter is the viewer for saved results. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update also improves the display of runs it can read.
+
+The Python wheel is how the Living Proof CLI, Report Action, and the candidate system test install Reporter. The viewer files are bundled in that wheel with the Python CLI plugin. The GitHub release tarball remains the built static files. Reporter is not an npm package.
+
+**Superseded on 2026-12-10.** An earlier note said Reporter ships as a GitHub release tarball for copying into the Living Proof image. The tarball is still attached to the release. The install path for the CLI, Report Action, and the candidate system test is the wheel. The full delivery note is under Proposed direction.
+
+`livingproof report assemble` and `livingproof report serve` are this package's plugin commands. Assemble copies the viewer and a results folder into one directory and calls Results code to rebuild `index.json`. It does not copy view files supplied by an evaluator. Custom views stay outside this agreement. See Contracts.
 
 ```mermaid
 flowchart LR
@@ -21,29 +29,69 @@ flowchart LR
     R -->|"runs/id/"| F[("Results folder")]
     F <-->|"push and pull"| A["Store adapters<br/>such as GitHub artifacts"]
     F -->|copied by| S["Assemble<br/>one static directory"]
-    W["Viewer and<br/>evaluator views"] -->|copied by| S
-    S -->|"served locally or<br/>published to Pages"| B["Browser"]
+    W["Viewer"] -->|copied by| S
+    S -->|"served locally, or deployed<br/>by the caller's workflow"| B["Browser"]
     classDef here fill:#ffe08a,stroke:#b8860b,stroke-width:3px,color:#000
     class W,B here
 ```
 
-*Highlighted: this repository's part.*
+*Highlighted: this repository's part. Custom evaluator views are outside this agreement.*
+
+## Proposed direction (2026-12-10)
+
+This is the proposed direction from the 2026-12-10 discussion, under review in this pull request. A sentence below says when the repository already does the thing. Everything else in this section is proposed, not a claim that it is built.
+
+### Build
+
+The viewer will be built with Vite, plain HTML and CSS, and a little TypeScript. React and other heavy frameworks are outside this design. Node is used for development and builds only. The shipped viewer stays static HTML, CSS, and browser JavaScript that reads `index.json` and each run's JSON at view time. There is no Node runtime and no Python HTML renderer at view time. Dynamic means the page renders in the browser from the saved JSON.
+
+### Delivery
+
+The Python wheel stays the delivery format. The built viewer files are bundled in the wheel alongside the Python CLI plugin, so the Living Proof CLI, Report Action, and the candidate system test keep installing Reporter the same way. The Node build runs before packaging, and the packaged files are the built output. The GitHub release viewer tarball remains the built static files.
+
+The wheel, the plugin entry point, and the release tarball are already how this package is published. The Node build step before packaging is not in the repository yet.
+
+### Serve
+
+Python is the runtime for the CLI. `livingproof report serve --results-dir DIR` starts a local HTTP server and serves the bundled viewer and the saved results. The browser reads `index.json` and the run files and renders the report. Nothing reruns or rewrites results. The flag name stays `--results-dir`. A suggestion to call it `--path` was not agreed. This command is already released. Commands records the flag.
+
+### Publish
+
+`assemble` exports the viewer and a copy of the selected results as a directory. That directory can be served from GitHub Pages or any static web server. People opening a published report need only a browser. They do not need Python or Node. Static hosting is not a hard requirement on the page design. The assembled output must still be servable from GitHub Pages or locally. A tarball of that assembled directory is left unspecified until someone needs to share one. This contract names no command, filename, or release asset for it. The GitHub release viewer tarball is a different file: the built viewer files only.
+
+Report Action calls `assemble` and uploads that directory as a workflow artifact. It does not deploy GitHub Pages. The caller's workflow deploys the artifact to Pages when a site is wanted.
+
+`assemble` already writes that directory, including an empty `.nojekyll` file, as Commands describes.
+
+### Print
+
+Reports get a print layout through a CSS print stylesheet, on the same pattern as the mobile layout. The browser's Print and Save as PDF use that stylesheet. The print stylesheet is not in the repository yet, and the current page has no mobile layout yet. Building PDFs in continuous integration with a headless browser is a possible later option. It is not part of this agreement.
+
+### First milestone
+
+Use the saved system-test runs under `fixtures/system-test` unchanged. Start with `fail`, then check `pass` and `advisory`. A failing report is where the verdict and the evaluator cards have the most to explain, and the saved files stay unchanged. Get those cards working on desktop and mobile. Then verify that Reporter continuous integration can preview the candidate wheel.
+
+Design fixtures live in this repository under `fixtures/`, kept apart from `fixtures/system-test` and `fixtures/local`. That separate design-fixture set is not in the tree yet. Changes to the Results contract wait until a real case needs them.
+
+The current page already shows a verdict and evaluator results on a desktop layout. Reporter continuous integration already builds a candidate wheel. The manual build already assembles these three saved runs for the documentation site, and a pull request's verification run can attach a preview artifact of each one. The milestone is to make the verdict and evaluator cards work on desktop and mobile for one unchanged system-test run, and then confirm that candidate-wheel preview.
+
+### Data and the page
+
+Historic results are JSON. A newer viewer renders a run in a supported format in the updated style, without rewriting the saved files and without rerunning the trial. Flat run files and the 1.0.0 format stay unsupported, as Design decisions describes. This agreement does not promise to render a dropped format. A Results contract change waits until a real case needs it.
 
 ## Contracts
 
-- **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code will write `index.json`, and the viewer will read it first, then fetch the runs it lists.
-- **Run result and evaluator results** (to consume): evaluator runtime views will ship with their evaluators and will be assembled next to this viewer.
-- **Viewer bundle** (produced): a versioned GitHub release tarball of the static viewer files. It is not published to PyPI.
+- **Index and folder layout** (to consume): defined by Results as versioned JSON Schemas. Results code writes and rebuilds `index.json`. The viewer reads it first, then fetches the runs it lists.
+- **Evaluator cards** (to consume): drawn from display fields already stored in the Results JSON. On the run, each evaluator's `id`, `version`, and `verdict`. On the evaluator result, the `descriptor` (title, purpose, findings, and icon) and the scenario `verdict` and `summary`. The shipped page shows the run verdict and the evaluator id, version, and verdict, and it prints the evaluator-result JSON. Structured cards from those display fields are the first milestone. Custom views supplied by an evaluator, per-test results, and health bookmarks are outside this agreement. The extension contract and the delivery mechanism for any such view stay open. Assemble does not copy evaluator-supplied view files.
+- **Viewer bundle** (produced): the Python wheel, which bundles the CLI plugin and the viewer files, and a versioned GitHub release tarball of the built static viewer files. The tarball is not published to PyPI. The Node build that will produce those packaged files is proposed and is not built yet. Where that project lives, and how the build runs before packaging, is left to the dev-setup change.
 
 ## Relationships
 
-Reads the [Results](https://github.com/Living-Proof-Labs/livingproof-results) format. [Report Action](https://github.com/Living-Proof-Labs/report-action) publishes the viewer and result index.
+Reads the [Results](https://github.com/Living-Proof-Labs/livingproof-results) format. [Report Action](https://github.com/Living-Proof-Labs/report-action) calls `assemble` and uploads the directory as a workflow artifact. It does not rerun verification, and it does not deploy GitHub Pages.
 
-In the planned design:
-
-- [Results](https://github.com/Living-Proof-Labs/livingproof-results) will provide the folder that the viewer reads, and the code that writes `index.json`.
-- [Report Action](https://github.com/Living-Proof-Labs/report-action) will publish the assembled directory to Pages. It will never rerun verification.
-- [Living Proof](https://github.com/Living-Proof-Labs/livingproof) will be the coordinator. It will discover this package's command through the `livingproof.commands` Python entry point ([plugin docs](https://github.com/Living-Proof-Labs/livingproof/blob/main/docs/plugins.md)), once this repo's #1 adds it. It will run the steps in order and refuse contract versions that don't match. This package will never import the umbrella CLI, and CI workflows will call the same commands. It will also serve the assembled directory locally over HTTP, through this package's `serve` command.
+- [Results](https://github.com/Living-Proof-Labs/livingproof-results) provides the folder that the viewer reads, and the code that writes `index.json`.
+- [Report Action](https://github.com/Living-Proof-Labs/report-action) assembles the directory and uploads it as a workflow artifact. The caller's workflow deploys that artifact to Pages when a site is wanted. Report Action does not rerun verification.
+- [Living Proof](https://github.com/Living-Proof-Labs/livingproof) is the coordinator. It discovers this package's command through the `livingproof.commands` Python entry point ([plugin docs](https://github.com/Living-Proof-Labs/livingproof/blob/main/docs/plugins.md)). This package does not import the umbrella CLI. Continuous integration workflows call the same commands. The coordinator is intended to run the steps in order and to refuse contract versions that do not match. It has no version check today. Local viewing is this package's `serve` command, which serves the bundled viewer and the saved results. It does not have to be pointed at an assembled directory.
 
 ### Assemble and serve
 
@@ -53,39 +101,41 @@ sequenceDiagram
     participant C as livingproof CLI
     participant D as Static directory
     participant B as Browser
-    U->>C: assemble
-    C->>D: copy viewer and evaluator views
-    C->>D: copy the results folder
-    C->>D: call Results code to write index.json
     alt Local
-        U->>C: serve
-        B->>C: GET index.json over HTTP
-        B->>C: GET runs/id/run.json, then the files it lists
-    else CI
-        U->>D: publish to Pages
+        U->>C: serve --results-dir DIR
+        C->>B: bundled viewer over HTTP
+        B->>C: GET index.json, then the run files
+        Note over B: The browser renders the report. Nothing is rerun or rewritten.
+    else Assemble
+        U->>C: assemble
+        C->>D: copy the viewer and a copy of the results
+        C->>D: Results code rebuilds index.json
+        U->>D: upload the directory as an artifact
+        Note over U,D: The caller's workflow deploys that artifact to Pages when it wants a site. Assemble does not deploy.
+        B->>D: GET index.json, then the run files
     end
 ```
 
 ## Design decisions
 
-These were agreed in discussion on 2026-12-07. The static viewer, `serve`, and the viewer release tarball are built. The remaining points are the intended design and are not all built yet.
+These were agreed in discussion on 2026-12-07. The static viewer, `serve`, and the viewer release tarball are built. The remaining points are the intended design and are not all built yet. Where this section disagrees with [Proposed direction (2026-12-10)](#proposed-direction-2026-12-10), the later proposal supersedes it.
 
-- **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>/run.json` with that run's files beside it, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Because the index can be rebuilt at any time, it will never be the source of truth.
+- **The results folder is the interface.** It will also be the default store, using only the filesystem: `runs/<id>/run.json` with that run's files beside it, plus an `index.json` derived from the runs. Results code will build and rebuild `index.json` from `runs/`, and both pull and assemble will call it. Assemble already calls that rebuild. Because the index can be rebuilt at any time, it will never be the source of truth.
 - **Each run will have a UUIDv7 id.** UUIDv7 ids are ordered by time, so runs will sort without a lookup. A run file will say what ran and its provenance, but never where it is stored. The results tool will turn the id into a location.
 - **Adapters will push and pull.** Every non-filesystem store will be an adapter with two jobs: push a folder's new runs up, and pull runs back down into the same folder layout. Both will be keyed by id, so repeating either will be safe.
-- **The viewer will be static.** The viewer and the evaluator views will be static files in the Living Proof image, delivered as release tarballs rather than npm packages. An assemble step, run through the `livingproof` CLI, will copy them and the results folder into one directory, and will call Results code to write `index.json`. The CLI will serve that directory over HTTP for local viewing, because a browser can't fetch JSON over `file://`. The report Action will publish the same directory to Pages. There will be no server-side code.
-- **Verify and report will be separate.** Verify will be read-only, and report will deploy Pages. Workflows will never request `pull-requests: write`, and results will never go into PR comments.
+- **The viewer is static files, read in the browser.** Assemble copies the viewer and the results folder into one directory and calls Results code to write `index.json`. Report Action uploads that directory as a workflow artifact. The caller's workflow deploys it to Pages when a site is wanted. Local viewing uses `serve`, because a browser cannot fetch JSON over `file://`. Custom evaluator views are outside this agreement. **Superseded on 2026-12-10:** delivery as release tarballs copied into the Living Proof image, the line that there will be no server-side code, and the line that report itself deploys Pages. Delivery is the Python wheel, the release tarball remains the built static files, and `serve` is a local file server. The page still has no rendering runtime. See Proposed direction.
+- **Verify and report stay separate.** Verify is read-only. Report assembles a directory and uploads it as an artifact. The caller's workflow deploys that artifact to Pages when a site is wanted. Workflows will never request `pull-requests: write`, and results will never go into PR comments.
 - **CI wrappers will stay thin.** CI integrations will only call tested package code, because they will be rewritten for GitLab, CircleCI and others. Contracts will ship as versioned packages with JSON Schemas. The `livingproof` coordinator will refuse mismatched contract versions. (It has no version check today.)
 
 The viewer reads runs through the `livingproof-results` contract: `serve` also serves `/run.schema.json`, the schema file shipped in the installed `livingproof-results` package, and the viewer refuses a run in a format that schema does not declare.
 
-Older runs are no longer read. Flat run files (`runs/<id>.json`, listed in `index.json` by `path`) and runs in the 1.0.0 format are dropped: the viewer still lists them, but opening one shows that it is not supported. Re-run the trial with a current `livingproof-verifier` to get a `runs/<id>/run.json` run folder.
+Older runs in a dropped format are not rendered. Flat run files (`runs/<id>.json`, listed in `index.json` by `path`) and runs in the 1.0.0 format are dropped: the viewer still lists them, but opening one shows that it is not supported. Re-run the trial with a current `livingproof-verifier` to get a `runs/<id>/run.json` run folder. A newer viewer's updated style applies to runs the current contract can express. Restoring a dropped format would be a Results contract change, and that change is deferred until a real case needs it.
 
 The standing org rule also applies: `>=` floors state true minimums, and only `uv.lock` moves.
 
 ## Commands
 
-`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory and writes an empty `.nojekyll` file at its root, so GitHub Pages serves the directory as static files. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` serves a results folder on loopback HTTP.
+`livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory and writes an empty `.nojekyll` file at its root, so GitHub Pages serves the directory as static files. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` starts a local HTTP server on loopback and serves the bundled viewer together with the saved results in `DIR`. The browser reads `index.json` and the run files and renders the report. The command does not rerun or rewrite results. The results flag on both commands is `--results-dir`.
 
 Exit codes for `assemble`:
 
