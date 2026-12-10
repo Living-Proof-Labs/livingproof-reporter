@@ -7,9 +7,11 @@ import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import {
+  integrityTrials,
   omittedResultsNote,
   trialsSection,
   trialsSummary,
+  type IntegrityTrialRow,
   type TrialResultRow,
   type TrialsSection,
 } from "./trials";
@@ -386,6 +388,63 @@ async function loadTrialsBlock(entry: any, artifact: any): Promise<HTMLElement |
   return renderTrialsBlock(section, trialName);
 }
 
+// The stored test-system status, as text. It is not a scenario verdict, so
+// it does not use the PASS, FAIL, or INCONCLUSIVE badge.
+function renderIntegrityTrials(rows: IntegrityTrialRow[]): HTMLElement {
+  const block = document.createElement("section");
+  block.className = "trials";
+  const title = document.createElement("h4");
+  title.className = "trials-status-heading";
+  title.textContent = "Test-system status";
+  block.appendChild(title);
+  addText(block, "trials-note", "Stored on the evaluator result.");
+  const labels = ["Trial", "Test-system status"];
+  const table = document.createElement("table");
+  table.className = "trials-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of labels) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    headRow.appendChild(cell);
+  }
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const body = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    const fields = [
+      { label: "Trial", value: row.id },
+      { label: "Test-system status", value: row.testSystemStatus },
+    ];
+    for (const field of fields) {
+      const cell = document.createElement("td");
+      cell.dataset.label = field.label;
+      cell.textContent = field.value === null ? "—" : field.value;
+      tr.appendChild(cell);
+    }
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+  block.appendChild(table);
+  return block;
+}
+
+// A result that fails to load stays off this list. The evaluator card already
+// reports that failure. A result with no integrity.trials list stays off too.
+async function loadIntegrityTrials(entry: any, artifact: any): Promise<IntegrityTrialRow[] | null> {
+  try {
+    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    return integrityTrials(await response.json());
+  } catch {
+    return null;
+  }
+}
+
 async function renderTrials(entry: any, run: any): Promise<void> {
   const blocks: HTMLElement[] = [];
   for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
@@ -394,11 +453,21 @@ async function renderTrials(entry: any, run: any): Promise<void> {
       blocks.push(block);
     }
   }
-  if (blocks.length === 0) {
+  const integrity: HTMLElement[] = [];
+  for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
+    const rows = await loadIntegrityTrials(entry, artifact);
+    if (rows !== null && rows.length > 0) {
+      integrity.push(renderIntegrityTrials(rows));
+    }
+  }
+  if (blocks.length === 0 && integrity.length === 0) {
     return;
   }
   detailEl.appendChild(heading("Trials"));
   for (const block of blocks) {
+    detailEl.appendChild(block);
+  }
+  for (const block of integrity) {
     detailEl.appendChild(block);
   }
 }

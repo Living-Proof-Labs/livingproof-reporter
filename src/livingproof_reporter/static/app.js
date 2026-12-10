@@ -322,6 +322,25 @@
 		if (section.results === null || section.results.length === 0) return null;
 		return resultsNote(section);
 	}
+	function integrityTrials(result) {
+		const record = objectRecord(result);
+		const integrity = record ? objectRecord(record.integrity) : null;
+		const raw = integrity && Array.isArray(integrity.trials) ? integrity.trials : null;
+		if (raw === null) return null;
+		const rows = [];
+		for (const item of raw) {
+			const trial = objectRecord(item);
+			if (trial === null) continue;
+			const id = textOrNull(trial.id);
+			const testSystemStatus = textOrNull(trial.test_system_status);
+			if (id === null && testSystemStatus === null) continue;
+			rows.push({
+				id,
+				testSystemStatus
+			});
+		}
+		return rows;
+	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
 	var listEl = document.getElementById("runs-list");
@@ -616,15 +635,73 @@
 		}
 		return renderTrialsBlock(section, trialName);
 	}
+	function renderIntegrityTrials(rows) {
+		const block = document.createElement("section");
+		block.className = "trials";
+		const title = document.createElement("h4");
+		title.className = "trials-status-heading";
+		title.textContent = "Test-system status";
+		block.appendChild(title);
+		addText(block, "trials-note", "Stored on the evaluator result.");
+		const labels = ["Trial", "Test-system status"];
+		const table = document.createElement("table");
+		table.className = "trials-table";
+		const head = document.createElement("thead");
+		const headRow = document.createElement("tr");
+		for (const label of labels) {
+			const cell = document.createElement("th");
+			cell.scope = "col";
+			cell.textContent = label;
+			headRow.appendChild(cell);
+		}
+		head.appendChild(headRow);
+		table.appendChild(head);
+		const body = document.createElement("tbody");
+		for (const row of rows) {
+			const tr = document.createElement("tr");
+			const fields = [{
+				label: "Trial",
+				value: row.id
+			}, {
+				label: "Test-system status",
+				value: row.testSystemStatus
+			}];
+			for (const field of fields) {
+				const cell = document.createElement("td");
+				cell.dataset.label = field.label;
+				cell.textContent = field.value === null ? "—" : field.value;
+				tr.appendChild(cell);
+			}
+			body.appendChild(tr);
+		}
+		table.appendChild(body);
+		block.appendChild(table);
+		return block;
+	}
+	async function loadIntegrityTrials(entry, artifact) {
+		try {
+			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			if (!response.ok) throw new Error("HTTP " + response.status);
+			return integrityTrials(await response.json());
+		} catch {
+			return null;
+		}
+	}
 	async function renderTrials(entry, run) {
 		const blocks = [];
 		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
 			const block = await loadTrialsBlock(entry, artifact);
 			if (block) blocks.push(block);
 		}
-		if (blocks.length === 0) return;
+		const integrity = [];
+		for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
+			const rows = await loadIntegrityTrials(entry, artifact);
+			if (rows !== null && rows.length > 0) integrity.push(renderIntegrityTrials(rows));
+		}
+		if (blocks.length === 0 && integrity.length === 0) return;
 		detailEl.appendChild(heading("Trials"));
 		for (const block of blocks) detailEl.appendChild(block);
+		for (const block of integrity) detailEl.appendChild(block);
 	}
 	function renderEvidence(entry, run) {
 		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
