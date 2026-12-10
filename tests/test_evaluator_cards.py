@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Evaluator cards use the display fields already stored on the run and the result."""
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -18,8 +19,31 @@ CARD_FIELDS = {
     "purpose",
     "iconSvg",
     "findings",
+    "checks",
+    "notChecked",
+    "settings",
     "scenarioVerdict",
     "scenarioSummary",
+}
+
+DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
+DESIGN_SHA256 = {
+    "index.json": "1d2aeb93f31b780f06c5639c7e6d9484fe6f2f885310fdafcbd754c5c7ed8e80",
+    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json": (
+        "524234a454400dbaf169918f9d811d2555785fb090f62bc0f9d757e95ec87ae2"
+    ),
+    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/"
+    "livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json": (
+        "e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c"
+    ),
+    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/"
+    "unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json": (
+        "600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86"
+    ),
+    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/"
+    "unitree-g1-stock-mujoco-hallway/observation/observations.mcap": (
+        "cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a"
+    ),
 }
 
 # Skips without node locally, but fails in CI (see conftest.require_node).
@@ -49,6 +73,12 @@ def _card(evaluator: dict, result: dict | None) -> dict:
     return json.loads(done.stdout)
 
 
+def _assert_no_stored_facts(card: dict) -> None:
+    assert card["checks"] == []
+    assert card["notChecked"] == []
+    assert card["settings"] == []
+
+
 def test_fail_card_uses_the_stored_display_fields():
     run, evaluator, result = _load("fail")
     card = _card(evaluator, result)
@@ -69,6 +99,7 @@ def test_fail_card_uses_the_stored_display_fields():
     ]
     assert card["scenarioVerdict"] == "FAIL"
     assert card["scenarioSummary"].endswith("Mock fail always fails.")
+    _assert_no_stored_facts(card)
 
 
 def test_pass_card_shows_the_scenario_and_not_the_success_copy():
@@ -81,6 +112,7 @@ def test_pass_card_shows_the_scenario_and_not_the_success_copy():
     assert card["scenarioSummary"].endswith("Mock pass always passes.")
     assert result["descriptor"]["success_copy"] not in json.dumps(card)
     assert card["iconSvg"].startswith("<svg")
+    _assert_no_stored_facts(card)
 
 
 def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
@@ -95,6 +127,7 @@ def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
     assert card["scenarioSummary"] is None
     assert result["advisory"]["summary"] not in json.dumps(card)
     assert "descriptor" not in card
+    _assert_no_stored_facts(card)
 
 
 def test_a_result_without_a_descriptor_keeps_the_run_fields():
@@ -131,6 +164,7 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
     assert card["findings"] == []
     assert card["scenarioVerdict"] is None
     assert "conclusion" not in card
+    _assert_no_stored_facts(card)
 
 
 def test_an_icon_with_a_script_is_not_a_picture():
@@ -149,6 +183,124 @@ def test_an_icon_with_a_script_is_not_a_picture():
     assert card["scenarioSummary"] == "Stopped."
 
 
+def _stored_fact_rows(facts: list[dict], state: str) -> list[dict]:
+    return [
+        {
+            "state": item["state"],
+            "label": item["label"],
+            "detail": item["detail"],
+            "usesDefault": False,
+        }
+        for item in facts
+        if item["state"] == state
+    ]
+
+
+def test_g1_hallway_design_fixture_matches_the_saved_bytes():
+    files = sorted(
+        path.relative_to(DESIGN).as_posix() for path in DESIGN.rglob("*") if path.is_file()
+    )
+    assert files == sorted(DESIGN_SHA256)
+    for rel, digest in DESIGN_SHA256.items():
+        assert hashlib.sha256((DESIGN / rel).read_bytes()).hexdigest() == digest
+
+
+def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
+    index = json.loads((DESIGN / "index.json").read_text(encoding="utf-8"))
+    (entry,) = index["runs"]
+    assert entry["verdict"] == "INCONCLUSIVE"
+    assert entry["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+    run = json.loads((DESIGN / entry["manifest"]).read_text(encoding="utf-8"))
+    assert run["verdict"] == "INCONCLUSIVE"
+    (evaluator,) = run["evaluators"]
+    assert evaluator["id"] == "livingproof-run-integrity"
+    result = json.loads((DESIGN / "runs" / run["id"] / evaluator["artifacts"][0]).read_text())
+    facts = result["descriptor"]["facts"]
+    card = _card(evaluator, result)
+    assert card["title"] == "Run Integrity"
+    assert card["verdict"] == "INCONCLUSIVE"
+    assert card["purpose"] == "Judges whether the run and the test system can be trusted."
+    assert card["checks"] == _stored_fact_rows(facts, "failed") + _stored_fact_rows(facts, "passed")
+    assert card["notChecked"] == _stored_fact_rows(facts, "not_checked")
+    assert card["settings"] == []
+    assert {item["state"] for item in facts} == {"failed", "not_checked"}
+    assert len(card["checks"]) == 7
+    assert len(card["notChecked"]) == 10
+    assert [item["text"] for item in card["findings"]] == [
+        item["text"] for item in result["descriptor"]["findings"]
+    ]
+    assert card["scenarioVerdict"] is None
+    assert card["scenarioSummary"] is None
+    assert "scenario" not in result
+
+
+def test_facts_keep_stored_rows_and_drop_anything_incomplete():
+    card = _card(
+        {"id": "example", "version": "1", "verdict": "INCONCLUSIVE"},
+        {
+            "descriptor": {
+                "title": "Example",
+                "facts": [
+                    {"state": "passed", "label": "One", "detail": "Ran cleanly."},
+                    {"state": "failed", "label": "Two", "detail": "It failed."},
+                    {"state": "not_checked", "label": "Three", "detail": "Nothing applied."},
+                    {
+                        "state": "setting",
+                        "label": "Longest gap allowed",
+                        "detail": "0.05 s",
+                        "default": True,
+                    },
+                    {"state": "mystery", "label": "Drop", "detail": "Unknown state."},
+                    {"state": "passed", "label": "", "detail": "Missing label."},
+                    {"state": "passed", "label": "Missing detail"},
+                    "not-an-object",
+                    {"state": "passed", "label": "Four", "detail": "Also ran cleanly."},
+                ],
+            }
+        },
+    )
+    assert card["checks"] == [
+        {
+            "state": "failed",
+            "label": "Two",
+            "detail": "It failed.",
+            "usesDefault": False,
+        },
+        {
+            "state": "passed",
+            "label": "One",
+            "detail": "Ran cleanly.",
+            "usesDefault": False,
+        },
+        {
+            "state": "passed",
+            "label": "Four",
+            "detail": "Also ran cleanly.",
+            "usesDefault": False,
+        },
+    ]
+    assert card["notChecked"] == [
+        {
+            "state": "not_checked",
+            "label": "Three",
+            "detail": "Nothing applied.",
+            "usesDefault": False,
+        }
+    ]
+    assert card["settings"] == [
+        {
+            "state": "setting",
+            "label": "Longest gap allowed",
+            "detail": "0.05 s",
+            "usesDefault": True,
+        }
+    ]
+    rendered = json.dumps(card)
+    assert "Drop" not in rendered
+    assert "Missing label" not in rendered
+    assert "Missing detail" not in rendered
+
+
 def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
@@ -156,7 +308,14 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     assert "evaluator-card" in app
     assert "json-block" not in app
     assert "Run verdict" in app
+    assert "Checks" in app
+    assert "Not checked" in app
+    assert "Settings used" in app
+    assert "rows.length === 0" in app
     assert ".evaluator-card" in style
+    fact_wrap = ".fact-label,\n.fact-detail {\n  margin: 0;\n  overflow-wrap: anywhere;\n}"
+    for text in (style, source):
+        assert fact_wrap in text
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
     wrap = ".meta-table td,\n.panel a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"

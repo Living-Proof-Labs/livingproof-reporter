@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "id": "01a25f2c-0fd3-7286-9922-c10e236e02be",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-10T08:57:32Z",
+      "manifest": "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json"
+    }
+  ]
+}

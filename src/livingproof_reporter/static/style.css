@@ -240,6 +240,90 @@ body {
   margin-top: 0.9rem;
 }
 
+.fact-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+}
+
+.fact-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35rem 0.65rem;
+  align-items: start;
+  padding: 0.55rem 0.1rem;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.fact-row:first-child {
+  border-top: 0;
+}
+
+.fact-failed {
+  margin: 0.15rem 0;
+  padding-left: 0.6rem;
+  border-top-color: transparent;
+  border-left: 3px solid var(--fail);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fail) 8%, transparent);
+}
+
+.fact-failed + .fact-row {
+  border-top-color: transparent;
+}
+
+.fact-state {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.12rem;
+}
+
+.fact-failed .fact-state { color: var(--fail); }
+.fact-passed .fact-state { color: var(--pass); }
+.fact-not_checked .fact-state,
+.fact-setting .fact-state { color: var(--muted); }
+
+.fact-body {
+  min-width: 0;
+}
+
+.fact-label,
+.fact-detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fact-label {
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.fact-detail {
+  margin-top: 0.1rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.fact-failed .fact-detail {
+  color: var(--text);
+}
+
+.fact-default {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  vertical-align: 0.1em;
+  color: var(--muted);
+}
+
 .evaluator-findings ul {
   margin: 0.35rem 0 0;
   padding-left: 1.15rem;
