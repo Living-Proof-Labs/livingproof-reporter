@@ -225,6 +225,35 @@ a:hover {
   padding: 0;
 }
 
+/* Earlier report site nav: teal links and a slash, above the eyebrow.
+   #0b6e6c is the report link colour and is about 3:1 on this navy, so the
+   header uses #2aa8a0 (6.3:1) and a lighter hover. The header stays navy in
+   every theme, so these colours do not follow the page palette. */
+.site-nav {
+  margin: 0 0 0.85rem;
+  line-height: 1.45;
+}
+
+.site-nav a {
+  color: #2aa8a0;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+.site-nav a:hover {
+  color: #64dfc7;
+}
+
+.site-nav a:focus-visible {
+  outline: 3px solid #64dfc7;
+  outline-offset: 3px;
+}
+
+.site-nav-sep {
+  color: #f8fafc;
+  margin-inline: 0.4rem;
+}
+
 .page-header-top {
   display: flex;
   align-items: center;
