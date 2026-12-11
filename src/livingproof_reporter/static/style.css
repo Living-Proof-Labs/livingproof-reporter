@@ -419,7 +419,55 @@ a:hover {
   color: var(--muted);
 }
 
-.card-note {
+/* The opening title is the stored run name, in the earlier report's size.
+   It does not use the small uppercase section label above. */
+.card > h2.run-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-transform: none;
+  color: var(--text);
+}
+
+.run-time {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.run-time.is-missing {
+  font-style: italic;
+}
+
+.evaluators {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.evaluators-label {
+  margin: 0 0 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.callout-ok,
+.callout-headline {
+  margin: 0.15rem 0 0.85rem;
+}
+
+.callout-headline {
+  font-weight: 650;
+}
+
+.card-note,
+.report-cards > p.card {
   margin: 0;
 }
 
@@ -578,6 +626,10 @@ a:hover {
   min-width: 0;
 }
 
+.evaluators > .eval-row {
+  margin-bottom: 0.35rem;
+}
+
 .eval-mark {
   appearance: none;
   flex: 0 1 11.25rem;
@@ -591,9 +643,9 @@ a:hover {
   gap: 0.28rem;
   margin: 0;
   padding: 0.55rem 0.45rem 0.5rem;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));
   border-radius: 0.65rem;
-  background: transparent;
+  background: color-mix(in srgb, var(--link) 9%, var(--surface));
   color: inherit;
   font: inherit;
   letter-spacing: normal;
@@ -603,18 +655,18 @@ a:hover {
 }
 
 .eval-mark:hover {
-  background: color-mix(in srgb, var(--bg-muted) 85%, var(--surface));
-  border-color: var(--border);
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--link) 85%, var(--border));
 }
 
 .eval-mark[aria-selected="true"] {
-  background: color-mix(in srgb, var(--link) 9%, var(--surface));
-  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  background: color-mix(in srgb, var(--link) 16%, var(--surface));
+  border-color: var(--link);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
 }
 
 .eval-mark[aria-selected="true"]:hover {
-  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  border-color: var(--link);
 }
 
 .eval-mark:focus-visible {

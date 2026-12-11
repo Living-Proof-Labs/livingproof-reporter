@@ -7,6 +7,7 @@ import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
+import { countedFindings, openingTime, openingTitle, satisfactionFromLoads } from "./opening";
 import { originPieces, storedTimeText } from "./time";
 import {
   integrityTrials,
@@ -25,10 +26,17 @@ declare global {
 }
 
 const statusEl = document.getElementById("runs-status") as HTMLElement;
+const switchEl = document.getElementById("run-switch") as HTMLElement;
 const listEl = document.getElementById("runs-list") as HTMLElement;
 const detailEl = document.getElementById("run-detail") as HTMLElement;
+const reportEl = detailEl.parentElement as HTMLElement;
 
 function clear(node: HTMLElement): void {
+  // The run switch lives in the detail only while a run is open. Park it
+  // before the detail is emptied so a failed load can still offer the others.
+  if (switchEl.parentElement === node) {
+    reportEl.appendChild(switchEl);
+  }
   while (node.firstChild) {
     node.removeChild(node.firstChild);
   }
@@ -412,11 +420,7 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
   return tab;
 }
 
-function onEvaluatorKey(
-  event: KeyboardEvent,
-  tabs: HTMLButtonElement[],
-  select: (index: number) => void,
-): void {
+function onEvaluatorKey(event: KeyboardEvent, tabs: HTMLButtonElement[]): void {
   const key = event.key;
   if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") {
     return;
@@ -433,7 +437,11 @@ function onEvaluatorKey(
   } else {
     next = tabs.length - 1;
   }
-  select(next);
+  // Arrow keys move between marks. They do not open a panel. Opening is a
+  // choice, the same as the earlier report.
+  for (let i = 0; i < tabs.length; i += 1) {
+    tabs[i].tabIndex = i === next ? 0 : -1;
+  }
   tabs[next].focus();
 }
 
@@ -442,7 +450,7 @@ async function renderEvaluatorResult(
   artifact: any,
   evaluator: any,
   container: HTMLElement,
-): Promise<EvaluatorCard> {
+): Promise<{ card: EvaluatorCard; loaded: boolean }> {
   let result: unknown = null;
   let problem: string | null = null;
   try {
@@ -459,7 +467,7 @@ async function renderEvaluatorResult(
   if (problem) {
     addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
   }
-  return card;
+  return { card: card, loaded: problem === null };
 }
 
 async function fillEvaluatorPanel(
@@ -467,50 +475,64 @@ async function fillEvaluatorPanel(
   run: any,
   evaluator: any,
   panel: HTMLElement,
-): Promise<EvaluatorCard> {
-  let first: EvaluatorCard | null = null;
+): Promise<{ card: EvaluatorCard; findings: number; loaded: boolean }> {
+  let card: EvaluatorCard | null = null;
+  const results: { findings: number; loaded: boolean }[] = [];
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
     if (artifact && artifact.role === "evaluator-result") {
-      const card = await renderEvaluatorResult(entry, artifact, evaluator, panel);
-      if (first === null) {
-        first = card;
+      const outcome = await renderEvaluatorResult(entry, artifact, evaluator, panel);
+      if (card === null) {
+        card = outcome.card;
       }
+      results.push({ findings: outcome.card.findings.length, loaded: outcome.loaded });
     }
   }
-  if (first === null) {
-    first = evaluatorCard(evaluator, null);
-    renderCard(first, panel);
+  const counted = countedFindings(results);
+  if (card === null) {
+    card = evaluatorCard(evaluator, null);
+    renderCard(card, panel);
+    return { card: card, findings: 0, loaded: false };
   }
-  return first;
+  return { card: card, findings: counted.findings, loaded: counted.loaded };
 }
 
 // One circular mark per stored evaluator: the stored icon, the title, and a
-// pip for the stored verdict. The first mark starts selected, and its details
-// stay under the row.
+// pip for the stored verdict. Every panel starts closed. Choosing a mark
+// opens that evaluator's stored panel between the marks and the satisfaction
+// line. Choosing the open mark again closes it. The satisfaction line uses
+// stored finding counts. A result that failed to load is left off that line.
 async function renderEvaluators(entry: any, run: any, section: HTMLElement): Promise<void> {
   const evaluators = run.evaluators || [];
   if (evaluators.length === 0) {
     return;
   }
+  const block = document.createElement("div");
+  block.className = "evaluators";
+  const label = document.createElement("p");
+  label.className = "evaluators-label";
+  label.textContent = "Evaluators";
+  block.appendChild(label);
   const row = document.createElement("div");
   row.className = "eval-row";
   row.setAttribute("role", "tablist");
   row.setAttribute("aria-label", "Evaluators");
   const panels = document.createElement("div");
   panels.className = "eval-panels";
-  section.appendChild(row);
-  section.appendChild(panels);
+  block.appendChild(row);
+  block.appendChild(panels);
+  section.appendChild(block);
   const tabs: HTMLButtonElement[] = [];
   const panelEls: HTMLElement[] = [];
-  let chosen = 0;
+  const loads: { findings: number; loaded: boolean }[] = [];
+  let chosen = -1;
 
   function select(index: number): void {
-    chosen = index;
+    chosen = chosen === index ? -1 : index;
     for (let i = 0; i < tabs.length; i += 1) {
-      const on = i === index;
+      const on = i === chosen;
       tabs[i].setAttribute("aria-selected", on ? "true" : "false");
-      tabs[i].tabIndex = on ? 0 : -1;
+      tabs[i].tabIndex = on || (chosen === -1 && i === index) ? 0 : -1;
       panelEls[i].hidden = !on;
     }
   }
@@ -520,20 +542,30 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
     panel.className = "eval-panel";
     panel.id = "evaluator-panel-" + String(index);
     panel.setAttribute("role", "tabpanel");
-    const card = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-    const tab = evaluatorMark(card, index, panel.id);
+    panel.hidden = true;
+    const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
+    loads.push({ findings: outcome.findings, loaded: outcome.loaded });
+    const tab = evaluatorMark(outcome.card, index, panel.id);
     panel.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-selected", "false");
+    tab.tabIndex = index === 0 ? 0 : -1;
     tab.addEventListener("click", function () {
       select(index);
     });
     tab.addEventListener("keydown", function (event) {
-      onEvaluatorKey(event, tabs, select);
+      onEvaluatorKey(event, tabs);
     });
     tabs.push(tab);
     panelEls.push(panel);
     row.appendChild(tab);
     panels.appendChild(panel);
-    select(chosen);
+  }
+  const line = satisfactionFromLoads(loads);
+  if (line) {
+    const note = document.createElement("p");
+    note.className = line.quiet ? "callout-ok" : "callout-headline";
+    note.textContent = line.text;
+    block.appendChild(note);
   }
 }
 
@@ -795,8 +827,50 @@ function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
   return details;
 }
 
+function shownOpeningTitle(run: unknown, entry: any): string {
+  const title = openingTitle(run);
+  if (title !== "") {
+    return title;
+  }
+  if (typeof entry.id === "string" && entry.id !== "") {
+    return entry.id;
+  }
+  if (typeof entry.trial === "string" && entry.trial !== "") {
+    return entry.trial;
+  }
+  return "Run";
+}
+
+function openingTimeLine(value: unknown): HTMLParagraphElement {
+  const line = document.createElement("p");
+  const shown = openingTime(value);
+  if (shown.missing || shown.shown === null) {
+    line.className = "run-time is-missing";
+    line.textContent = "Time not recorded";
+    return line;
+  }
+  line.className = "run-time";
+  appendStoredTime(line, shown.shown.text, shown.shown.datetime);
+  return line;
+}
+
 async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
   clear(detailEl);
+  const opening = document.createElement("section");
+  opening.className = "card opening";
+  opening.setAttribute("aria-labelledby", "opening-title");
+  const title = document.createElement("h2");
+  title.id = "opening-title";
+  title.className = "run-title";
+  title.textContent = shownOpeningTitle(run, entry);
+  opening.appendChild(title);
+  opening.appendChild(openingTimeLine(run && run.started_at));
+  detailEl.appendChild(opening);
+  await renderEvaluators(entry, run, opening);
+  if (!switchEl.hidden) {
+    detailEl.appendChild(switchEl);
+  }
+
   const summary = sectionCard("Summary");
   summary.appendChild(verdictBanner(run));
   const table = document.createElement("table");
@@ -817,10 +891,6 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   }
   provenance.appendChild(provenanceTable);
   detailEl.appendChild(provenance);
-
-  const evaluators = sectionCard("Evaluators");
-  detailEl.appendChild(evaluators);
-  await renderEvaluators(entry, run, evaluators);
 
   await renderTrials(entry, run);
   renderEvidence(entry, run);
@@ -875,10 +945,13 @@ async function init(): Promise<void> {
     const index = await response.json();
     const runs = files.listEntries(index);
     if (runs.length === 0) {
+      statusEl.hidden = false;
       statusEl.textContent = "No runs listed in index.json.";
       return;
     }
     statusEl.textContent = "";
+    statusEl.hidden = true;
+    switchEl.hidden = runs.length < 2;
     runs.forEach(function (entry: any, idx: number) {
       const li = document.createElement("li");
       const button = document.createElement("button");
@@ -896,6 +969,7 @@ async function init(): Promise<void> {
       }
     });
   } catch (err) {
+    statusEl.hidden = false;
     statusEl.textContent = "Cannot load index.json: " + (err as Error).message;
   }
 }
