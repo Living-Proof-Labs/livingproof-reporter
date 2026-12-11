@@ -24,6 +24,6 @@ Ask the human what they saw and what they want the evaluation to say. If they wa
 - What the human reviewed and what you reviewed, separately. Leave unknowns unstated or mark them unknown.
 - Any actual image or chart you propose to include, as a separate file. If useful, reference it inline where it supports the point, for example: `![Heading drift before contact](attachments/heading-drift.png)`. Do not present an illustration as recorded evidence.
 
-Label the draft **Not submitted**. The human owns the evaluation; ChatGPT is the assisting client. In a future submission, the receiving workflow should take the reviewer identity from the authenticated GitHub actor, not from a name typed in the draft.
+Label the draft **Not submitted**. The human owns the evaluation; ChatGPT is the assisting client. For a future submission, record the authenticated GitHub account as the submitting account. Track the human’s approval and the assisting client separately; a GitHub account alone does not prove who reviewed the evidence or approved the draft.
 
 **Stop here for this rehearsal.** Do not upload, dispatch, republish, or edit the original report. A live submission is a separate step: first show the exact destination, run and request IDs, verdict, rationale, evidence claims, and actual attachments, then get explicit approval for that version. Reconfirm if any of it changes.
