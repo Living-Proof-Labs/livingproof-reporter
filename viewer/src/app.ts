@@ -25,6 +25,19 @@ import {
   type HistoryRun,
 } from "./history";
 import {
+  compareRow,
+  compareSummary,
+  durationText,
+  repeatVariants,
+  shortRunId,
+  sortRows,
+  trendPoints,
+  type CompareRow,
+  type SortDirection,
+  type SortKey,
+  type TrendPoint,
+} from "./compare";
+import {
   integrityTrials,
   omittedResultsNote,
   trialsSection,
@@ -965,7 +978,12 @@ const HISTORY_TITLE = "Run history";
 const HISTORY_SUBTITLE =
   "Every run these results hold, newest first, across trial names. Find a run here, or pick a trial name to compare its runs.";
 
+const COMPARE_TITLE = "Compare runs";
+const COMPARE_SUBTITLE =
+  "Past runs of one trial name, side by side. Runs that share a trial name are similar runs; a repeat suffix such as -10 or -20 tells variants apart.";
+
 let historyEntries: any[] = [];
+let historyItems: { id: string; entry: any; run: any }[] = [];
 let historyPromise: Promise<HistoryData> | null = null;
 
 interface HistoryData {
@@ -973,37 +991,53 @@ interface HistoryData {
   titles: Map<string, string>;
 }
 
-function setHeader(view: "history" | "run"): void {
-  if (headerTitleEl) {
-    headerTitleEl.textContent = view === "history" ? HISTORY_TITLE : reportTitle;
-  }
-  if (headerSubtitleEl) {
-    headerSubtitleEl.textContent = view === "history" ? HISTORY_SUBTITLE : reportSubtitle;
-  }
-  document.title = view === "history" ? HISTORY_TITLE + " · Living Proof Labs" : reportTitle;
+function navCrumb(text: string, href: string | null): void {
   if (!siteNavEl) {
     return;
-  }
-  for (const added of siteNavEl.querySelectorAll(".history-crumb")) {
-    added.remove();
   }
   const sep = document.createElement("span");
   sep.className = "site-nav-sep history-crumb";
   sep.setAttribute("aria-hidden", "true");
   sep.textContent = "/";
   siteNavEl.appendChild(sep);
-  if (view === "history") {
+  if (href === null) {
     const here = document.createElement("span");
     here.className = "site-nav-here history-crumb";
     here.setAttribute("aria-current", "page");
-    here.textContent = HISTORY_TITLE;
+    here.textContent = text;
     siteNavEl.appendChild(here);
-  } else {
-    const link = document.createElement("a");
-    link.className = "history-crumb";
-    link.href = "#history";
-    link.textContent = HISTORY_TITLE;
-    siteNavEl.appendChild(link);
+    return;
+  }
+  const link = document.createElement("a");
+  link.className = "history-crumb";
+  link.href = href;
+  link.textContent = text;
+  siteNavEl.appendChild(link);
+}
+
+function setHeader(view: "history" | "run" | "compare"): void {
+  const heading = view === "history" ? HISTORY_TITLE : view === "compare" ? COMPARE_TITLE : reportTitle;
+  const subtitle = view === "history" ? HISTORY_SUBTITLE : view === "compare" ? COMPARE_SUBTITLE : reportSubtitle;
+  if (headerTitleEl) {
+    headerTitleEl.textContent = heading;
+  }
+  if (headerSubtitleEl) {
+    headerSubtitleEl.textContent = subtitle;
+  }
+  document.title = view === "run" ? reportTitle : heading + " · Living Proof Labs";
+  if (!siteNavEl) {
+    return;
+  }
+  for (const added of siteNavEl.querySelectorAll(".history-crumb")) {
+    added.remove();
+  }
+  if (view === "history") {
+    navCrumb(HISTORY_TITLE, null);
+    return;
+  }
+  navCrumb(HISTORY_TITLE, "#history");
+  if (view === "compare") {
+    navCrumb("Compare", null);
   }
 }
 
@@ -1064,6 +1098,7 @@ function loadHistory(): Promise<HistoryData> {
           return { id: typeof item.entry.id === "string" ? item.entry.id : "", entry: item.entry, run: item.run };
         }),
       );
+      historyItems = ordered;
       const runs = ordered.map((item) => historyRun(item.entry, item.run));
       const titles = new Map<string, string>();
       for (const id of markOrder(runs)) {
@@ -1293,6 +1328,525 @@ async function renderHistory(preset: string): Promise<void> {
   detailEl.appendChild(renderAllRuns(data, preset));
 }
 
+// Compare runs: one trial name's runs. Findings come from each run's stored
+// evaluator results, read once and kept for the page's life.
+const findingsCache = new Map<string, Promise<number | null>>();
+
+async function storedFindings(entry: any, run: any): Promise<number | null> {
+  if (run === null) {
+    return null;
+  }
+  const loads: { findings: number; loaded: boolean }[] = [];
+  for (const evaluator of run.evaluators || []) {
+    for (const artifactId of (evaluator && evaluator.artifacts) || []) {
+      const artifact = files.artifactById(run, artifactId);
+      if (!artifact || artifact.role !== "evaluator-result") {
+        continue;
+      }
+      try {
+        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        loads.push({ findings: evaluatorCard(evaluator, await response.json()).findings.length, loaded: true });
+      } catch {
+        loads.push({ findings: 0, loaded: false });
+      }
+    }
+  }
+  if (loads.length === 0) {
+    return 0;
+  }
+  const counted = countedFindings(loads);
+  return counted.loaded ? counted.findings : null;
+}
+
+function findingsFor(id: string): Promise<number | null> {
+  let cached = findingsCache.get(id);
+  if (!cached) {
+    const item = historyItems.find((candidate) => candidate.id === id);
+    cached = item ? storedFindings(item.entry, item.run) : Promise.resolve(null);
+    findingsCache.set(id, cached);
+  }
+  return cached;
+}
+
+function findingsText(count: number): string {
+  return count === 1 ? "1 finding" : String(count) + " findings";
+}
+
+function compareStat(label: string, value: Node | string, sub: string | null): HTMLElement {
+  const stat = document.createElement("div");
+  stat.className = "compare-stat";
+  addText(stat, "compare-stat-label", label);
+  const shown = document.createElement("p");
+  shown.className = "compare-stat-value";
+  if (typeof value === "string") {
+    shown.textContent = value;
+  } else {
+    shown.appendChild(value);
+  }
+  stat.appendChild(shown);
+  if (sub !== null) {
+    addText(stat, "compare-stat-sub", sub);
+  }
+  return stat;
+}
+
+function subHeading(text: string): HTMLHeadingElement {
+  const heading = document.createElement("h3");
+  heading.className = "compare-subhead";
+  heading.textContent = text;
+  return heading;
+}
+
+function trendSvg(points: TrendPoint[], measure: "trial-time" | "findings"): SVGSVGElement {
+  const width = 320;
+  const height = 96;
+  const pad = 8;
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.setAttribute("class", "trend-svg");
+  svg.setAttribute("role", "img");
+  const values = points.map((point) => point.value).filter((value): value is number => value !== null);
+  const label = measure === "trial-time" ? "Trial time" : "Findings";
+  const described = points.map((point) =>
+    point.value === null
+      ? "not recorded"
+      : measure === "trial-time"
+        ? (durationText(point.value) as string)
+        : String(point.value),
+  );
+  svg.setAttribute("aria-label", label + " per run, oldest to latest: " + described.join(", ") + ".");
+  if (values.length === 0) {
+    return svg;
+  }
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const step = points.length > 1 ? (width - pad * 2) / (points.length - 1) : 0;
+  const x = (index: number): number => (points.length > 1 ? pad + index * step : width / 2);
+  const y = (value: number): number =>
+    high === low ? height / 2 : height - pad - ((value - low) / (high - low)) * (height - pad * 2);
+  let segment: string[] = [];
+  const flush = (): void => {
+    if (segment.length > 1) {
+      const line = document.createElementNS(SVG_NS, "polyline");
+      line.setAttribute("points", segment.join(" "));
+      line.setAttribute("class", "trend-line");
+      svg.appendChild(line);
+    }
+    segment = [];
+  };
+  points.forEach((point, index) => {
+    if (point.value === null) {
+      flush();
+      return;
+    }
+    segment.push(x(index).toFixed(1) + "," + y(point.value).toFixed(1));
+  });
+  flush();
+  points.forEach((point, index) => {
+    if (point.value === null) {
+      return;
+    }
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("cx", x(index).toFixed(1));
+    dot.setAttribute("cy", y(point.value).toFixed(1));
+    dot.setAttribute("r", index === points.length - 1 ? "4" : "3");
+    const kind = point.failed ? "trend-dot is-failed" : index === points.length - 1 ? "trend-dot is-latest" : "trend-dot";
+    dot.setAttribute("class", kind);
+    svg.appendChild(dot);
+  });
+  return svg;
+}
+
+function renderTrend(rows: CompareRow[]): HTMLElement {
+  const block = document.createElement("div");
+  block.className = "compare-trend";
+  const top = document.createElement("div");
+  top.className = "compare-trend-top";
+  top.appendChild(subHeading("Trend"));
+  const toggle = document.createElement("div");
+  toggle.className = "trend-toggle";
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Trend measure");
+  top.appendChild(toggle);
+  block.appendChild(top);
+  const chart = document.createElement("div");
+  chart.className = "trend-chart";
+  block.appendChild(chart);
+  const caption = document.createElement("p");
+  caption.className = "trend-caption";
+  block.appendChild(caption);
+  const buttons: HTMLButtonElement[] = [];
+  const measures: ["trial-time" | "findings", string][] = [
+    ["trial-time", "Trial time"],
+    ["findings", "Findings"],
+  ];
+  function show(measure: "trial-time" | "findings"): void {
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", button.dataset.measure === measure ? "true" : "false");
+    }
+    while (chart.firstChild) {
+      chart.removeChild(chart.firstChild);
+    }
+    const points = trendPoints(rows, measure);
+    chart.appendChild(trendSvg(points, measure));
+    const what = measure === "trial-time" ? "Trial time" : "Findings";
+    caption.textContent =
+      what + " per run, oldest \u2192 latest. Red dots are runs whose stored verdict is FAIL.";
+  }
+  for (const [measure, label] of measures) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "trend-option";
+    button.dataset.measure = measure;
+    button.textContent = label;
+    button.addEventListener("click", () => show(measure));
+    buttons.push(button);
+    toggle.appendChild(button);
+  }
+  show("trial-time");
+  return block;
+}
+
+function renderFailureReasons(): HTMLElement {
+  const block = document.createElement("div");
+  block.className = "compare-reasons";
+  block.appendChild(subHeading("Most common failure reasons"));
+  addText(
+    block,
+    "compare-empty",
+    "Not stored yet. The results have no failure-reason field, so there is nothing to count.",
+  );
+  return block;
+}
+
+function variantLine(rows: CompareRow[]): string {
+  const summary = compareSummary(rows, storedDayText);
+  const parts: string[] = [];
+  if (summary.passPercent !== null) {
+    parts.push(String(summary.passPercent) + "% PASS");
+  }
+  const medianText = durationText(summary.medianSeconds);
+  if (medianText !== null) {
+    parts.push("median " + medianText);
+  }
+  return parts.join(" · ");
+}
+
+function renderVariants(trial: string, allRows: Map<string, CompareRow[]>, shortNames: Map<string, string>): HTMLElement | null {
+  const variants = repeatVariants(trial, [...allRows.keys()]);
+  if (variants.length === 0) {
+    return null;
+  }
+  const row = document.createElement("div");
+  row.className = "compare-variants";
+  addText(row, "compare-subhead", "Repeat variants");
+  const list = document.createElement("ul");
+  list.className = "variant-list";
+  for (const name of [...variants, trial].sort()) {
+    const item = document.createElement("li");
+    const rows = allRows.get(name) || [];
+    const short = shortNames.get(name) || name;
+    if (name === trial) {
+      const here = document.createElement("strong");
+      here.textContent = short;
+      item.appendChild(here);
+      item.appendChild(document.createTextNode(" · " + variantLine(rows) + " · this page"));
+    } else {
+      const link = document.createElement("a");
+      link.href = compareHref(name);
+      link.textContent = "Compare " + short + " runs";
+      link.setAttribute("aria-label", "Compare " + name + " runs");
+      item.appendChild(link);
+      item.appendChild(document.createTextNode(" · " + variantLine(rows)));
+    }
+    list.appendChild(item);
+  }
+  row.appendChild(list);
+  return row;
+}
+
+function renderCompareSummary(
+  trial: string,
+  rows: CompareRow[],
+  allRows: Map<string, CompareRow[]>,
+  shortNames: Map<string, string>,
+): HTMLElement {
+  const summary = compareSummary(rows, storedDayText);
+  const section = sectionCard("Summary of " + runCountText(summary.runs));
+  section.classList.add("compare-summary");
+  const name = document.createElement("p");
+  name.className = "compare-name";
+  name.appendChild(trialNameNode(trial, trial));
+  section.appendChild(name);
+  const span =
+    summary.firstDay === null
+      ? ""
+      : summary.firstDay === summary.lastDay
+        ? summary.firstDay + " · "
+        : summary.firstDay + " to " + summary.lastDay + " · ";
+  addText(section, "compare-span", span + "runs ordered by run id, which sorts by start time");
+
+  const stats = document.createElement("div");
+  stats.className = "compare-stats";
+  stats.appendChild(
+    compareStat(
+      "Pass rate",
+      summary.passPercent === null ? "—" : String(summary.passPercent) + "%",
+      String(summary.passed) + " of " + runCountText(summary.runs) + " stored PASS",
+    ),
+  );
+  const medianText = durationText(summary.medianSeconds);
+  let rangeText: string | null = null;
+  if (summary.minSeconds !== null && summary.maxSeconds !== null) {
+    rangeText = "range " + durationText(summary.minSeconds) + " to " + durationText(summary.maxSeconds);
+    if (summary.timed < summary.runs) {
+      rangeText += " · " + String(summary.timed) + " of " + String(summary.runs) + " runs timed";
+    }
+  }
+  stats.appendChild(
+    compareStat("Trial time, median", medianText ?? "Not recorded", rangeText ?? "No run stores both times"),
+  );
+  if (summary.latest !== null) {
+    const latest = summary.latest;
+    const value = document.createElement("a");
+    value.href = runHref(latest.id);
+    value.setAttribute("aria-label", "Latest run report, stored verdict " + (latest.verdict || "UNKNOWN"));
+    value.appendChild(badge(latest.verdict));
+    const bits = [storedDayText(latest.startedAt)];
+    bits.push(latest.findings === null ? "findings not read" : findingsText(latest.findings));
+    stats.appendChild(compareStat("Latest run", value, bits.filter(Boolean).join(" · ")));
+  }
+  let findingsSub = "in " + runCountText(summary.runsWithFindings);
+  if (summary.findingsRuns < summary.runs) {
+    findingsSub += " · " + String(summary.runs - summary.findingsRuns) + " not read";
+  }
+  stats.appendChild(compareStat("Findings, all runs", String(summary.findings), findingsSub));
+  section.appendChild(stats);
+
+  const middle = document.createElement("div");
+  middle.className = "compare-middle";
+  middle.appendChild(renderFailureReasons());
+  middle.appendChild(renderTrend(rows));
+  section.appendChild(middle);
+  const variants = renderVariants(trial, allRows, shortNames);
+  if (variants !== null) {
+    section.appendChild(variants);
+  }
+  return section;
+}
+
+interface CompareColumn {
+  label: string;
+  key: SortKey | null;
+  className: string;
+}
+
+function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HTMLElement {
+  const section = sectionCard("Results, one row per run");
+  section.classList.add("compare-results");
+  const heading = section.querySelector("h2") as HTMLElement;
+  heading.id = "compare-results-heading";
+  const evaluatorIds = markOrder(rows.map((row) => ({ ...row, completedAt: null })));
+  const columns: CompareColumn[] = [
+    { label: "Run", key: "run", className: "col-run" },
+    { label: "Started", key: "started", className: "col-started" },
+    { label: "Trial time", key: "trial-time", className: "col-num" },
+    ...evaluatorIds.map((id) => ({
+      label: titles.get(id) || id,
+      key: ("evaluator:" + id) as SortKey,
+      className: "col-mark",
+    })),
+    { label: "Findings", key: "findings", className: "col-num" },
+    { label: "Failure reason", key: null, className: "col-reason" },
+  ];
+  const scroll = document.createElement("div");
+  scroll.className = "table-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-labelledby", heading.id);
+  const table = document.createElement("table");
+  table.className = "compare-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  const headCells: { th: HTMLTableCellElement; column: CompareColumn }[] = [];
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const body = document.createElement("tbody");
+  table.appendChild(body);
+  scroll.appendChild(table);
+  section.appendChild(scroll);
+  const note = document.createElement("p");
+  note.className = "compare-note";
+  section.appendChild(note);
+
+  let sortKey: SortKey = "run";
+  let direction: SortDirection = "descending";
+
+  function fill(): void {
+    for (const { th, column } of headCells) {
+      if (column.key === sortKey) {
+        th.setAttribute("aria-sort", direction);
+      } else {
+        th.removeAttribute("aria-sort");
+      }
+      const arrow = th.querySelector(".sort-arrow");
+      if (arrow) {
+        arrow.textContent = column.key === sortKey ? (direction === "ascending" ? "\u2191" : "\u2193") : "";
+      }
+    }
+    while (body.firstChild) {
+      body.removeChild(body.firstChild);
+    }
+    for (const row of sortRows(rows, sortKey, direction)) {
+      const tr = document.createElement("tr");
+      if (row.verdict === "FAIL") {
+        tr.className = "is-failed";
+      }
+      const run = document.createElement("td");
+      run.className = "col-run";
+      const link = document.createElement("a");
+      link.href = runHref(row.id);
+      link.title = row.id;
+      link.setAttribute("aria-label", "Run " + row.id);
+      link.appendChild(storedId(shortRunId(row.id)));
+      run.appendChild(link);
+      tr.appendChild(run);
+      const started = document.createElement("td");
+      started.className = "col-started";
+      const shown = storedTimeText(row.startedAt);
+      if (shown === null) {
+        started.textContent = "Not recorded";
+        started.classList.add("is-missing");
+      } else {
+        appendStoredTime(started, shown.text, shown.datetime);
+      }
+      tr.appendChild(started);
+      const time = document.createElement("td");
+      time.className = "col-num";
+      const timeText = durationText(row.trialSeconds);
+      time.textContent = timeText ?? "Not recorded";
+      if (timeText === null) {
+        time.classList.add("is-missing");
+      }
+      tr.appendChild(time);
+      for (const id of evaluatorIds) {
+        const cell = document.createElement("td");
+        cell.className = "col-mark";
+        const mark = (row.marks || []).find((item) => item.id === id);
+        if (mark) {
+          cell.appendChild(historyMark(mark.verdict, (titles.get(id) || id) + ": " + (mark.verdict || "UNKNOWN")));
+        } else {
+          cell.textContent = "—";
+          cell.classList.add("is-missing");
+        }
+        tr.appendChild(cell);
+      }
+      const findings = document.createElement("td");
+      findings.className = "col-num";
+      if (row.findings === null) {
+        findings.textContent = "Not read";
+        findings.classList.add("is-missing");
+      } else {
+        findings.textContent = String(row.findings);
+        if (row.findings > 0) {
+          findings.classList.add("has-findings");
+        }
+      }
+      tr.appendChild(findings);
+      const reason = document.createElement("td");
+      reason.className = "col-reason is-missing";
+      reason.textContent = "Not stored";
+      tr.appendChild(reason);
+      body.appendChild(tr);
+    }
+    const column = columns.find((item) => item.key === sortKey);
+    const order =
+      sortKey === "run"
+        ? direction === "descending"
+          ? "Sorted by run id, newest first."
+          : "Sorted by run id, oldest first."
+        : "Sorted by " + (column ? column.label.toLowerCase() : sortKey) + ", " + direction + ".";
+    note.textContent =
+      order +
+      " Choose a heading to sort. Run ids are time-sortable UUIDv7s, shown shortened; hover for the full id. The results store no failure reason, so that column is empty.";
+  }
+
+  for (const column of columns) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.className = column.className;
+    if (column.key === null) {
+      th.textContent = column.label;
+    } else {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "sort-button";
+      button.textContent = column.label;
+      const arrow = document.createElement("span");
+      arrow.className = "sort-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      button.appendChild(arrow);
+      const key = column.key;
+      button.addEventListener("click", () => {
+        if (sortKey === key) {
+          direction = direction === "ascending" ? "descending" : "ascending";
+        } else {
+          sortKey = key;
+          direction = key === "run" || key === "started" ? "descending" : "ascending";
+        }
+        fill();
+      });
+      th.appendChild(button);
+    }
+    headRow.appendChild(th);
+    headCells.push({ th, column });
+  }
+  fill();
+  return section;
+}
+
+async function renderCompare(trial: string): Promise<void> {
+  showDetailMessage("Loading runs for " + trial + "…");
+  const data = await loadHistory();
+  const byName = new Map<string, HistoryRun[]>();
+  for (const run of data.runs) {
+    if (run.trial === null) {
+      continue;
+    }
+    const list = byName.get(run.trial) || [];
+    list.push(run);
+    byName.set(run.trial, list);
+  }
+  const own = byName.get(trial);
+  if (!own) {
+    clear(detailEl);
+    const note = document.createElement("p");
+    note.className = "card card-note";
+    note.appendChild(document.createTextNode("index.json lists no runs with the trial name " + trial + ". "));
+    const back = document.createElement("a");
+    back.href = "#history";
+    back.textContent = "Back to run history";
+    note.appendChild(back);
+    detailEl.appendChild(note);
+    return;
+  }
+  const allRows = new Map<string, CompareRow[]>();
+  const variants = repeatVariants(trial, [...byName.keys()]);
+  for (const name of [trial, ...variants]) {
+    const runs = byName.get(name) || [];
+    const rows = await Promise.all(runs.map(async (run) => compareRow(run, await findingsFor(run.id))));
+    allRows.set(name, rows);
+  }
+  const shortNames = shortTrialNames([...byName.keys()].sort());
+  const rows = allRows.get(trial) as CompareRow[];
+  clear(detailEl);
+  detailEl.appendChild(renderCompareSummary(trial, rows, allRows, shortNames));
+  detailEl.appendChild(renderCompareTable(rows, data.titles));
+}
+
 async function showRoute(): Promise<void> {
   const route = parseRoute(window.location.hash);
   if (route.view === "run") {
@@ -1306,10 +1860,14 @@ async function showRoute(): Promise<void> {
     window.scrollTo(0, 0);
     return;
   }
+  if (route.view === "compare") {
+    setHeader("compare");
+    await renderCompare(route.trial);
+    window.scrollTo(0, 0);
+    return;
+  }
   setHeader("history");
-  // Until the compare view (#77) exists, a trial name's link narrows the
-  // run list to that name.
-  await renderHistory(route.view === "compare" ? route.trial : "");
+  await renderHistory("");
 }
 
 async function init(): Promise<void> {

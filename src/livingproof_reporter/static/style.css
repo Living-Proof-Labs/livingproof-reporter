@@ -1226,6 +1226,252 @@ a:hover {
   color: var(--muted);
 }
 
+/* Compare runs. */
+.compare-name {
+  margin: -0.4rem 0 0;
+  font-size: 1.1rem;
+}
+
+.compare-span {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.compare-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.compare-stat p {
+  margin: 0;
+}
+
+.compare-stat-label,
+.compare-subhead {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.compare-stat-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.compare-stat-value a {
+  text-decoration: none;
+}
+
+.compare-stat-value .badge {
+  font-size: 0.95rem;
+  vertical-align: middle;
+}
+
+.compare-stat-sub {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.compare-middle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1rem 0;
+}
+
+.compare-empty {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.6rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.compare-trend-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.trend-toggle {
+  display: inline-flex;
+  padding: 0.15rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-muted);
+}
+
+.trend-option {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trend-option[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.trend-option:focus-visible,
+.sort-button:focus-visible,
+.table-scroll:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 7rem;
+  margin-top: 0.4rem;
+}
+
+.trend-line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+}
+
+.trend-dot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.4;
+}
+
+.trend-dot.is-failed {
+  fill: var(--fail);
+  stroke: var(--fail);
+}
+
+.trend-dot.is-latest {
+  fill: var(--link);
+  stroke: var(--link);
+}
+
+.trend-caption {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.compare-variants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.variant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.variant-list strong {
+  color: var(--text);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 0.4rem;
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 0.45rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compare-table thead th {
+  background: var(--bg-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sort-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sort-button:hover {
+  color: var(--text);
+}
+
+.sort-arrow {
+  margin-left: 0.25rem;
+}
+
+.compare-table .col-num {
+  text-align: right;
+}
+
+.compare-table .col-mark {
+  text-align: center;
+}
+
+.compare-table tbody tr.is-failed td:first-child {
+  box-shadow: inset 3px 0 0 var(--fail);
+}
+
+.compare-table td.is-missing {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.compare-table td.has-findings {
+  color: var(--fail);
+  font-weight: 700;
+}
+
+.compare-note {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 @media (max-width: 720px) {
   .page-header {
     padding: 1.25rem 0 1.5rem;
@@ -1347,5 +1593,12 @@ a:hover {
   .history-find input {
     flex-basis: 100%;
     order: 3;
+  }
+  .compare-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compare-middle {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
