@@ -24,7 +24,7 @@ def test_serves_static_viewer_and_results_without_embedding_json():
     try:
         base = f"http://127.0.0.1:{port}"
         html = urlopen(f"{base}/").read().decode("utf-8")
-        assert "<title>Living Proof Verification Report</title>" in html
+        assert "<title>Living Proof Labs capability report</title>" in html
         assert "01a24dff-cd13-73cb-8d89-83c148deaabc" not in html
         assert "app.js" in html
 
