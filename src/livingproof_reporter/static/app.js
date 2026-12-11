@@ -553,14 +553,6 @@
 	}
 	function trialsSummary(section) {
 		const rows = [];
-		if (section.plannedCount !== null) rows.push({
-			label: "Planned trials",
-			value: String(section.plannedCount)
-		});
-		if (section.storedCount !== null) rows.push({
-			label: "Stored trial count",
-			value: String(section.storedCount)
-		});
 		const note = resultsNote(section);
 		const shown = section.results === null ? 0 : section.results.length;
 		if (note !== null && shown === 0) rows.push({

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Display fields for the trials section. Manifest rows come from the evidence
-// manifest: the plan's trial count, the manifest's trial count, and the trial
-// result rows. Integrity rows come from an evaluator result that stores an
-// integrity.trials list: the trial id and the test-system status. The page
-// does not invent a row, a status, or a scenario verdict the file did not
-// store. No DOM access, so tests can load this file under Node.
+// Display fields for the trials section. A section exists when the evidence
+// manifest stores a trial plan or a results list. The page shows the stored
+// result rows. It does not show a plan count or a stored count. Integrity
+// rows come from an evaluator result that stores an integrity.trials list:
+// the trial id and the test-system status. The page does not invent a row,
+// a status, or a scenario verdict the file did not store. No DOM access, so
+// tests can load this file under Node.
 
 export interface TrialResultRow {
   trial: string | null;
@@ -140,12 +141,6 @@ function resultsNote(section: TrialsSection): string | null {
 
 export function trialsSummary(section: TrialsSection): TrialsSummaryRow[] {
   const rows: TrialsSummaryRow[] = [];
-  if (section.plannedCount !== null) {
-    rows.push({ label: "Planned trials", value: String(section.plannedCount) });
-  }
-  if (section.storedCount !== null) {
-    rows.push({ label: "Stored trial count", value: String(section.storedCount) });
-  }
   const note = resultsNote(section);
   const shown = section.results === null ? 0 : section.results.length;
   if (note !== null && shown === 0) {
