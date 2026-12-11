@@ -85,7 +85,8 @@ const TIER_LABELS: Record<string, string> = {
 // When only source is stored, that string is still "Published by", because
 // it is the only stored attribution. When they differ, both stay, and the
 // source keeps its own label. Kind is not part of this line.
-// Graded is timestamps.completed_at, shown as stored. started_at is when
+// Graded is timestamps.completed_at. This line keeps that stored string.
+// The page formats the instant when it draws the line. started_at is when
 // grading began, so it is not the graded time and is left off. A missing or
 // non-string completed_at leaves Graded off. The run's times are not read.
 function gradedAt(result: Record<string, unknown> | null): string | null {

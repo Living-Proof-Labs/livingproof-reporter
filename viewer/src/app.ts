@@ -7,6 +7,7 @@ import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
+import { originPieces, storedTimeText } from "./time";
 import {
   integrityTrials,
   omittedResultsNote,
@@ -42,13 +43,31 @@ function badge(verdict: string | null | undefined): HTMLSpanElement {
   return span;
 }
 
+// Summary started time and provenance completed time. Other cells stay as stored.
+const TIME_LABELS = new Set(["Started At", "Completed At"]);
+
+function appendStoredTime(parent: HTMLElement, text: string, datetime: string | null): void {
+  if (datetime === null) {
+    parent.appendChild(document.createTextNode(text));
+    return;
+  }
+  const time = document.createElement("time");
+  time.dateTime = datetime;
+  time.title = datetime;
+  time.textContent = text;
+  parent.appendChild(time);
+}
+
 function addRow(table: HTMLTableElement, label: string, value: Node | string | null | undefined): void {
   const tr = document.createElement("tr");
   const th = document.createElement("th");
   th.textContent = label;
   const td = document.createElement("td");
+  const shown = value instanceof Node || !TIME_LABELS.has(label) ? null : storedTimeText(value);
   if (value instanceof Node) {
     td.appendChild(value);
+  } else if (shown !== null) {
+    appendStoredTime(td, shown.text, shown.datetime);
   } else {
     td.textContent = value == null ? "—" : String(value);
   }
@@ -243,7 +262,17 @@ function renderCard(card: EvaluatorCard, container: HTMLElement): void {
     addText(titles, "evaluator-id", identity.join(" · "));
   }
   if (card.origin) {
-    addText(titles, "evaluator-origin", card.origin);
+    const origin = document.createElement("p");
+    origin.className = "evaluator-origin";
+    for (const piece of originPieces(card.origin)) {
+      if (piece.kind === "text") {
+        origin.appendChild(document.createTextNode(piece.text));
+        continue;
+      }
+      origin.appendChild(document.createTextNode(piece.prefix));
+      appendStoredTime(origin, piece.text, piece.datetime);
+    }
+    titles.appendChild(origin);
   }
   head.appendChild(titles);
   head.appendChild(badge(card.verdict));
