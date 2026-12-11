@@ -1,0 +1,454 @@
+{
+  "label": "Example data — fictional runs for design",
+  "trials": [
+    {
+      "name": "unitree-g1-stock-mujoco-out-and-back-10",
+      "runs": [
+        {
+          "id": "01a22f96-c620-74c1-83b1-612dd272d137",
+          "started_at": "2026-12-01T03:12:20Z",
+          "duration_s": 185,
+          "commit": "9c41e07",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a234b0-9f00-71c1-9149-d439536b3216",
+          "started_at": "2026-12-02T02:58:40Z",
+          "duration_s": 188,
+          "commit": "9c41e07",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a23c47-3b98-7dae-bb97-5729fae923d5",
+          "started_at": "2026-12-03T14:20:31Z",
+          "duration_s": 201,
+          "commit": "b27d5a1",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 2
+            }
+          ],
+          "reason": "drifted out of lane"
+        },
+        {
+          "id": "01a23f03-dee0-7a4f-b12a-abfe228f219e",
+          "started_at": "2026-12-04T03:05:48Z",
+          "duration_s": 187,
+          "commit": "b27d5a1",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a2494a-a370-7cb0-bb53-f16947ccf25e",
+          "started_at": "2026-12-06T02:59:18Z",
+          "duration_s": 199,
+          "commit": "e08f3c4",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 1
+            }
+          ],
+          "reason": "exceeded time limit"
+        },
+        {
+          "id": "01a25399-4b88-784d-adbc-74254770f589",
+          "started_at": "2026-12-08T03:01:25Z",
+          "duration_s": 189,
+          "commit": "e08f3c4",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a258c2-0500-74db-a41e-cccc3fc1626e",
+          "started_at": "2026-12-09T03:04:00Z",
+          "duration_s": 186,
+          "commit": "4ad9b62",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a25de6-b350-73a1-8043-b026c48bbf33",
+          "started_at": "2026-12-10T03:02:10Z",
+          "duration_s": 186,
+          "commit": "4ad9b62",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unitree-g1-stock-mujoco-out-and-back-20",
+      "runs": [
+        {
+          "id": "01a233a9-29b0-7fef-b924-3a8f506b4092",
+          "started_at": "2026-12-01T22:10:54Z",
+          "duration_s": 374,
+          "commit": "9c41e07",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a238ca-cac0-78b5-a7a7-67c76fb008f8",
+          "started_at": "2026-12-02T22:05:44Z",
+          "duration_s": 401,
+          "commit": "9c41e07",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 3
+            }
+          ],
+          "reason": "exceeded time limit"
+        },
+        {
+          "id": "01a23df7-1260-7beb-a273-7f6a6f0fb23c",
+          "started_at": "2026-12-03T22:12:12Z",
+          "duration_s": 380,
+          "commit": "b27d5a1",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a2431a-5950-76f5-ba2c-ec255404e4fb",
+          "started_at": "2026-12-04T22:08:50Z",
+          "duration_s": 398,
+          "commit": "b27d5a1",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 2
+            }
+          ],
+          "reason": "drifted out of lane"
+        },
+        {
+          "id": "01a24854-3968-7400-84d6-608697a8d41b",
+          "started_at": "2026-12-05T22:30:09Z",
+          "duration_s": 412,
+          "commit": "e08f3c4",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 4
+            }
+          ],
+          "reason": "fell at turnaround"
+        },
+        {
+          "id": "01a24d66-4248-7ed4-90e5-0454f31af317",
+          "started_at": "2026-12-06T22:07:57Z",
+          "duration_s": 430,
+          "commit": "e08f3c4",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 5
+            }
+          ],
+          "reason": "fell at turnaround"
+        },
+        {
+          "id": "01a2528f-9800-7813-b02e-a68ef786e4d3",
+          "started_at": "2026-12-07T22:11:12Z",
+          "duration_s": 422,
+          "commit": "e08f3c4",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 4
+            }
+          ],
+          "reason": "fell at turnaround"
+        },
+        {
+          "id": "01a257b4-5208-7ea2-9d26-934b484e73cf",
+          "started_at": "2026-12-08T22:09:25Z",
+          "duration_s": 418,
+          "commit": "e08f3c4",
+          "verdict": "FAIL",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "FAIL",
+              "findings": 4
+            }
+          ],
+          "reason": "drifted out of lane"
+        },
+        {
+          "id": "01a25cdf-0750-775d-bad6-ba2b0aee0ca9",
+          "started_at": "2026-12-09T22:14:10Z",
+          "duration_s": 376,
+          "commit": "4ad9b62",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a261fe-6640-7237-8288-1584d8c4fa28",
+          "started_at": "2026-12-10T22:06:32Z",
+          "duration_s": 379,
+          "commit": "4ad9b62",
+          "verdict": "PASS",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "scenario",
+              "verdict": "PASS",
+              "findings": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unitree-g1-stock-mujoco-hallway",
+      "runs": [
+        {
+          "id": "01a23b47-5f98-75d2-a028-27283e0ad841",
+          "started_at": "2026-12-03T09:41:03Z",
+          "duration_s": 2,
+          "commit": "9c41e07",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a24053-a3e8-7735-a156-9969e58b0810",
+          "started_at": "2026-12-04T09:12:33Z",
+          "duration_s": 1,
+          "commit": "9c41e07",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a24fb8-7f48-76f7-b3df-c967a64cb140",
+          "started_at": "2026-12-07T08:57:01Z",
+          "duration_s": 2,
+          "commit": "e08f3c4",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a254e4-6540-78d5-82c9-791e558e08ba",
+          "started_at": "2026-12-08T09:03:04Z",
+          "duration_s": 1,
+          "commit": "e08f3c4",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a25f2c-1818-7a71-a6b5-0ac2f8670282",
+          "started_at": "2026-12-10T08:57:35Z",
+          "duration_s": 1,
+          "commit": "4ad9b62",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        },
+        {
+          "id": "01a2644a-bb88-7c1c-8997-24caf4941d40",
+          "started_at": "2026-12-11T08:49:09Z",
+          "duration_s": 2,
+          "commit": "4ad9b62",
+          "verdict": "INCONCLUSIVE",
+          "evaluators": [
+            {
+              "id": "run-integrity",
+              "verdict": "INCONCLUSIVE",
+              "findings": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

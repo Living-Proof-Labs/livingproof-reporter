@@ -1,0 +1,220 @@
+{
+  "runs": [
+    {
+      "id": "01a22f96-c620-74c1-83b1-612dd272d137",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-01T03:12:20Z",
+      "manifest": "runs/01a22f96-c620-74c1-83b1-612dd272d137/run.json"
+    },
+    {
+      "id": "01a233a9-29b0-7fef-b924-3a8f506b4092",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-01T22:10:54Z",
+      "manifest": "runs/01a233a9-29b0-7fef-b924-3a8f506b4092/run.json"
+    },
+    {
+      "id": "01a234b0-9f00-71c1-9149-d439536b3216",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-02T02:58:40Z",
+      "manifest": "runs/01a234b0-9f00-71c1-9149-d439536b3216/run.json"
+    },
+    {
+      "id": "01a238ca-cac0-78b5-a7a7-67c76fb008f8",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-02T22:05:44Z",
+      "manifest": "runs/01a238ca-cac0-78b5-a7a7-67c76fb008f8/run.json"
+    },
+    {
+      "id": "01a23b47-5f98-75d2-a028-27283e0ad841",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-03T09:41:03Z",
+      "manifest": "runs/01a23b47-5f98-75d2-a028-27283e0ad841/run.json"
+    },
+    {
+      "id": "01a23c47-3b98-7dae-bb97-5729fae923d5",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-03T14:20:31Z",
+      "manifest": "runs/01a23c47-3b98-7dae-bb97-5729fae923d5/run.json"
+    },
+    {
+      "id": "01a23df7-1260-7beb-a273-7f6a6f0fb23c",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-03T22:12:12Z",
+      "manifest": "runs/01a23df7-1260-7beb-a273-7f6a6f0fb23c/run.json"
+    },
+    {
+      "id": "01a23f03-dee0-7a4f-b12a-abfe228f219e",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-04T03:05:48Z",
+      "manifest": "runs/01a23f03-dee0-7a4f-b12a-abfe228f219e/run.json"
+    },
+    {
+      "id": "01a24053-a3e8-7735-a156-9969e58b0810",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-04T09:12:33Z",
+      "manifest": "runs/01a24053-a3e8-7735-a156-9969e58b0810/run.json"
+    },
+    {
+      "id": "01a2431a-5950-76f5-ba2c-ec255404e4fb",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-04T22:08:50Z",
+      "manifest": "runs/01a2431a-5950-76f5-ba2c-ec255404e4fb/run.json"
+    },
+    {
+      "id": "01a24854-3968-7400-84d6-608697a8d41b",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-05T22:30:09Z",
+      "manifest": "runs/01a24854-3968-7400-84d6-608697a8d41b/run.json"
+    },
+    {
+      "id": "01a2494a-a370-7cb0-bb53-f16947ccf25e",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-06T02:59:18Z",
+      "manifest": "runs/01a2494a-a370-7cb0-bb53-f16947ccf25e/run.json"
+    },
+    {
+      "id": "01a24d66-4248-7ed4-90e5-0454f31af317",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-06T22:07:57Z",
+      "manifest": "runs/01a24d66-4248-7ed4-90e5-0454f31af317/run.json"
+    },
+    {
+      "id": "01a24fb8-7f48-76f7-b3df-c967a64cb140",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-07T08:57:01Z",
+      "manifest": "runs/01a24fb8-7f48-76f7-b3df-c967a64cb140/run.json"
+    },
+    {
+      "id": "01a2528f-9800-7813-b02e-a68ef786e4d3",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-07T22:11:12Z",
+      "manifest": "runs/01a2528f-9800-7813-b02e-a68ef786e4d3/run.json"
+    },
+    {
+      "id": "01a25399-4b88-784d-adbc-74254770f589",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-08T03:01:25Z",
+      "manifest": "runs/01a25399-4b88-784d-adbc-74254770f589/run.json"
+    },
+    {
+      "id": "01a254e4-6540-78d5-82c9-791e558e08ba",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-08T09:03:04Z",
+      "manifest": "runs/01a254e4-6540-78d5-82c9-791e558e08ba/run.json"
+    },
+    {
+      "id": "01a257b4-5208-7ea2-9d26-934b484e73cf",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-08T22:09:25Z",
+      "manifest": "runs/01a257b4-5208-7ea2-9d26-934b484e73cf/run.json"
+    },
+    {
+      "id": "01a258c2-0500-74db-a41e-cccc3fc1626e",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-09T03:04:00Z",
+      "manifest": "runs/01a258c2-0500-74db-a41e-cccc3fc1626e/run.json"
+    },
+    {
+      "id": "01a25cdf-0750-775d-bad6-ba2b0aee0ca9",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-09T22:14:10Z",
+      "manifest": "runs/01a25cdf-0750-775d-bad6-ba2b0aee0ca9/run.json"
+    },
+    {
+      "id": "01a25de6-b350-73a1-8043-b026c48bbf33",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-10"
+      },
+      "started_at": "2026-12-10T03:02:10Z",
+      "manifest": "runs/01a25de6-b350-73a1-8043-b026c48bbf33/run.json"
+    },
+    {
+      "id": "01a25f2c-1818-7a71-a6b5-0ac2f8670282",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-10T08:57:35Z",
+      "manifest": "runs/01a25f2c-1818-7a71-a6b5-0ac2f8670282/run.json"
+    },
+    {
+      "id": "01a261fe-6640-7237-8288-1584d8c4fa28",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-out-and-back-20"
+      },
+      "started_at": "2026-12-10T22:06:32Z",
+      "manifest": "runs/01a261fe-6640-7237-8288-1584d8c4fa28/run.json"
+    },
+    {
+      "id": "01a2644a-bb88-7c1c-8997-24caf4941d40",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-11T08:49:09Z",
+      "manifest": "runs/01a2644a-bb88-7c1c-8997-24caf4941d40/run.json"
+    }
+  ]
+}
