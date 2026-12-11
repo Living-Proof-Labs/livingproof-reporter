@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """The full report shows the saved text of the open run's run.json."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "src" / "livingproof_reporter" / "static"
+
+# A details element that is forced open on load. Native <details> stays closed
+# unless the open attribute is set.
+FORCED_OPEN = re.compile(
+    r"""\.open\s*=\s*(?:true|!0)\b|setAttribute\(\s*['"]open['"]|<\s*details\b[^>]*\bopen\b"""
+)
 
 
 def test_the_shipped_page_shows_the_saved_run_text():
@@ -34,3 +41,37 @@ def test_the_shipped_page_shows_the_saved_run_text():
         assert ".lossless-path" in text
         assert wrap in text
         assert "overflow-wrap: anywhere;" in text
+
+
+def _between(text: str, start: str, end: str) -> str:
+    begin = text.index(start)
+    finish = text.index(end, begin + len(start))
+    return text[begin:finish]
+
+
+def test_the_full_lossless_report_starts_collapsed():
+    sources = [
+        (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8"),
+        (STATIC / "app.js").read_text(encoding="utf-8"),
+    ]
+    styles = [
+        (ROOT / "viewer" / "style.css").read_text(encoding="utf-8"),
+        (STATIC / "style.css").read_text(encoding="utf-8"),
+    ]
+    for text in sources:
+        body = _between(text, "function renderStoredReport", "function renderRunDetail")
+        assert 'createElement("details")' in body
+        assert 'className = "card lossless"' in body
+        assert 'textContent = "Full lossless report"' in body
+        assert 'className = "lossless-path"' in body
+        assert "textContent = manifestPath" in body
+        assert 'className = "lossless-json"' in body
+        assert "textContent = stored" in body
+        assert "keydown" not in body
+        assert "addEventListener" not in body
+        assert FORCED_OPEN.search(body) is None, body
+    for css in styles:
+        show = _between(css, ".lossless > summary::after {", ".lossless[open] > summary {")
+        assert 'content: "Show"' in show
+        hide = _between(css, ".lossless[open] > summary::after {", ".lossless-path {")
+        assert 'content: "Hide"' in hide

@@ -1007,7 +1007,6 @@
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
 		details.className = "card lossless";
-		details.open = true;
 		const summary = document.createElement("summary");
 		summary.textContent = "Full lossless report";
 		details.appendChild(summary);
