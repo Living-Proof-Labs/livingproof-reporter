@@ -86,6 +86,8 @@ From the view:
 | `ready` | | The view has loaded and is listening. |
 | `rendered` | `height` | The view has drawn the result. The reporter closes the "All stored fields" section and sizes the frame. |
 | `resize` | `height` | The view's height changed. Heights are clamped to 80 to 4000 px. |
+
+Report the height of the content itself, such as the bottom of the view's main element, not the document or `window.innerHeight`: the frame is already that tall, so those values can only grow. Send `resize` whenever the content changes size, smaller or larger, and keep the view from scrolling.
 | `read` | `id`, `path` | Asks for the text of one run file by its run path. |
 | `error` | `message` | The view cannot draw this result. The reporter falls back to the generic display. |
 
