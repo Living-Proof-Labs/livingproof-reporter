@@ -9,7 +9,15 @@
 <body>
   <header class="page-header">
     <div class="page-header-inner">
-      <p class="eyebrow">Living Proof Labs</p>
+      <div class="page-header-top">
+        <p class="eyebrow">Living Proof Labs</p>
+        <fieldset class="theme">
+          <legend>Colour theme</legend>
+          <label><input type="radio" name="theme" id="theme-system" value="system" checked> System</label>
+          <label><input type="radio" name="theme" id="theme-light" value="light"> Light</label>
+          <label><input type="radio" name="theme" id="theme-dark" value="dark"> Dark</label>
+        </fieldset>
+      </div>
       <h1>Living Proof Verification Results</h1>
       <p class="subtitle">Static viewer reading saved <code>index.json</code> and the <code>run.json</code> of each run at view time.</p>
     </div>

@@ -117,6 +117,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --inconclusive: #9a6700;
   --link: #0b6e6c;
   --link-hover: #08524f;
+  --pip-ink: #fff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -133,7 +134,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     --inconclusive: #d29922;
     --link: #64dfc7;
     --link-hover: #8ef3e4;
+    --pip-ink: #1a1200;
   }
+}
+
+/* System leaves these unmatched, so the page follows the system scheme.
+   The id in :has() outranks :root, including inside prefers-color-scheme. */
+html:has(#theme-light:checked) {
+  color-scheme: light;
+  --bg: #f4f7fb;
+  --bg-muted: #e8eef5;
+  --surface: #ffffff;
+  --border: #d5dee9;
+  --text: #1f2328;
+  --muted: #59636e;
+  --shadow: 0 12px 32px rgba(1, 21, 45, 0.06);
+  --pass: #1a7f37;
+  --fail: #cf222e;
+  --inconclusive: #9a6700;
+  --link: #0b6e6c;
+  --link-hover: #08524f;
+  --pip-ink: #fff;
+}
+
+html:has(#theme-dark:checked) {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --bg-muted: #111827;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  --pass: #3fb950;
+  --fail: #f85149;
+  --inconclusive: #d29922;
+  --link: #64dfc7;
+  --link-hover: #8ef3e4;
+  --pip-ink: #1a1200;
 }
 
 * {
@@ -187,13 +225,83 @@ a:hover {
   padding: 0;
 }
 
-.eyebrow {
+.page-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
   margin: 0 0 0.9rem;
+}
+
+.eyebrow {
+  margin: 0;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   font-size: 0.72rem;
   font-weight: 600;
   color: #64dfc7;
+}
+
+/* Pill on the navy header, matching the earlier report's colour theme control. */
+.theme {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 0.15rem;
+  margin: 0 0 0 auto;
+  min-inline-size: max-content;
+  padding: 0.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.theme legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.theme label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.7rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #b7c5d6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.theme input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.theme label:has(input:checked) {
+  background: rgba(14, 135, 133, 0.35);
+  color: #fff;
+}
+
+.theme label:hover {
+  color: #fff;
+}
+
+.theme label:focus-within {
+  outline: 3px solid #64dfc7;
+  outline-offset: 2px;
 }
 
 .page-header h1 {
@@ -526,21 +634,13 @@ a:hover {
 
 .eval-pip.pip-FAIL {
   background: var(--fail);
-  color: #fff;
+  color: var(--pip-ink);
 }
 
 .eval-pip.pip-INCONCLUSIVE,
 .eval-pip.pip-UNKNOWN {
   background: var(--inconclusive);
-  color: #fff;
-}
-
-@media (prefers-color-scheme: dark) {
-  .eval-pip.pip-FAIL,
-  .eval-pip.pip-INCONCLUSIVE,
-  .eval-pip.pip-UNKNOWN {
-    color: #1a1200;
-  }
+  color: var(--pip-ink);
 }
 
 .eval-panels,
@@ -842,6 +942,10 @@ a:hover {
 @media (max-width: 720px) {
   .page-header {
     padding: 1.25rem 0 1.5rem;
+  }
+
+  .page-header-top {
+    align-items: flex-start;
   }
 
   .page-header-inner,
