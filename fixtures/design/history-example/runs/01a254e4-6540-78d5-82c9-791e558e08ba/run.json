@@ -32,7 +32,15 @@
       "role": "evidence-manifest",
       "trial": "unitree-g1-stock-mujoco-hallway",
       "path": "trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json",
-      "sha256": "3b099b3c39324bc23eec21516e485c3cfbb0ef99ee1239c300b922bb83d4b216",
+      "sha256": "c5d0811f16a0a4209862a62c30dc9bc2ec2e385ce5601ee7dcc506e7c22732c8",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "role": "trial",
+      "trial": "unitree-g1-stock-mujoco-hallway",
+      "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "sha256": "f759f29a5afb1387a1b83b4d5ca2c804e9631b13f3c39fe9807cf0b7a5aabf42",
       "media_type": "application/json"
     },
     {
@@ -49,7 +57,7 @@
       "evaluator": "example-clearance-check",
       "trial": "unitree-g1-stock-mujoco-hallway",
       "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json",
-      "sha256": "413299f473e42a2bcb1e5b09e011a83996ce9ce494fd60f7ff60cbc589d12f33",
+      "sha256": "9556f81b19afa3fa229b60b2e84019fbaf7a7eddbe70f1e4638cae5e4620c37a",
       "media_type": "application/json"
     }
   ]

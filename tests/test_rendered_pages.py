@@ -21,7 +21,8 @@ HISTORY = ROOT / "fixtures" / "design" / "history-example"
 TWENTY = "unitree-g1-stock-mujoco-out-and-back-20"
 # The out-and-back-20 run that gets a 12.0.0-shaped trial record in the copy.
 RUN_ID = "01a257b4-5208-7ea2-9d26-934b484e73cf"
-TRIAL_PATH = f"trials/{TWENTY}/trial.json"
+# Not the trial file the example stores, so it is not in the run's files.
+TRIAL_PATH = f"trials/{TWENTY}/trial-not-listed.json"
 LONE_NAME = "example-lone-trial"
 _LONE: list[str] = []
 

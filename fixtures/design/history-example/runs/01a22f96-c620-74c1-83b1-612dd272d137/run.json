@@ -52,7 +52,15 @@
       "role": "evidence-manifest",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/evidence-manifest/manifest.json",
-      "sha256": "2af1e8f81e321858b782d6840089e7a102f7078c5278ece7e80c0a5b285dfeb4",
+      "sha256": "c2b377cec33d9c866a2373b68743f5896e6ee2dfda8843c2678b5437a721738b",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "role": "trial",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-10",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "sha256": "7ba09b1a023d2bb78f6920d77e52e8fcb1375dad5321c60aa528a19058b07306",
       "media_type": "application/json"
     },
     {
@@ -69,7 +77,7 @@
       "evaluator": "example-path-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "1cfadac0e471da9b9797b92430c152c41ce122d73fdd042516ffbbdfbcc47550",
+      "sha256": "0924203a2b03dbbe44f7e75c0b27fda2c29068c59d9f9abd79c953ae6ed68d5f",
       "media_type": "application/json"
     },
     {
@@ -78,7 +86,7 @@
       "evaluator": "example-timing-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "32c4857bf650f8c7835a17bf6b55ed07a03bab1f9993109715829692c5e53fef",
+      "sha256": "9880b134cc58315c6687918aa041e43f562f6d7fd433683670fb6a6d17f7e7db",
       "media_type": "application/json"
     },
     {
@@ -87,7 +95,7 @@
       "evaluator": "example-clearance-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "5e6ccb90d05d21d01f2e3d20e24783390f3e7fc1a4dc04a91446a14484739d05",
+      "sha256": "43c29411b4a6859eaee6c53cb7f6f56c5ae3a627e2eada4a10a7061a9e72c1ff",
       "media_type": "application/json"
     }
   ]

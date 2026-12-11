@@ -17,6 +17,13 @@ file, and changes the run id, the times, the trial name, the verdicts, and the
 evaluator results. The observation bytes are the hallway recording, reused as
 a stand-in file.
 
+Each run also stores a small made-up trial file, `trials/<name>/trial.json`,
+and its evidence manifest carries a `trial` record (name, path, outcome and
+digest), so the run page shows its Run details card. The outcome follows the
+run's stored reason: `goal_reached` for a pass, `left_lane`, `time_limit` or
+`fell` for a failure, and `stopped` for the inconclusive hallway runs. These
+outcomes are fictional too.
+
 ## Example evaluators
 
 The evaluators are made up. None of them is a real evaluator, and their
