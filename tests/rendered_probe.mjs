@@ -2,7 +2,8 @@
 // Opens the assembled viewer in headless Chrome and reports what the rendered
 // history and compare pages show. Uses Node's built-in WebSocket and the
 // Chrome DevTools protocol, so it needs no npm packages.
-// stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/", "trial": name, "filter": text}
+// stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/",
+//         "trial": name, "filter": text, "run": optional run id to open}
 // stdout: JSON facts read from the rendered page.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -203,5 +204,70 @@ await evaluate(`location.hash = "#history"; true`);
 await waitFor(".history-row");
 const back = await evaluate(`({ title: document.querySelector(".page-header h1").textContent, rows: document.querySelectorAll(".history-row").length })`);
 
-process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back }));
+// One run page, with its Run details card, and the in-page Evidence link.
+let run = null;
+if (input.run) {
+  await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.run))}; true`);
+  await waitFor("#run-detail #evidence");
+  const card = await evaluate(`(() => {
+    const cards = [...document.querySelectorAll("#run-detail > section.card")];
+    const details = cards.find((c) => c.querySelector("h2")?.textContent.trim() === "Run details");
+    if (!details) return { order: cards.map((c) => c.querySelector("h2")?.textContent.trim()), found: false };
+    const rows = {};
+    for (const tr of details.querySelectorAll("table.meta-table tr")) {
+      const th = tr.querySelector("th");
+      const td = tr.querySelector("td");
+      rows[th.textContent.trim()] = {
+        scope: th.getAttribute("scope"),
+        text: td.textContent,
+        links: td.querySelectorAll("a").length,
+        missing: td.querySelector(".is-missing") !== null || td.classList.contains("is-missing"),
+      };
+    }
+    const chip = details.querySelector(".trial-outcome");
+    const pill = details.querySelector(".trial-suffix");
+    return {
+      found: true,
+      order: cards.map((c) => c.querySelector("h2")?.textContent.trim()),
+      rows,
+      pill: pill === null ? null : pill.textContent,
+      pillInName: pill !== null && pill.closest("td") === details.querySelector("tr td"),
+      chip: chip === null ? null : {
+        text: chip.textContent,
+        classes: [...chip.classList],
+        color: getComputedStyle(chip).color,
+        background: getComputedStyle(chip).backgroundColor,
+      },
+      cellColor: getComputedStyle(details.querySelector("td")).color,
+      noteText: details.querySelector(".trial-note a")?.textContent ?? null,
+      noteHref: details.querySelector(".trial-note a")?.getAttribute("href") ?? null,
+    };
+  })()`);
+  const before = await evaluate(`(() => {
+    window.__hashChanges = 0;
+    window.addEventListener("hashchange", () => { window.__hashChanges += 1; });
+    window.scrollTo(0, 0);
+    return { hash: location.hash, title: document.querySelector(".page-header h1").textContent, scrollY: window.scrollY };
+  })()`);
+  await evaluate(`document.querySelector("#run-detail .trial-note a").click(); true`);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const after = await evaluate(`(() => {
+    const evidence = document.getElementById("evidence");
+    const heading = evidence === null ? null : evidence.querySelector("h2");
+    const cards = [...document.querySelectorAll("#run-detail > section.card")];
+    return {
+      hash: location.hash,
+      hashChanges: window.__hashChanges,
+      title: document.querySelector(".page-header h1").textContent,
+      historyRows: document.querySelectorAll(".history-row").length,
+      runDetails: cards.some((c) => c.querySelector("h2")?.textContent.trim() === "Run details"),
+      scrollY: window.scrollY,
+      evidenceTop: evidence === null ? null : Math.round(evidence.getBoundingClientRect().top),
+      focusIsEvidenceHeading: heading !== null && document.activeElement === heading,
+    };
+  })()`);
+  run = { card, before, after };
+}
+
+process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run }));
 await shutdown(0);
