@@ -1052,7 +1052,7 @@ a:hover {
   background: var(--bg-muted);
 }
 
-/* The Trial card: stored text only. The outcome is a neutral chip, never a verdict colour. */
+/* The Run details card: stored text only. The outcome is a neutral chip, never a verdict colour. */
 .meta-table .trial-name {
   font-weight: 600;
 }

@@ -919,6 +919,45 @@
 			sha256
 		};
 	}
+	var RUN_DETAILS_HEADING = "Run details";
+	var UNLISTED_TRIAL_FILE_NOTE = "This file is not in this report’s files.";
+	function runDetailsRows(card) {
+		return [
+			{
+				label: "Name",
+				kind: "name",
+				value: card.stem === null ? null : card.stem + (card.suffix ?? ""),
+				note: null
+			},
+			{
+				label: "Outcome",
+				kind: "outcome",
+				value: card.outcome,
+				note: null
+			},
+			{
+				label: "Trial file",
+				kind: "file",
+				value: card.path,
+				note: card.path !== null && card.file === null ? UNLISTED_TRIAL_FILE_NOTE : null
+			},
+			{
+				label: "Digest (SHA-256)",
+				kind: "stored-id",
+				value: card.sha256,
+				note: null
+			}
+		];
+	}
+	var RUN_PAGE_ORDER = [
+		"summary",
+		"run-details",
+		"provenance",
+		"trials",
+		"evidence",
+		"files",
+		"stored-report"
+	];
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
 	var switchEl = document.getElementById("run-switch");
@@ -1495,35 +1534,26 @@
 		table.appendChild(tr);
 	}
 	function renderTrialCard(entry, card, hasEvidence) {
-		const section = sectionCard("Trial");
+		const section = sectionCard(RUN_DETAILS_HEADING);
 		const table = document.createElement("table");
 		table.className = "meta-table";
-		let name = null;
-		let repeat;
-		if (card.stem !== null) {
-			name = trialNameNode(card.stem + (card.suffix ?? ""), card.stem);
-			repeat = card.suffix === null ? void 0 : "Repeat suffix: " + card.suffix;
+		for (const row of runDetailsRows(card)) {
+			let value = null;
+			if (row.value !== null) {
+				if (row.kind === "name") value = trialNameNode(row.value, row.value);
+				else if (row.kind === "outcome") {
+					const chip = document.createElement("span");
+					chip.className = "stored-id trial-outcome";
+					chip.textContent = row.value;
+					value = chip;
+				} else if (row.kind === "file" && card.file !== null) {
+					const link = artifactLink(entry, { path: card.file });
+					link.textContent = row.value;
+					value = link;
+				} else value = storedId(row.value);
+			}
+			trialRow(table, row.label, value, row.note ?? void 0);
 		}
-		trialRow(table, "Name", name, repeat);
-		let outcome = null;
-		if (card.outcome !== null) {
-			outcome = document.createElement("span");
-			outcome.className = "stored-id trial-outcome";
-			outcome.textContent = card.outcome;
-		}
-		trialRow(table, "Outcome", outcome);
-		let file = null;
-		let fileNote;
-		if (card.path !== null && card.file !== null) {
-			const link = artifactLink(entry, { path: card.file });
-			link.textContent = card.path;
-			file = link;
-		} else if (card.path !== null) {
-			file = storedId(card.path);
-			fileNote = "This file is not in this report’s files.";
-		}
-		trialRow(table, "Trial file", file, fileNote);
-		trialRow(table, "Digest (SHA-256)", card.sha256 === null ? null : storedId(card.sha256));
 		section.appendChild(table);
 		if (hasEvidence) {
 			const note = document.createElement("p");
@@ -1589,11 +1619,12 @@
 		}
 	}
 	async function renderTrials(entry, run) {
+		const details = [];
 		const blocks = [];
 		const hasEvidence = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
 		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
 			const loaded = await loadTrialsBlock(entry, run, artifact);
-			if (loaded.card) detailEl.appendChild(renderTrialCard(entry, loaded.card, hasEvidence));
+			if (loaded.card) details.push(renderTrialCard(entry, loaded.card, hasEvidence));
 			if (loaded.block) blocks.push(loaded.block);
 		}
 		const integrity = [];
@@ -1601,15 +1632,21 @@
 			const rows = await loadIntegrityTrials(entry, artifact);
 			if (rows !== null && rows.length > 0) integrity.push(renderIntegrityTrials(rows));
 		}
-		if (blocks.length === 0 && integrity.length === 0) return;
+		if (blocks.length === 0 && integrity.length === 0) return {
+			details,
+			trials: null
+		};
 		const section = sectionCard("Trials");
 		for (const block of blocks) section.appendChild(block);
 		for (const block of integrity) section.appendChild(block);
-		detailEl.appendChild(section);
+		return {
+			details,
+			trials: section
+		};
 	}
 	function renderEvidence(entry, run) {
 		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
-		if (rows.length === 0) return;
+		if (rows.length === 0) return null;
 		const section = sectionCard("Evidence");
 		section.id = "evidence";
 		const body = document.createElement("div");
@@ -1627,7 +1664,7 @@
 			body.appendChild(table);
 		}
 		section.appendChild(body);
-		detailEl.appendChild(section);
+		return section;
 	}
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
@@ -1688,15 +1725,13 @@
 		addRow(table, "Verdict", badge(run.verdict));
 		addRow(table, "Started At", run.started_at);
 		summary.appendChild(table);
-		detailEl.appendChild(summary);
 		const provenance = sectionCard("Provenance");
 		const provenanceTable = document.createElement("table");
 		provenanceTable.className = "meta-table";
 		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		provenance.appendChild(provenanceTable);
-		detailEl.appendChild(provenance);
-		await renderTrials(entry, run);
-		renderEvidence(entry, run);
+		const trials = await renderTrials(entry, run);
+		const evidence = renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");
 		const list = document.createElement("table");
 		list.className = "meta-table";
@@ -1705,9 +1740,17 @@
 			addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
 		}
 		filesCard.appendChild(list);
-		detailEl.appendChild(filesCard);
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
-		detailEl.appendChild(renderStoredReport(manifestPath, stored));
+		const cards = {
+			summary: [summary],
+			"run-details": trials.details,
+			provenance: [provenance],
+			trials: trials.trials === null ? [] : [trials.trials],
+			evidence: evidence === null ? [] : [evidence],
+			files: [filesCard],
+			"stored-report": [renderStoredReport(manifestPath, stored)]
+		};
+		for (const key of RUN_PAGE_ORDER) for (const card of cards[key]) detailEl.appendChild(card);
 	}
 	async function loadRun(entry, button) {
 		for (const btn of listEl.querySelectorAll(".run-button")) btn.removeAttribute("aria-current");

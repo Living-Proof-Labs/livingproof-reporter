@@ -40,10 +40,14 @@ import {
 import {
   integrityTrials,
   omittedResultsNote,
+  RUN_DETAILS_HEADING,
+  RUN_PAGE_ORDER,
+  runDetailsRows,
   trialCard,
   trialsSection,
   trialsSummary,
   type IntegrityTrialRow,
+  type RunPageCard,
   type TrialCard,
   type TrialResultRow,
   type TrialsSection,
@@ -754,39 +758,35 @@ function trialRow(table: HTMLTableElement, label: string, value: Node | null, no
   table.appendChild(tr);
 }
 
-// The one trial the run drove, as the manifest stores it. Every value is the
-// stored text. The outcome is shown as a neutral chip: no badge class, no
-// pass/fail colour, no reading of it. A missing key says "Not stored".
+// The one trial the run drove, as the manifest stores it, headed Run details:
+// one run drives one trial. Every value is the stored text. The outcome is a
+// neutral chip: no badge class, no pass/fail colour, no reading of it. A
+// missing key says "Not stored". The repeat suffix is the pill inside the
+// whole name, with no second line under it.
 function renderTrialCard(entry: any, card: TrialCard, hasEvidence: boolean): HTMLElement {
-  const section = sectionCard("Trial");
+  const section = sectionCard(RUN_DETAILS_HEADING);
   const table = document.createElement("table");
   table.className = "meta-table";
-  let name: Node | null = null;
-  let repeat: string | undefined;
-  if (card.stem !== null) {
-    name = trialNameNode(card.stem + (card.suffix ?? ""), card.stem);
-    repeat = card.suffix === null ? undefined : "Repeat suffix: " + card.suffix;
+  for (const row of runDetailsRows(card)) {
+    let value: Node | null = null;
+    if (row.value !== null) {
+      if (row.kind === "name") {
+        value = trialNameNode(row.value, row.value);
+      } else if (row.kind === "outcome") {
+        const chip = document.createElement("span");
+        chip.className = "stored-id trial-outcome";
+        chip.textContent = row.value;
+        value = chip;
+      } else if (row.kind === "file" && card.file !== null) {
+        const link = artifactLink(entry, { path: card.file });
+        link.textContent = row.value;
+        value = link;
+      } else {
+        value = storedId(row.value);
+      }
+    }
+    trialRow(table, row.label, value, row.note ?? undefined);
   }
-  trialRow(table, "Name", name, repeat);
-  let outcome: Node | null = null;
-  if (card.outcome !== null) {
-    outcome = document.createElement("span");
-    (outcome as HTMLElement).className = "stored-id trial-outcome";
-    outcome.textContent = card.outcome;
-  }
-  trialRow(table, "Outcome", outcome);
-  let file: Node | null = null;
-  let fileNote: string | undefined;
-  if (card.path !== null && card.file !== null) {
-    const link = artifactLink(entry, { path: card.file });
-    link.textContent = card.path;
-    file = link;
-  } else if (card.path !== null) {
-    file = storedId(card.path);
-    fileNote = "This file is not in this report\u2019s files.";
-  }
-  trialRow(table, "Trial file", file, fileNote);
-  trialRow(table, "Digest (SHA-256)", card.sha256 === null ? null : storedId(card.sha256));
   section.appendChild(table);
   if (hasEvidence) {
     const note = document.createElement("p");
@@ -857,13 +857,19 @@ async function loadIntegrityTrials(entry: any, artifact: any): Promise<Integrity
   }
 }
 
-async function renderTrials(entry: any, run: any): Promise<void> {
+interface TrialsCards {
+  details: HTMLElement[];
+  trials: HTMLElement | null;
+}
+
+async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
+  const details: HTMLElement[] = [];
   const blocks: HTMLElement[] = [];
   const hasEvidence = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
   for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
     const loaded = await loadTrialsBlock(entry, run, artifact);
     if (loaded.card) {
-      detailEl.appendChild(renderTrialCard(entry, loaded.card, hasEvidence));
+      details.push(renderTrialCard(entry, loaded.card, hasEvidence));
     }
     if (loaded.block) {
       blocks.push(loaded.block);
@@ -877,7 +883,7 @@ async function renderTrials(entry: any, run: any): Promise<void> {
     }
   }
   if (blocks.length === 0 && integrity.length === 0) {
-    return;
+    return { details: details, trials: null };
   }
   const section = sectionCard("Trials");
   for (const block of blocks) {
@@ -886,16 +892,16 @@ async function renderTrials(entry: any, run: any): Promise<void> {
   for (const block of integrity) {
     section.appendChild(block);
   }
-  detailEl.appendChild(section);
+  return { details: details, trials: section };
 }
 
 // Observation files the open run stores. The link uses artifactUrl, the same
 // relative URL as the Files list. A run with no observation stays without
 // this section. There is no video player: a missing video is not invented.
-function renderEvidence(entry: any, run: any): void {
+function renderEvidence(entry: any, run: any): HTMLElement | null {
   const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
   if (rows.length === 0) {
-    return;
+    return null;
   }
   const section = sectionCard("Evidence");
   section.id = "evidence";
@@ -920,7 +926,7 @@ function renderEvidence(entry: any, run: any): void {
     body.appendChild(table);
   }
   section.appendChild(body);
-  detailEl.appendChild(section);
+  return section;
 }
 
 // The saved run.json text, shown as stored. The page does not reformat it.
@@ -996,7 +1002,6 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addRow(table, "Verdict", badge(run.verdict));
   addRow(table, "Started At", run.started_at);
   summary.appendChild(table);
-  detailEl.appendChild(summary);
 
   const provenance = sectionCard("Provenance");
   const provenanceTable = document.createElement("table");
@@ -1005,10 +1010,9 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     addRow(provenanceTable, row.label, displayValue(row.label, row.value));
   }
   provenance.appendChild(provenanceTable);
-  detailEl.appendChild(provenance);
 
-  await renderTrials(entry, run);
-  renderEvidence(entry, run);
+  const trials = await renderTrials(entry, run);
+  const evidence = renderEvidence(entry, run);
 
   const filesCard = sectionCard("Files");
   const list = document.createElement("table");
@@ -1018,9 +1022,22 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
   }
   filesCard.appendChild(list);
-  detailEl.appendChild(filesCard);
   const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
-  detailEl.appendChild(renderStoredReport(manifestPath, stored));
+
+  const cards: Record<RunPageCard, HTMLElement[]> = {
+    summary: [summary],
+    "run-details": trials.details,
+    provenance: [provenance],
+    trials: trials.trials === null ? [] : [trials.trials],
+    evidence: evidence === null ? [] : [evidence],
+    files: [filesCard],
+    "stored-report": [renderStoredReport(manifestPath, stored)],
+  };
+  for (const key of RUN_PAGE_ORDER) {
+    for (const card of cards[key]) {
+      detailEl.appendChild(card);
+    }
+  }
 }
 
 async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {

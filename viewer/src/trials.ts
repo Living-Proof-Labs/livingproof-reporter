@@ -273,3 +273,58 @@ export function trialCard(
     sha256: sha256,
   };
 }
+
+// The heading of the card that shows the one trial. One run drives one trial,
+// so the block is the details of the run, not a separate "Trial" headline.
+export const RUN_DETAILS_HEADING = "Run details";
+
+// One row of the Run details card. `value` is the stored text, or null for
+// "Not stored". `kind` tells the page how to draw that text. `note` is a muted
+// line under the value; the name row has none, because the pill already
+// shows the repeat suffix inside the whole name.
+export interface RunDetailsRow {
+  label: string;
+  kind: "name" | "outcome" | "file" | "stored-id";
+  value: string | null;
+  note: string | null;
+}
+
+export const UNLISTED_TRIAL_FILE_NOTE = "This file is not in this report\u2019s files.";
+
+export function runDetailsRows(card: TrialCard): RunDetailsRow[] {
+  const name = card.stem === null ? null : card.stem + (card.suffix ?? "");
+  return [
+    { label: "Name", kind: "name", value: name, note: null },
+    { label: "Outcome", kind: "outcome", value: card.outcome, note: null },
+    {
+      label: "Trial file",
+      kind: "file",
+      value: card.path,
+      note: card.path !== null && card.file === null ? UNLISTED_TRIAL_FILE_NOTE : null,
+    },
+    { label: "Digest (SHA-256)", kind: "stored-id", value: card.sha256, note: null },
+  ];
+}
+
+// The order of the run page's cards below the opening card. Run details sits
+// directly after Summary and before Provenance; the older Trials section,
+// Evidence, Files and the stored report follow as before. #78 reorders the
+// rest of the page.
+export type RunPageCard =
+  | "summary"
+  | "run-details"
+  | "provenance"
+  | "trials"
+  | "evidence"
+  | "files"
+  | "stored-report";
+
+export const RUN_PAGE_ORDER: readonly RunPageCard[] = [
+  "summary",
+  "run-details",
+  "provenance",
+  "trials",
+  "evidence",
+  "files",
+  "stored-report",
+];

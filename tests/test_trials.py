@@ -525,3 +525,56 @@ def test_a_manifest_with_both_shapes_keeps_the_older_section_and_adds_the_card()
     view = _view(manifest, manifest_path=MANIFEST_PATH, run_files=RUN_FILES)
     assert view["section"]["results"][0]["trial"] == "stock-seed-01"
     assert view["card"]["outcome"] == "time_limit"
+
+
+def test_the_one_trial_card_is_headed_run_details():
+    view = _view(_recorded(**_full_trial()), manifest_path=MANIFEST_PATH, run_files=RUN_FILES)
+    assert view["heading"] == "Run details"
+
+
+def test_run_details_sits_right_after_summary_and_before_provenance():
+    order = _view({})["order"]
+    summary = order.index("summary")
+    assert order[summary + 1] == "run-details"
+    assert order.index("run-details") < order.index("provenance")
+    assert order.index("provenance") < order.index("trials")
+    assert order.index("trials") < order.index("evidence") < order.index("files")
+    assert len(order) == len(set(order))
+
+
+@pytest.mark.parametrize("name", [TRIAL_NAME, "unitree-g1-stock-mujoco-hallway"])
+def test_the_name_row_keeps_the_whole_name_and_has_no_repeat_suffix_line(name: str):
+    view = _view(
+        _recorded(**_full_trial(name=name)), manifest_path=MANIFEST_PATH, run_files=RUN_FILES
+    )
+    rows = view["rows"]
+    assert [row["label"] for row in rows] == [
+        "Name",
+        "Outcome",
+        "Trial file",
+        "Digest (SHA-256)",
+    ]
+    assert rows[0] == {"label": "Name", "kind": "name", "value": name, "note": None}
+    assert "Repeat suffix" not in json.dumps(rows)
+
+
+def test_run_details_rows_say_not_stored_as_null_and_note_only_an_unlisted_file():
+    listed = _view(_recorded(**_full_trial()), manifest_path=MANIFEST_PATH, run_files=RUN_FILES)
+    assert [row["note"] for row in listed["rows"]] == [None, None, None, None]
+    assert [row["value"] for row in listed["rows"]] == [
+        TRIAL_NAME,
+        "time_limit",
+        f"trials/{TRIAL_NAME}/trial.json",
+        DIGEST,
+    ]
+    unlisted = _view(
+        _recorded(path=f"trials/{TRIAL_NAME}/trial.json"),
+        manifest_path=MANIFEST_PATH,
+        run_files=[MANIFEST_PATH],
+    )
+    rows = {row["label"]: row for row in unlisted["rows"]}
+    assert rows["Trial file"]["value"] == f"trials/{TRIAL_NAME}/trial.json"
+    assert rows["Trial file"]["note"] == "This file is not in this report\u2019s files."
+    assert rows["Name"]["value"] is None
+    assert rows["Outcome"]["value"] is None
+    assert rows["Digest (SHA-256)"]["value"] is None
