@@ -121,6 +121,12 @@ def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
     assert missed["fromLoads"] is None
     quiet_missed = _page({"loads": [{"findings": 0, "loaded": False}]})
     assert quiet_missed["fromLoads"] is None
+    # A quiet loaded evaluator must not become "The evaluator is satisfied."
+    # when another evaluator did not load.
+    quiet_and_missed = _page(
+        {"loads": [{"findings": 0, "loaded": True}, {"findings": 7, "loaded": False}]}
+    )
+    assert quiet_and_missed["fromLoads"] is None
     partial = _page(
         {
             "results": [
