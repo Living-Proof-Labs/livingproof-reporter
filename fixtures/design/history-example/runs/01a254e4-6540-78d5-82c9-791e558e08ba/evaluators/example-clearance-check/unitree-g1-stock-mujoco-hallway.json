@@ -1,0 +1,51 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-clearance-check",
+    "version": "0.9.2",
+    "execution": "deterministic",
+    "display_name": "Example Clearance Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "3b099b3c39324bc23eec21516e485c3cfbb0ef99ee1239c300b922bb83d4b216"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-08T09:03:04Z",
+    "completed_at": "2026-12-08T09:03:05Z"
+  },
+  "descriptor": {
+    "title": "Example Clearance Check",
+    "purpose": "Example data — fictional runs for design. Looks at whether the robot kept clear of the marker post and stayed on its feet.",
+    "version": "0.9.2",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "icon_accessible_name": "Example Clearance Check",
+    "details_copy": "Example data — fictional runs for design. Example Clearance Check records an inconclusive outcome and stores no findings.",
+    "findings": [],
+    "facts": [
+      {
+        "state": "not_checked",
+        "label": "Keeps clear of the marker post",
+        "detail": "The run ended before the robot reached the post, so there was nothing to check."
+      },
+      {
+        "state": "not_checked",
+        "label": "Feet stay on the floor",
+        "detail": "The run ended before the feet could be checked."
+      },
+      {
+        "state": "setting",
+        "label": "Minimum clearance",
+        "detail": "0.15 m"
+      }
+    ]
+  }
+}

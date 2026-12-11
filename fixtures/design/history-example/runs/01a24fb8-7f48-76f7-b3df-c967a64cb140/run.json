@@ -16,13 +16,13 @@
   },
   "evaluators": [
     {
-      "id": "livingproof-run-integrity",
-      "version": "1.16.5",
+      "id": "example-clearance-check",
+      "version": "0.9.2",
       "grading": "none",
       "verdict": "INCONCLUSIVE",
-      "result_format": "livingproof-evaluator-result/1.2.0",
+      "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json"
+        "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json"
       ]
     }
   ],
@@ -44,12 +44,12 @@
       "media_type": "application/x-mcap"
     },
     {
-      "id": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json",
+      "id": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json",
       "role": "evaluator-result",
-      "evaluator": "livingproof-run-integrity",
+      "evaluator": "example-clearance-check",
       "trial": "unitree-g1-stock-mujoco-hallway",
-      "path": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json",
-      "sha256": "3cf04a49c0a53a128d55a20fc25861123a5964d215530b95bb8473939d22d009",
+      "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json",
+      "sha256": "94864b9240dbc25682b883bd7a47908a145c43503e3bcd543f7a0ae0aad9bae9",
       "media_type": "application/json"
     }
   ]

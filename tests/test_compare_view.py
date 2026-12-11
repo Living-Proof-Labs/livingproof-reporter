@@ -111,8 +111,8 @@ def test_headings_sort_and_missing_values_sort_last():
     assert times == sorted(times)
     by_findings = _view(TWENTY, sort=["findings", "descending"])["rows"]
     assert [row["findings"] for row in by_findings][:2] == [5, 4]
-    by_scenario = _view(TWENTY, sort=["evaluator:scenario", "ascending"])["rows"]
-    assert [row["verdict"] for row in by_scenario][:6] == ["FAIL"] * 6
+    by_clearance = _view(TWENTY, sort=["evaluator:example-clearance-check", "ascending"])["rows"]
+    assert [row["verdict"] for row in by_clearance][:3] == ["FAIL"] * 3
 
     def lose(index, runs, results):
         first = next(e["id"] for e in index["runs"] if e["trial"]["name"] == TWENTY)

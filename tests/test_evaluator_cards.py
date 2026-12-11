@@ -31,11 +31,11 @@ DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
 DESIGN_SHA256 = {
     "index.json": "1d2aeb93f31b780f06c5639c7e6d9484fe6f2f885310fdafcbd754c5c7ed8e80",
     "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json": (
-        "524234a454400dbaf169918f9d811d2555785fb090f62bc0f9d757e95ec87ae2"
+        "09c1bb27e5decda20b4b51d3e1b95a2d775cbabe8d5540449e4e1646f7c50e65"
     ),
     "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/"
-    "livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json": (
-        "e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c"
+    "example-clearance-check/unitree-g1-stock-mujoco-hallway.json": (
+        "2479acf68334f757f9e5c5affe92581f4ee46c2abe5d10a403c534a42df0055f"
     ),
     "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/"
     "unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json": (
@@ -225,7 +225,7 @@ def _stored_fact_rows(facts: list[dict], state: str) -> list[dict]:
     ]
 
 
-def test_g1_hallway_design_fixture_matches_the_saved_bytes():
+def test_g1_hallway_design_fixture_matches_its_readme_digests():
     files = sorted(
         path.relative_to(DESIGN).as_posix() for path in DESIGN.rglob("*") if path.is_file()
     )
@@ -242,37 +242,29 @@ def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     run = json.loads((DESIGN / entry["manifest"]).read_text(encoding="utf-8"))
     assert run["verdict"] == "INCONCLUSIVE"
     (evaluator,) = run["evaluators"]
-    assert evaluator["id"] == "livingproof-run-integrity"
+    assert evaluator["id"] == "example-clearance-check"
     result = json.loads((DESIGN / "runs" / run["id"] / evaluator["artifacts"][0]).read_text())
     facts = result["descriptor"]["facts"]
     card = _card(evaluator, result)
-    assert card["title"] == "Run Integrity"
+    assert card["title"] == "Example Clearance Check"
     assert card["verdict"] == "INCONCLUSIVE"
-    assert card["purpose"] == "Judges whether the run and the test system can be trusted."
-    assert card["checks"] == _stored_fact_rows(facts, "failed") + _stored_fact_rows(facts, "passed")
+    assert card["purpose"].startswith("Example data \u2014 fictional runs for design.")
+    assert card["checks"] == []
     assert card["notChecked"] == _stored_fact_rows(facts, "not_checked")
-    assert card["settings"] == []
-    assert {item["state"] for item in facts} == {"failed", "not_checked"}
-    assert len(card["checks"]) == 7
-    assert len(card["notChecked"]) == 10
-    assert [item["text"] for item in card["findings"]] == [
-        item["text"] for item in result["descriptor"]["findings"]
-    ]
+    assert len(card["notChecked"]) == 2
+    assert card["settings"] == _stored_fact_rows(facts, "setting")
+    assert len(card["settings"]) == 1
+    assert {item["state"] for item in facts} == {"not_checked", "setting"}
+    assert card["findings"] == []
     assert card["scenarioVerdict"] is None
     assert card["scenarioSummary"] is None
-    assert result["evaluator"]["publisher"] == "Living Proof Labs"
-    assert result["descriptor"]["source"] == "Living Proof Labs"
-    assert result["descriptor"]["tier"] == "test_system_status"
-    assert result["descriptor"]["kind"] == "Test system"
-    assert result["timestamps"]["started_at"] == "2026-12-10T08:57:33Z"
+    assert result["evaluator"]["publisher"] == "Living Proof Labs (example data)"
+    assert result["descriptor"]["source"] == "Living Proof Labs (example data)"
     assert result["timestamps"]["completed_at"] == "2026-12-10T08:57:33Z"
     assert card["origin"] == (
-        "Published by Living Proof Labs · Tier Test-system status · Graded 2026-12-10T08:57:33Z"
+        "Published by Living Proof Labs (example data) \u00b7 Tier Verdict"
+        " \u00b7 Graded 2026-12-10T08:57:33Z"
     )
-    assert card["origin"].count("2026-12-10T08:57:33Z") == 1
-    assert "Source " not in card["origin"]
-    assert "Test system" not in card["origin"]
-    assert "integrity" not in card["origin"]
     assert "Dec" not in card["origin"]
     assert "scenario" not in result
 

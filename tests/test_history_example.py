@@ -18,8 +18,8 @@ EXPECTED_COUNTS = {
     "unitree-g1-stock-mujoco-out-and-back-20": 10,
     "unitree-g1-stock-mujoco-hallway": 6,
 }
-INTEGRITY_ID = "livingproof-run-integrity"
-SCENARIO_ID = "scenario"
+EXAMPLE_IDS = {"example-path-check", "example-timing-check", "example-clearance-check"}
+REAL_EVALUATOR_WORDS = ("run integrity", "run-integrity", "scenario", "safety")
 
 
 def _generator():
@@ -121,19 +121,34 @@ def test_history_example_stores_the_catalog_verdicts_and_finding_counts():
         assert manifest["started_at"] == spec["started_at"]
         assert manifest["provenance"]["commit"] == spec["commit"]
         stored = {evaluator["id"]: evaluator for evaluator in manifest["evaluators"]}
-        assert set(stored) == {
-            INTEGRITY_ID if item["id"] == "run-integrity" else SCENARIO_ID
-            for item in spec["evaluators"]
-        }
+        assert set(stored) == {item["id"] for item in spec["evaluators"]}
+        assert set(stored) <= EXAMPLE_IDS
         for item in spec["evaluators"]:
-            stored_id = INTEGRITY_ID if item["id"] == "run-integrity" else SCENARIO_ID
-            assert stored[stored_id]["verdict"] == item["verdict"]
-            result = _result(run_dir, stored_id)
+            assert stored[item["id"]]["verdict"] == item["verdict"]
+            result = _result(run_dir, item["id"])
             assert result["descriptor"]["purpose"].startswith(label)
             assert len(result["descriptor"]["findings"]) == item["findings"]
-            if item["id"] == "scenario":
-                assert result["scenario"]["verdict"] == item["verdict"]
-                assert result["scenario"]["summary"].startswith(label)
+            assert "scenario" not in result
+            assert "integrity" not in result
+            if item["verdict"] == "FAIL":
+                assert item["findings"] > 0
+
+
+def test_every_outcome_appears_across_the_history_example():
+    seen = {item["verdict"] for spec in _runs(_catalog()) for item in spec["evaluators"]}
+    assert seen == {"PASS", "FAIL", "INCONCLUSIVE"}
+    used = {item["id"] for spec in _runs(_catalog()) for item in spec["evaluators"]}
+    assert used == EXAMPLE_IDS
+
+
+def test_the_design_fixtures_name_no_real_evaluator():
+    for fixture in (FIXTURE, FIXTURE.parent / "g1-hallway"):
+        for path in sorted((fixture / "runs").rglob("*.json")):
+            text = path.read_text(encoding="utf-8").lower()
+            for word in REAL_EVALUATOR_WORDS:
+                assert word not in text, f"{path.name} names {word}"
+        for path in sorted((fixture / "runs").glob("*/evaluators/*")):
+            assert path.name in EXAMPLE_IDS, path
 
 
 def test_each_history_example_run_is_one_trial():

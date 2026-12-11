@@ -25,11 +25,14 @@ styles use relative links.
 Open a saved design fixture rendered by the current viewer. Each folder is
 copied unchanged and stays separate from the system-test reports above.
 
-- <a href="gallery/g1-hallway/">G1 hallway report</a>
+- <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
 - <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
 
 The G1 hallway page is the saved results folder from
-[livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216).
+[livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
+with its one evaluator result replaced by a fictional one. Gallery examples use
+made-up evaluators only (Example Path Check, Example Timing Check and Example
+Clearance Check), so they never read as output from a real evaluator.
 `fixtures/design/README.md` records that artifact and its checksums.
 
 The history example report opens on its run history page. It lists the trial

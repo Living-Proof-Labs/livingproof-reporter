@@ -1,0 +1,68 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-path-check",
+    "version": "0.3.0",
+    "execution": "deterministic",
+    "display_name": "Example Path Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M4 18c4-1 3-6 8-6s4-5 8-6\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"4\" cy=\"18\" r=\"1.5\" fill=\"currentColor\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "9884ed1fcb12ecd4928dc1a6b93eefb8bb9da3d2b39b6b908c113b3601ba3357"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-08T22:09:25Z",
+    "completed_at": "2026-12-08T22:16:23Z"
+  },
+  "descriptor": {
+    "title": "Example Path Check",
+    "purpose": "Example data — fictional runs for design. Looks at where the robot walked and whether it stayed in its lane.",
+    "version": "0.3.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M4 18c4-1 3-6 8-6s4-5 8-6\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"4\" cy=\"18\" r=\"1.5\" fill=\"currentColor\"/></svg>",
+    "icon_accessible_name": "Example Path Check",
+    "findings": [
+      {
+        "text": "Example Path Check. Fictional finding 1 of 4: drifted out of lane.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Path Check. Fictional finding 2 of 4: drifted out of lane.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Path Check. Fictional finding 3 of 4: drifted out of lane.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Path Check. Fictional finding 4 of 4: drifted out of lane.",
+        "severity": "Needs attention"
+      }
+    ],
+    "facts": [
+      {
+        "state": "failed",
+        "label": "Stays inside the lane",
+        "detail": "The fictional path left the lane. The findings say where."
+      },
+      {
+        "state": "passed",
+        "label": "Reaches the turnaround marker",
+        "detail": "The fictional path reached the marker and came back."
+      },
+      {
+        "state": "setting",
+        "label": "Lane half-width",
+        "detail": "0.40 m",
+        "default": true
+      }
+    ]
+  }
+}

@@ -18,7 +18,7 @@ G1_RESULT = (
     / "runs"
     / "01a25f2c-0fd3-7286-9922-c10e236e02be"
     / "evaluators"
-    / "livingproof-run-integrity"
+    / "example-clearance-check"
     / "unitree-g1-stock-mujoco-hallway.json"
 )
 
@@ -107,7 +107,7 @@ def test_a_hostile_icon_is_not_painted_and_cannot_request_another_host():
         assert mask in text
 
 
-def test_the_stored_run_integrity_icon_can_still_be_painted():
+def test_the_stored_example_icon_can_still_be_painted():
     stored = json.loads(G1_RESULT.read_text(encoding="utf-8"))["descriptor"]["icon"]
     painted = _icon(stored)
     assert painted == stored.strip()

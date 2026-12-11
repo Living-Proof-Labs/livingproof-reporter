@@ -16,17 +16,24 @@ on `main`, recorded 2026-12-10.
 
 The zip of that artifact has sha256
 `77e5736466bfe2e37b47e6655d31a1c16cebb1d48726fe515b2f5d71ff233484`.
-`g1-hallway/` is that zip's `index.json` and
-`runs/01a25f2c-0fd3-7286-9922-c10e236e02be/`, copied byte for byte. The trial
-name is `unitree-g1-stock-mujoco-hallway`. The run verdict is `INCONCLUSIVE`.
-The only evaluator result in the folder is `livingproof-run-integrity`
-(Run Integrity). There is no Scenario evaluator result in this saved folder.
+`g1-hallway/` started as that zip's `index.json` and
+`runs/01a25f2c-0fd3-7286-9922-c10e236e02be/`. The trial name is
+`unitree-g1-stock-mujoco-hallway`. The run verdict is `INCONCLUSIVE`.
+
+The saved evaluator result was a real evaluator's, and design fixtures use
+made-up evaluators only. So that one file was replaced. The folder now holds
+one fictional result, `example-clearance-check` (Example Clearance Check),
+written by `history-example/generate.py --g1-hallway`, and `run.json` lists it
+instead. The evidence manifest, the observation file, the provenance, the run
+id, and `index.json` are still the saved bytes. X
+digest, for reference to the artifact, was
+`e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c`.
 
 | File | sha256 |
 | --- | --- |
 | `index.json` | `1d2aeb93f31b780f06c5639c7e6d9484fe6f2f885310fdafcbd754c5c7ed8e80` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json` | `524234a454400dbaf169918f9d811d2555785fb090f62bc0f9d757e95ec87ae2` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json` | `e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json` | `09c1bb27e5decda20b4b51d3e1b95a2d775cbabe8d5540449e4e1646f7c50e65` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json` | `2479acf68334f757f9e5c5affe92581f4ee46c2abe5d10a403c534a42df0055f` |
 | `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json` | `600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86` |
 | `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/observation/observations.mcap` | `cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a` |
 
