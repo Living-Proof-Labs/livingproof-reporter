@@ -1,0 +1,17 @@
+/* Additions proposed for #75. Everything else is the live viewer style.css (v3.31.0). */
+.trial-name { font-weight: 600; overflow-wrap: anywhere; }
+.trial-name .repeat {
+  padding: 0.05rem 0.4rem;
+  margin-left: 0.1rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--link) 55%, var(--border));
+  white-space: nowrap;
+}
+.trial-note { display: block; margin-top: 0.2rem; color: var(--muted); font-size: 0.86rem; font-weight: 400; }
+/* Stored outcome: neutral monospace text. No badge, no pass/fail colour. */
+.outcome { padding: 0.1rem 0.4rem; border: 1px solid var(--border); border-radius: 0.35rem; background: var(--bg-muted); }
+.is-missing { color: var(--muted); font-style: italic; }
+/* Mock annotations only. These are not part of the viewer. */
+.mock-banner { margin: 0 0 0.25rem; padding: 0.6rem 0.9rem; border: 1px dashed var(--border); border-radius: 0.65rem; background: var(--bg-muted); color: var(--muted); font-size: 0.9rem; }
+.mock-state { margin: 0.6rem 0 -0.6rem; color: var(--muted); font-size: 0.78rem; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }

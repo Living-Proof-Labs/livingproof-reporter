@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock: Trial card (#75)</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mock.css"></head>
+<body>
+<header class="page-header"><div class="page-header-inner">
+<nav class="site-nav" aria-label="Site"><a href="#">Documentation home</a><span class="site-nav-sep" aria-hidden="true">/</span><a href="#">Overview</a><span class="site-nav-sep" aria-hidden="true">/</span><a href="#">Reports</a></nav>
+<div class="page-header-top"><p class="eyebrow">Living Proof Labs</p></div>
+<h1>Living Proof Labs capability report</h1>
+<p class="subtitle">Fixture evidence, not robot safety certification. Stored decisions; no regrading. Incompatible environments and revisions remain separate.</p>
+</div></header>
+<main class="report"><div class="report-cards">
+<p class="mock-banner" role="note">Design mock for #75. The Trial card in five stored states. Example values, not a real run. The state labels are annotations, not part of the viewer.</p>
+
+<p class="mock-state">1 · Full record, repeat suffix</p>
+<section class="card" aria-labelledby="t1"><h2 id="t1">Trial</h2>
+<table class="meta-table">
+<tr><th scope="row">Name</th><td><span class="trial-name">unitree-g1-stock-mujoco-out-and-back<span class="repeat" title="Repeat suffix">-10</span></span><small class="trial-note">Repeat suffix: -10</small></td></tr>
+<tr><th scope="row">Outcome</th><td><span class="stored-id outcome">time_limit</span></td></tr>
+<tr><th scope="row">Trial file</th><td><a href="#">trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json</a></td></tr>
+<tr><th scope="row">Digest (SHA-256)</th><td><span class="stored-id">3c3639cc43cdf6d990d1db44163cf9dca86d840924b4f4a08105f6c3d0f2b1bc</span></td></tr>
+</table>
+<p class="card-note trial-note"><a href="#">Recorded files for this trial are listed under Evidence.</a></p>
+</section>
+
+<p class="mock-state">2 · No repeat suffix, outcome not stored</p>
+<section class="card" aria-labelledby="t2"><h2 id="t2">Trial</h2>
+<table class="meta-table">
+<tr><th scope="row">Name</th><td><span class="trial-name">unitree-g1-stock-mujoco-hallway</span></td></tr>
+<tr><th scope="row">Outcome</th><td><span class="is-missing">Not stored</span></td></tr>
+<tr><th scope="row">Trial file</th><td><a href="#">trials/unitree-g1-stock-mujoco-hallway/trial.json</a></td></tr>
+<tr><th scope="row">Digest (SHA-256)</th><td><span class="stored-id">a1f0c2b49d7e5538e6b0c1d2f3a4958677889900aabbccddeeff00112233445f</span></td></tr>
+</table></section>
+
+<p class="mock-state">3 · Trial file path stored, but the file is not in this report</p>
+<section class="card" aria-labelledby="t3"><h2 id="t3">Trial</h2>
+<table class="meta-table">
+<tr><th scope="row">Name</th><td><span class="trial-name">unitree-g1-stock-mujoco-out-and-back<span class="repeat" title="Repeat suffix">-20</span></span><small class="trial-note">Repeat suffix: -20</small></td></tr>
+<tr><th scope="row">Outcome</th><td><span class="stored-id outcome">time_limit</span></td></tr>
+<tr><th scope="row">Trial file</th><td><span class="stored-id">trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json</span><small class="trial-note">This file is not in this report’s files.</small></td></tr>
+<tr><th scope="row">Digest (SHA-256)</th><td><span class="stored-id">3c3639cc43cdf6d990d1db44163cf9dca86d840924b4f4a08105f6c3d0f2b1bc</span></td></tr>
+</table></section>
+
+<p class="mock-state">4 · Record holds only the name</p>
+<section class="card" aria-labelledby="t4"><h2 id="t4">Trial</h2>
+<table class="meta-table">
+<tr><th scope="row">Name</th><td><span class="trial-name">unitree-g1-stock-mujoco-hallway</span></td></tr>
+<tr><th scope="row">Outcome</th><td><span class="is-missing">Not stored</span></td></tr>
+<tr><th scope="row">Trial file</th><td><span class="is-missing">Not stored</span></td></tr>
+<tr><th scope="row">Digest (SHA-256)</th><td><span class="is-missing">Not stored</span></td></tr>
+</table></section>
+
+<p class="mock-state">5 · Same card, an outcome other than time_limit, shown verbatim</p>
+<section class="card" aria-labelledby="t5"><h2 id="t5">Trial</h2>
+<table class="meta-table">
+<tr><th scope="row">Name</th><td><span class="trial-name">unitree-g1-stock-mujoco-out-and-back<span class="repeat" title="Repeat suffix">-10</span></span><small class="trial-note">Repeat suffix: -10</small></td></tr>
+<tr><th scope="row">Outcome</th><td><span class="stored-id outcome">example_stop_reason</span></td></tr>
+<tr><th scope="row">Trial file</th><td><a href="#">trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json</a></td></tr>
+<tr><th scope="row">Digest (SHA-256)</th><td><span class="stored-id">9d6e2f08011aa0ae10809fa73be73f4b6213b7b7b5fe8ef137e5dcd4859455cc</span></td></tr>
+</table></section>
+</div></main>
+<footer class="report-footer"><p class="foot"><a href="#">How to read this report</a></p></footer>
+</body></html>
