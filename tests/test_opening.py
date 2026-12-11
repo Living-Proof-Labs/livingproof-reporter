@@ -74,12 +74,16 @@ def test_the_satisfaction_line_counts_stored_findings():
         "text": "All 2 evaluators are satisfied.",
     }
     one = _open(None, None, [0])
-    assert one["line"]["text"] == "All 1 evaluators are satisfied."
+    assert one["line"]["text"] == "The evaluator is satisfied."
+    several = _open(None, None, [0, 0, 0])
+    assert several["line"]["text"] == "All 3 evaluators are satisfied."
     single = _open(None, None, [1])
     assert single["line"] == {
         "quiet": False,
         "text": "1 evaluator reported 1 problem.",
     }
+    mixed = _open(None, None, [2, 1])
+    assert mixed["line"]["text"] == "2 evaluators reported 3 problems."
     hallway = _run(G1)
     result_path = G1 / "runs" / hallway["id"] / hallway["evaluators"][0]["artifacts"][0]
     result = json.loads(result_path.read_text(encoding="utf-8"))
@@ -98,7 +102,7 @@ def test_the_satisfaction_line_counts_stored_findings():
     )
     assert _finding_count(passed_result) == 0
     assert _open(passed, passed.get("started_at"), [0])["line"]["text"] == (
-        "All 1 evaluators are satisfied."
+        "The evaluator is satisfied."
     )
 
 
@@ -139,6 +143,15 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'textContent = "Evaluators"' in text
         assert 'className = line.quiet ? "callout-ok" : "callout-headline"' in text
         assert "satisfactionLine" in text
+        assert "chosen = -1" in text
+        assert "panel.hidden = true" in text
+        assert "chosen === index ? -1 : index" in text
+        assert "select(chosen)" not in text
+        evaluators = text[
+            text.index("function renderEvaluators") : text.index("function trialsTable")
+        ]
+        assert evaluators.index("appendChild(panels)") < evaluators.index("appendChild(note)")
+        assert "insertBefore(note, panels)" not in evaluators
         assert 'className = "eval-glyph"' in text
         assert "--mark-icon" in text
         assert "innerHTML" not in text
@@ -150,6 +163,7 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert "text-transform: uppercase" in text
         assert ".callout-ok" in text
         assert ".callout-headline" in text
+    assert "The evaluator is satisfied." in helper
     assert "All " in helper
     assert "evaluators are satisfied." in helper
     assert "reported " in helper

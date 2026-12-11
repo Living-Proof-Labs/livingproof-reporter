@@ -58,10 +58,11 @@ function plural(count: number, singular: string, pluralWord: string): string {
   return String(count) + " " + (count === 1 ? singular : pluralWord);
 }
 
-// Report chrome, not an evaluator's words. The quiet sentence is the earlier
-// report's line, `All {n} evaluators are satisfied.`, including the plural.
-// A result with findings uses the same report's problem count, with ordinary
-// English plurals. An empty list means the run stored no evaluators.
+// Report chrome, not an evaluator's words. One quiet evaluator reads as
+// "The evaluator is satisfied." Two or more use the earlier report's
+// "All {n} evaluators are satisfied." A result with findings uses that
+// report's problem count, with ordinary English plurals. An empty list
+// means the run stored no evaluators.
 export function satisfactionLine(findingCounts: readonly number[]): SatisfactionLine | null {
   if (findingCounts.length === 0) {
     return null;
@@ -77,7 +78,10 @@ export function satisfactionLine(findingCounts: readonly number[]): Satisfaction
   if (troubled === 0) {
     return {
       quiet: true,
-      text: "All " + String(findingCounts.length) + " evaluators are satisfied.",
+      text:
+        findingCounts.length === 1
+          ? "The evaluator is satisfied."
+          : "All " + String(findingCounts.length) + " evaluators are satisfied.",
     };
   }
   return {

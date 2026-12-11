@@ -453,7 +453,7 @@
 		}
 		if (troubled === 0) return {
 			quiet: true,
-			text: "All " + String(findingCounts.length) + " evaluators are satisfied."
+			text: findingCounts.length === 1 ? "The evaluator is satisfied." : "All " + String(findingCounts.length) + " evaluators are satisfied."
 		};
 		return {
 			quiet: false,
@@ -890,7 +890,7 @@
 		tab.appendChild(name);
 		return tab;
 	}
-	function onEvaluatorKey(event, tabs, select) {
+	function onEvaluatorKey(event, tabs) {
 		const key = event.key;
 		if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
 		event.preventDefault();
@@ -900,7 +900,7 @@
 		else if (key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
 		else if (key === "Home") next = 0;
 		else next = tabs.length - 1;
-		select(next);
+		for (let i = 0; i < tabs.length; i += 1) tabs[i].tabIndex = i === next ? 0 : -1;
 		tabs[next].focus();
 	}
 	async function renderEvaluatorResult(entry, artifact, evaluator, container) {
@@ -973,13 +973,13 @@
 		const panelEls = [];
 		const counts = [];
 		let known = true;
-		let chosen = 0;
+		let chosen = -1;
 		function select(index) {
-			chosen = index;
+			chosen = chosen === index ? -1 : index;
 			for (let i = 0; i < tabs.length; i += 1) {
-				const on = i === index;
+				const on = i === chosen;
 				tabs[i].setAttribute("aria-selected", on ? "true" : "false");
-				tabs[i].tabIndex = on ? 0 : -1;
+				tabs[i].tabIndex = on || chosen === -1 && i === index ? 0 : -1;
 				panelEls[i].hidden = !on;
 			}
 		}
@@ -988,29 +988,31 @@
 			panel.className = "eval-panel";
 			panel.id = "evaluator-panel-" + String(index);
 			panel.setAttribute("role", "tabpanel");
+			panel.hidden = true;
 			const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
 			if (outcome.loaded) counts.push(outcome.findings);
 			else known = false;
 			const tab = evaluatorMark(outcome.card, index, panel.id);
 			panel.setAttribute("aria-labelledby", tab.id);
+			tab.setAttribute("aria-selected", "false");
+			tab.tabIndex = index === 0 ? 0 : -1;
 			tab.addEventListener("click", function() {
 				select(index);
 			});
 			tab.addEventListener("keydown", function(event) {
-				onEvaluatorKey(event, tabs, select);
+				onEvaluatorKey(event, tabs);
 			});
 			tabs.push(tab);
 			panelEls.push(panel);
 			row.appendChild(tab);
 			panels.appendChild(panel);
-			select(chosen);
 		}
 		const line = known ? satisfactionLine(counts) : null;
 		if (line) {
 			const note = document.createElement("p");
 			note.className = line.quiet ? "callout-ok" : "callout-headline";
 			note.textContent = line.text;
-			block.insertBefore(note, panels);
+			block.appendChild(note);
 		}
 	}
 	function trialsTable(rows) {
