@@ -1,0 +1,75 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a261fe-6640-7237-8288-1584d8c4fa28",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-out-and-back-20"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-10T22:06:32Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": "4ad9b62",
+    "completed_at": "2026-12-10T22:12:51Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "livingproof-run-integrity",
+      "version": "1.16.5",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/1.2.0",
+      "artifacts": [
+        "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-20.json"
+      ]
+    },
+    {
+      "id": "scenario",
+      "version": "0.0.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-20.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/evidence-manifest/manifest.json",
+      "sha256": "9884ed1fcb12ecd4928dc1a6b93eefb8bb9da3d2b39b6b908c113b3601ba3357",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/observation/observations.mcap",
+      "role": "observation",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/observation/observations.mcap",
+      "sha256": "cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a",
+      "media_type": "application/x-mcap"
+    },
+    {
+      "id": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "role": "evaluator-result",
+      "evaluator": "livingproof-run-integrity",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
+      "path": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "sha256": "b934269172268474883395a144271a3edfd048a26af796f06ce12c13df25bac4",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "role": "evaluator-result",
+      "evaluator": "scenario",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
+      "path": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "sha256": "cc9da4cbe2c840e155d3c77f82e543c3c2dd0b4c23b2d8c30c1e222f4dc31a6d",
+      "media_type": "application/json"
+    }
+  ]
+}

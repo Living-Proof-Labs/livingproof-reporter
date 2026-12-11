@@ -2,10 +2,8 @@
 
 # Design fixtures
 
-These folders are saved results used to design the viewer. They stay apart from
-`fixtures/system-test` and `fixtures/local`. The files inside a results folder
-are copied unchanged. This repository does not edit them and does not rerun
-the trial.
+These folders are results used to design the viewer. They stay apart from
+`fixtures/system-test` and `fixtures/local`.
 
 ## G1 hallway
 
@@ -31,3 +29,11 @@ The only evaluator result in the folder is `livingproof-run-integrity`
 | `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json` | `e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c` |
 | `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json` | `600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86` |
 | `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/observation/observations.mcap` | `cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a` |
+
+## History example
+
+`history-example/` is fictional example data for history, comparison, and
+similar-runs design. It is labelled "Example data — fictional runs for
+design". `history-example/README.md` records the trial names.
+`history-example/generate.py` rebuilds the runs from
+`history-example/catalog.json` by adapting the G1 hallway run.
