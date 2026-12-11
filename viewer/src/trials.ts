@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Display fields for the trials section. A section exists when the evidence
-// manifest stores a trial plan or a results list. The page shows the stored
+// manifest stores a trial plan or a results list. The one-trial record
+// (`trial: {name, path, sha256, outcome}`) has its own card, trialCard below. The page shows the stored
 // result rows. It does not show a plan count or a stored count. Integrity
 // rows come from an evaluator result that stores an integrity.trials list:
 // the trial id and the test-system status. The page does not invent a row,
 // a status, or a scenario verdict the file did not store. No DOM access, so
 // tests can load this file under Node.
+
+import { trialNameParts } from "./history.ts";
 
 export interface TrialResultRow {
   trial: string | null;
@@ -182,4 +185,91 @@ export function integrityTrials(result: unknown): IntegrityTrialRow[] | null {
     rows.push({ id: id, testSystemStatus: testSystemStatus });
   }
   return rows;
+}
+
+// The one trial a run drove, as an evidence manifest from verifier 12.0.0
+// stores it: `trial: {name, path, sha256, outcome}`. Each field is the stored
+// text, or null when it is missing or not text. `outcome` is how the trial
+// ended, not a grade, and a missing outcome is common. The name is kept whole:
+// `stem` + `suffix` is always the stored name, and `suffix` is only the
+// trailing "-<digits>" the page draws as a pill.
+export interface TrialCard {
+  stem: string | null;
+  suffix: string | null;
+  outcome: string | null;
+  path: string | null;
+  // The run-folder path of the trial file when the run lists that file.
+  file: string | null;
+  sha256: string | null;
+}
+
+function runRelative(base: string, path: string): string | null {
+  if (path === "" || path.startsWith("/") || path.includes("\\")) {
+    return null;
+  }
+  const parts = base === "" ? [] : base.split("/");
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      if (parts.length === 0) {
+        return null;
+      }
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return parts.length === 0 ? null : parts.join("/");
+}
+
+// `trial.path` is written beside the evidence manifest, so it is read from
+// the manifest's folder first, then from the run folder. A path counts only
+// when the run lists a file at that place: the page never links a guess.
+export function trialFilePath(
+  manifestPath: string,
+  trialPath: string,
+  runFiles: readonly string[],
+): string | null {
+  const slash = manifestPath.lastIndexOf("/");
+  const candidates = [runRelative(slash < 0 ? "" : manifestPath.slice(0, slash), trialPath)];
+  candidates.push(runRelative("", trialPath));
+  for (const candidate of candidates) {
+    if (candidate !== null && runFiles.includes(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+// Null unless the manifest stores a `trial` object that holds at least one of
+// the four keys as text. Other keys inside `trial` stay off the card. The
+// older plan and results shapes are read by trialsSection, not here.
+export function trialCard(
+  manifest: unknown,
+  manifestPath: string,
+  runFiles: readonly string[],
+): TrialCard | null {
+  const record = objectRecord(manifest);
+  const trial = record ? objectRecord(record.trial) : null;
+  if (trial === null) {
+    return null;
+  }
+  const name = textOrNull(trial.name);
+  const outcome = textOrNull(trial.outcome);
+  const path = textOrNull(trial.path);
+  const sha256 = textOrNull(trial.sha256);
+  if (name === null && outcome === null && path === null && sha256 === null) {
+    return null;
+  }
+  const parts = name === null ? null : trialNameParts(name);
+  return {
+    stem: parts === null ? null : parts.stem,
+    suffix: parts === null ? null : parts.suffix,
+    outcome: outcome,
+    path: path,
+    file: path === null ? null : trialFilePath(manifestPath, path, runFiles),
+    sha256: sha256,
+  };
 }

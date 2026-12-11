@@ -40,9 +40,11 @@ import {
 import {
   integrityTrials,
   omittedResultsNote,
+  trialCard,
   trialsSection,
   trialsSummary,
   type IntegrityTrialRow,
+  type TrialCard,
   type TrialResultRow,
   type TrialsSection,
 } from "./trials";
@@ -689,7 +691,12 @@ function renderTrialsBlock(section: TrialsSection, trialName: string | null): HT
   return block;
 }
 
-async function loadTrialsBlock(entry: any, artifact: any): Promise<HTMLElement | null> {
+interface TrialsLoad {
+  block: HTMLElement | null;
+  card: TrialCard | null;
+}
+
+async function loadTrialsBlock(entry: any, run: any, artifact: any): Promise<TrialsLoad> {
   let manifest: unknown = null;
   let problem: string | null = null;
   try {
@@ -701,9 +708,13 @@ async function loadTrialsBlock(entry: any, artifact: any): Promise<HTMLElement |
   } catch (err) {
     problem = (err as Error).message;
   }
+  const runFiles: string[] = files.findArtifacts(run).map(function (item: any) {
+    return item.path;
+  });
+  const card = problem === null ? trialCard(manifest, artifact.path, runFiles) : null;
   const section = problem === null ? trialsSection(manifest) : null;
   if (section === null && problem === null) {
-    return null;
+    return { block: null, card: card };
   }
   const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
   if (section === null) {
@@ -713,9 +724,80 @@ async function loadTrialsBlock(entry: any, artifact: any): Promise<HTMLElement |
       addText(block, "trials-name", trialName);
     }
     addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
-    return block;
+    return { block: block, card: null };
   }
-  return renderTrialsBlock(section, trialName);
+  return { block: renderTrialsBlock(section, trialName), card: card };
+}
+
+function trialRow(table: HTMLTableElement, label: string, value: Node | null, note?: string): void {
+  const tr = document.createElement("tr");
+  const th = document.createElement("th");
+  th.scope = "row";
+  th.textContent = label;
+  const td = document.createElement("td");
+  if (value === null) {
+    const missing = document.createElement("span");
+    missing.className = "is-missing";
+    missing.textContent = "Not stored";
+    td.appendChild(missing);
+  } else {
+    td.appendChild(value);
+  }
+  if (note) {
+    const small = document.createElement("small");
+    small.className = "trial-note";
+    small.textContent = note;
+    td.appendChild(small);
+  }
+  tr.appendChild(th);
+  tr.appendChild(td);
+  table.appendChild(tr);
+}
+
+// The one trial the run drove, as the manifest stores it. Every value is the
+// stored text. The outcome is shown as a neutral chip: no badge class, no
+// pass/fail colour, no reading of it. A missing key says "Not stored".
+function renderTrialCard(entry: any, card: TrialCard, hasEvidence: boolean): HTMLElement {
+  const section = sectionCard("Trial");
+  const table = document.createElement("table");
+  table.className = "meta-table";
+  let name: Node | null = null;
+  let repeat: string | undefined;
+  if (card.stem !== null) {
+    name = trialNameNode(card.stem + (card.suffix ?? ""), card.stem);
+    repeat = card.suffix === null ? undefined : "Repeat suffix: " + card.suffix;
+  }
+  trialRow(table, "Name", name, repeat);
+  let outcome: Node | null = null;
+  if (card.outcome !== null) {
+    outcome = document.createElement("span");
+    (outcome as HTMLElement).className = "stored-id trial-outcome";
+    outcome.textContent = card.outcome;
+  }
+  trialRow(table, "Outcome", outcome);
+  let file: Node | null = null;
+  let fileNote: string | undefined;
+  if (card.path !== null && card.file !== null) {
+    const link = artifactLink(entry, { path: card.file });
+    link.textContent = card.path;
+    file = link;
+  } else if (card.path !== null) {
+    file = storedId(card.path);
+    fileNote = "This file is not in this report\u2019s files.";
+  }
+  trialRow(table, "Trial file", file, fileNote);
+  trialRow(table, "Digest (SHA-256)", card.sha256 === null ? null : storedId(card.sha256));
+  section.appendChild(table);
+  if (hasEvidence) {
+    const note = document.createElement("p");
+    note.className = "card-note trial-note";
+    const link = document.createElement("a");
+    link.href = "#evidence";
+    link.textContent = "Recorded files for this trial are listed under Evidence.";
+    note.appendChild(link);
+    section.appendChild(note);
+  }
+  return section;
 }
 
 // The stored test-system status, as text. It is not a scenario verdict, so
@@ -777,10 +859,14 @@ async function loadIntegrityTrials(entry: any, artifact: any): Promise<Integrity
 
 async function renderTrials(entry: any, run: any): Promise<void> {
   const blocks: HTMLElement[] = [];
+  const hasEvidence = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
   for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
-    const block = await loadTrialsBlock(entry, artifact);
-    if (block) {
-      blocks.push(block);
+    const loaded = await loadTrialsBlock(entry, run, artifact);
+    if (loaded.card) {
+      detailEl.appendChild(renderTrialCard(entry, loaded.card, hasEvidence));
+    }
+    if (loaded.block) {
+      blocks.push(loaded.block);
     }
   }
   const integrity: HTMLElement[] = [];
@@ -812,6 +898,7 @@ function renderEvidence(entry: any, run: any): void {
     return;
   }
   const section = sectionCard("Evidence");
+  section.id = "evidence";
   const body = document.createElement("div");
   body.className = "evidence";
   for (const row of rows) {
