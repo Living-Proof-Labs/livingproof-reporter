@@ -1827,10 +1827,13 @@ a.sim-tile:focus-visible {
 .eval-view {
   display: block;
   width: 100%;
-  min-height: 5rem;
+  /* Until the view reports its height. Then the inline height the view asks
+     for wins, smaller or larger. */
+  height: 80px;
   border: 0;
   background: transparent;
-  color-scheme: normal;
+  /* Inherits the page's colour scheme. A frame whose scheme differs from the
+     view's own gets an opaque backdrop instead of the panel behind it. */
 }
 
 .eval-fields {

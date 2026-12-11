@@ -7,6 +7,10 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; color: var(--text); font: 15px/1.45 var(--font); }
+/* The reporter sizes the frame to the content, so the view never scrolls. A
+   scroll bar would narrow the content and change its height. */
+html, body { overflow: hidden; }
+main { display: flow-root; }
 main { padding: 0.15rem 0.1rem 0.4rem; }
 h2 { margin: 0 0 0.2rem; font-size: 1rem; color: var(--link); }
 p { margin: 0.3rem 0; }

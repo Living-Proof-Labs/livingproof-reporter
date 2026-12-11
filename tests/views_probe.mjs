@@ -224,6 +224,40 @@ async function inFrame(expression) {
   return reply.result.result.value;
 }
 
+// The frame's height on the page beside the height of the view's content,
+// read inside the frame without the view's help.
+async function sizing() {
+  await sleep(300);
+  const frame = await evaluate(`(() => {
+    const f = document.querySelector("#run-detail .eval-panel[data-view] iframe");
+    return f === null ? null : Math.round(f.getBoundingClientRect().height);
+  })()`);
+  const inner = await inFrame(`(() => {
+    const main = document.querySelector("main");
+    return {
+      content: Math.ceil(main.getBoundingClientRect().bottom),
+      viewport: window.innerHeight,
+      scrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
+    };
+  })()`);
+  return { frame, ...inner };
+}
+
+// Adds or removes a block of the given height at the end of the view, as a
+// view whose content grows or shrinks after it drew.
+async function padView(px) {
+  await inFrame(`(() => {
+    document.getElementById("probe-pad")?.remove();
+    if (${px} > 0) {
+      const pad = document.createElement("div");
+      pad.id = "probe-pad";
+      pad.style.height = "${px}px";
+      document.querySelector("main").appendChild(pad);
+    }
+    return true;
+  })()`);
+}
+
 await send("Page.enable");
 await send("Runtime.enable");
 
@@ -273,18 +307,27 @@ replay.frame = await inFrame(`(async () => {
     allowed: await ask("evaluators/example-lantern-check/output/events.json", 9003),
   };
 })()`);
+// The frame fits the content, and follows it when the content grows and shrinks.
+replay.sizes = { opened: await sizing() };
+await padView(600);
+replay.sizes.grown = await sizing();
+await padView(0);
+replay.sizes.shrunk = await sizing();
 replay.parentSurface = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`);
 // The theme follows the page.
 await evaluate(`document.getElementById("theme-dark").click(); true`);
 await sleep(300);
 replay.dark = await inFrame(`({ surface: document.documentElement.style.getPropertyValue("--surface"), scheme: document.documentElement.dataset.scheme })`);
+replay.darkFrameScheme = await evaluate(`getComputedStyle(document.querySelector("#run-detail iframe.eval-view")).colorScheme`);
 replay.darkParentSurface = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`);
 await evaluate(`document.getElementById("theme-light").click(); true`);
 // The narrow screen with the view open.
 await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
 await sleep(400);
 replay.narrow = await evaluate(lanternState);
+replay.sizes.narrow = await sizing();
 await send("Emulation.clearDeviceMetricsOverride");
+replay.sizes.wideAgain = await sizing();
 
 // 2. The media run: images and a clip from the evaluator's output files.
 await openRun(input.views, input.media);
@@ -304,6 +347,7 @@ media.frame = await inFrame(`(async () => {
     video: video === null ? null : { readyState: video.readyState, duration: video.duration, src: video.getAttribute("src") },
   };
 })()`);
+media.sizes = await sizing();
 
 // 3. The same results with no views: the generic display, no frame.
 await openRun(input.plain, input.replay);

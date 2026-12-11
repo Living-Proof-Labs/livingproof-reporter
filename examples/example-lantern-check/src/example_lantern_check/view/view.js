@@ -17,8 +17,19 @@
     window.parent.postMessage(message, "*");
   }
 
+  // The content's own height: the bottom of <main>, not the document or the
+  // frame's viewport, so the frame can shrink as well as grow.
   function height() {
-    return Math.ceil(document.documentElement.getBoundingClientRect().height);
+    const main = document.getElementById("view");
+    return Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);
+  }
+
+  let sent = -1;
+  function sendHeight(type) {
+    const now = height();
+    if (type === "resize" && now === sent) return;
+    sent = now;
+    send({ type: type, height: now });
   }
 
   function el(tag, className, text) {
@@ -189,7 +200,13 @@
       applyTheme(message.theme);
       render(message.result).then(
         function () {
-          send({ type: "rendered", height: height() });
+          sendHeight("rendered");
+          // Measure again once the browser has laid the result out.
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              sendHeight("resize");
+            });
+          });
         },
         function (error) {
           send({ type: "error", message: String(error && error.message ? error.message : error) });
@@ -206,7 +223,10 @@
     }
   });
   new ResizeObserver(function () {
-    send({ type: "resize", height: height() });
-  }).observe(document.documentElement);
+    sendHeight("resize");
+  }).observe(document.getElementById("view"));
+  window.addEventListener("resize", function () {
+    sendHeight("resize");
+  });
   send({ type: "ready" });
 })();

@@ -246,6 +246,30 @@ def test_the_view_gets_its_data_and_replays_it_with_a_slider(shown):
     assert inside["current"].endswith("Cross the courtyard")
 
 
+# How far the frame may differ from the view's content, in CSS pixels.
+FIT = 4
+
+
+def _fits(size: dict) -> None:
+    assert size["frame"] is not None
+    assert abs(size["frame"] - size["content"]) <= FIT, size
+    assert size["scrolls"] is False, size
+
+
+def test_the_frame_fits_the_view_content_and_shrinks_as_well_as_grows(shown):
+    sizes = shown["replay"]["sizes"]
+    for name in ("opened", "grown", "shrunk", "narrow", "wideAgain"):
+        _fits(sizes[name])
+    assert sizes["grown"]["frame"] - sizes["opened"]["frame"] >= 600 - FIT
+    assert abs(sizes["shrunk"]["frame"] - sizes["opened"]["frame"]) <= FIT
+    # A narrower page wraps the content taller; widening it again shrinks it back.
+    assert sizes["narrow"]["frame"] != sizes["opened"]["frame"]
+    assert abs(sizes["wideAgain"]["frame"] - sizes["opened"]["frame"]) <= FIT
+    # The media view grows once its images load.
+    _fits(shown["media"]["sizes"])
+    assert shown["media"]["sizes"]["frame"] > 400
+
+
 def test_the_view_reads_only_the_files_listed_for_it(shown):
     inside = shown["replay"]["frame"]
     assert inside["refused"] == {"ok": False, "length": 0}
@@ -261,6 +285,8 @@ def test_the_view_follows_the_page_theme(shown):
     assert replay["dark"]["scheme"] == "dark"
     assert replay["dark"]["surface"] == replay["darkParentSurface"]
     assert replay["dark"]["surface"] != replay["parentSurface"]
+    # The frame shares the page's dark scheme, so the panel shows through it.
+    assert replay["darkFrameScheme"] == "dark"
 
 
 def test_the_stored_fields_stay_in_the_page_beside_a_view(shown):
