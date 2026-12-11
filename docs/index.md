@@ -32,8 +32,9 @@ The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216).
 `fixtures/design/README.md` records that artifact and its checksums.
 
-The history example report opens on its index. That index lists every fictional
-run, and each run is reachable from the published page.
+The history example report opens on its run history page. It lists the trial
+names, then every fictional run newest first, grouped by day. Each run's View
+report link opens that run's report.
 
 ## Scope
 

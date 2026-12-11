@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+// Run history: every run the results hold, newest first, and the trial names
+// those runs share. One run is one trial, so the trial name is the key that
+// groups similar runs. Run ids are UUIDv7, so sorting by id sorts by start
+// time. Only stored values are used: the index entry and each run's stored
+// evaluator verdicts. No DOM access, so tests can load this file under Node.
+
+export interface EvaluatorMark {
+  id: string;
+  verdict: string | null;
+}
+
+export interface HistoryRun {
+  id: string;
+  trial: string | null;
+  verdict: string | null;
+  startedAt: string | null;
+  // Null when the run's run.json could not be read. An empty list is a run
+  // that stores no evaluators.
+  marks: EvaluatorMark[] | null;
+}
+
+export interface TrialName {
+  name: string;
+  count: number;
+  latest: HistoryRun;
+}
+
+export interface DayGroup {
+  // The readable day, or null for runs whose start time is not recorded.
+  day: string | null;
+  runs: HistoryRun[];
+}
+
+export interface TrialNameParts {
+  stem: string;
+  // The repeat suffix with its hyphen, such as "-10", or null.
+  suffix: string | null;
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+// The index stores the trial as { name } in the current format. An older
+// index stored the bare name. Either is read; anything else is no name.
+export function entryTrialName(trial: unknown): string | null {
+  if (typeof trial === "string") {
+    return text(trial);
+  }
+  if (trial !== null && typeof trial === "object") {
+    return text((trial as { name?: unknown }).name);
+  }
+  return null;
+}
+
+// The stored evaluator verdicts, in the order run.json lists them.
+export function evaluatorMarks(run: unknown): EvaluatorMark[] {
+  const evaluators = run && typeof run === "object" ? (run as { evaluators?: unknown }).evaluators : null;
+  if (!Array.isArray(evaluators)) {
+    return [];
+  }
+  const marks: EvaluatorMark[] = [];
+  for (const evaluator of evaluators) {
+    if (evaluator === null || typeof evaluator !== "object") {
+      continue;
+    }
+    const id = text((evaluator as { id?: unknown }).id);
+    if (id === null) {
+      continue;
+    }
+    marks.push({ id: id, verdict: text((evaluator as { verdict?: unknown }).verdict) });
+  }
+  return marks;
+}
+
+export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
+  const stored = (entry && typeof entry === "object" ? entry : {}) as {
+    id?: unknown;
+    trial?: unknown;
+    verdict?: unknown;
+    started_at?: unknown;
+    startedAt?: unknown;
+  };
+  return {
+    id: text(stored.id) ?? "",
+    trial: entryTrialName(stored.trial),
+    verdict: text(stored.verdict),
+    startedAt: text(stored.started_at) ?? text(stored.startedAt),
+    marks: run === null ? null : evaluatorMarks(run),
+  };
+}
+
+// UUIDv7 ids compare as text in time order. Lower case keeps that true for
+// ids stored in either case.
+export function newestFirst<T extends { id: string }>(runs: readonly T[]): T[] {
+  return [...runs].sort(function (a, b) {
+    const left = a.id.toLowerCase();
+    const right = b.id.toLowerCase();
+    if (left === right) {
+      return 0;
+    }
+    return left < right ? 1 : -1;
+  });
+}
+
+// A trailing "-<digits>" is the repeat suffix that tells variants apart.
+export function trialNameParts(name: string): TrialNameParts {
+  const match = /^(.*\S)(-\d+)$/.exec(name);
+  if (match === null) {
+    return { stem: name, suffix: null };
+  }
+  return { stem: match[1], suffix: match[2] };
+}
+
+// Each trial name once, by name, with how many runs it has and its newest
+// run. Runs with no trial name are left off this list; they stay on the run
+// list.
+export function trialNames(runs: readonly HistoryRun[]): TrialName[] {
+  const byName = new Map<string, HistoryRun[]>();
+  for (const run of runs) {
+    if (run.trial === null) {
+      continue;
+    }
+    const list = byName.get(run.trial);
+    if (list) {
+      list.push(run);
+    } else {
+      byName.set(run.trial, [run]);
+    }
+  }
+  const names = [...byName.keys()].sort();
+  return names.map(function (name) {
+    const list = newestFirst(byName.get(name) as HistoryRun[]);
+    return { name: name, count: list.length, latest: list[0] };
+  });
+}
+
+// The short form used in "Compare … runs": the name without the hyphen-
+// separated words every listed name starts with. A single name stays whole.
+export function shortTrialNames(names: readonly string[]): Map<string, string> {
+  const shown = new Map<string, string>();
+  if (names.length < 2) {
+    for (const name of names) {
+      shown.set(name, name);
+    }
+    return shown;
+  }
+  const split = names.map(function (name) {
+    return name.split("-");
+  });
+  let shared = 0;
+  const shortest = Math.min(...split.map((words) => words.length));
+  while (shared < shortest - 1) {
+    const word = split[0][shared];
+    if (!split.every((words) => words[shared] === word)) {
+      break;
+    }
+    shared += 1;
+  }
+  names.forEach(function (name, index) {
+    shown.set(name, split[index].slice(shared).join("-"));
+  });
+  return shown;
+}
+
+// Consecutive runs that share a readable day form one group. The runs keep
+// the order they are given in, so newest-first runs give newest-first days.
+export function dayGroups(
+  runs: readonly HistoryRun[],
+  dayOf: (startedAt: string | null) => string | null,
+): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const run of runs) {
+    const day = dayOf(run.startedAt);
+    const last = groups[groups.length - 1];
+    if (last && last.day === day) {
+      last.runs.push(run);
+    } else {
+      groups.push({ day: day, runs: [run] });
+    }
+  }
+  return groups;
+}
+
+// "Find a run": a case-insensitive match on the trial name or the run id.
+export function filterRuns(runs: readonly HistoryRun[], query: string): HistoryRun[] {
+  const wanted = query.trim().toLowerCase();
+  if (wanted === "") {
+    return [...runs];
+  }
+  return runs.filter(function (run) {
+    return (
+      (run.trial !== null && run.trial.toLowerCase().includes(wanted)) ||
+      run.id.toLowerCase().includes(wanted)
+    );
+  });
+}
+
+// Evaluator ids in the order their marks appear, first seen first.
+export function markOrder(runs: readonly HistoryRun[]): string[] {
+  const order: string[] = [];
+  for (const run of runs) {
+    for (const mark of run.marks || []) {
+      if (!order.includes(mark.id)) {
+        order.push(mark.id);
+      }
+    }
+  }
+  return order;
+}
+
+export function runCountText(count: number): string {
+  return count === 1 ? "1 run" : String(count) + " runs";
+}
+
+// Page links stay inside the static page: the fragment names the view.
+export function runHref(id: string): string {
+  return "#run=" + encodeURIComponent(id);
+}
+
+export function compareHref(name: string): string {
+  return "#compare=" + encodeURIComponent(name);
+}
+
+export type HistoryRoute =
+  | { view: "history" }
+  | { view: "run"; id: string }
+  | { view: "compare"; trial: string };
+
+export function parseRoute(hash: string): HistoryRoute {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  const at = raw.indexOf("=");
+  if (at > 0) {
+    const key = raw.slice(0, at);
+    let value = "";
+    try {
+      value = decodeURIComponent(raw.slice(at + 1));
+    } catch {
+      return { view: "history" };
+    }
+    if (value !== "" && key === "run") {
+      return { view: "run", id: value };
+    }
+    if (value !== "" && key === "compare") {
+      return { view: "compare", trial: value };
+    }
+  }
+  return { view: "history" };
+}

@@ -1052,6 +1052,180 @@ a:hover {
   background: var(--bg-muted);
 }
 
+/* Run history. Marks reuse the evaluator pip colours, set inline. */
+.site-nav-here {
+  color: #f8fafc;
+}
+
+.history-span {
+  margin: -0.4rem 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.trial-names,
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trial-name-row,
+.history-row {
+  display: grid;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.trial-name-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.trial-name-row:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.history-row {
+  grid-template-columns: 5.6rem minmax(0, 1fr) 3.4rem 7.6rem auto;
+  font-size: 0.95rem;
+}
+
+.trial-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+
+.trial-suffix {
+  color: var(--link);
+  font-weight: 750;
+}
+
+.trial-name-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trial-meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.history-time,
+.history-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.history-time.is-missing {
+  font-style: italic;
+}
+
+.history-marks {
+  display: inline-flex;
+  gap: 0.25rem;
+  justify-self: end;
+}
+
+.history-marks.is-missing {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.history-mark.eval-pip {
+  position: static;
+  width: 1.05rem;
+  height: 1.05rem;
+  box-shadow: none;
+}
+
+/* The pass pip is navy on every theme; a teal ring keeps it visible on the
+   dark surface. */
+.history-mark.eval-pip.pip-PASS {
+  box-shadow: inset 0 0 0 1px rgba(100, 223, 199, 0.55);
+}
+
+.history-mark.eval-pip svg {
+  width: 0.66rem;
+  height: 0.66rem;
+}
+
+.history-verdict {
+  justify-self: start;
+}
+
+.compare-link,
+.view-report {
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.history-find {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.history-find label {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.history-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--text);
+}
+
+.history-find input:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.history-day {
+  margin: 1rem 0 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.history-empty {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
 @media (max-width: 720px) {
   .page-header {
     padding: 1.25rem 0 1.5rem;
@@ -1129,5 +1303,49 @@ a:hover {
     display: block;
     color: var(--muted);
     font-weight: 600;
+  }
+  .trial-name-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .trial-name-row .trial-name-cell {
+    grid-column: 1 / -1;
+  }
+
+  .trial-name-row .compare-link {
+    grid-column: 1;
+    grid-row: 2;
+    white-space: normal;
+  }
+
+  .trial-name-row .history-marks {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .history-row {
+    grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+  }
+
+  .history-row .trial-name {
+    grid-column: 2 / -1;
+  }
+
+  .history-row .history-marks {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .history-row .history-verdict {
+    grid-column: 2;
+  }
+
+  .history-find {
+    flex-wrap: wrap;
+  }
+
+  .history-find input {
+    flex-basis: 100%;
+    order: 3;
   }
 }
