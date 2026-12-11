@@ -748,10 +748,10 @@ function renderEvidence(entry: any, run: any): void {
 }
 
 // The saved run.json text, shown as stored. The page does not reformat it.
+// A details element starts closed. Show opens the stored text; Hide closes it.
 function renderStoredReport(manifestPath: string, stored: string): HTMLElement {
   const details = document.createElement("details");
   details.className = "card lossless";
-  details.open = true;
   const summary = document.createElement("summary");
   summary.textContent = "Full lossless report";
   details.appendChild(summary);
