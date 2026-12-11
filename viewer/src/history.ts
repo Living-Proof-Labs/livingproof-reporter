@@ -15,6 +15,8 @@ export interface HistoryRun {
   trial: string | null;
   verdict: string | null;
   startedAt: string | null;
+  // The stored provenance.completed_at from run.json, or null.
+  completedAt: string | null;
   // Null when the run's run.json could not be read. An empty list is a run
   // that stores no evaluators.
   marks: EvaluatorMark[] | null;
@@ -74,6 +76,17 @@ export function evaluatorMarks(run: unknown): EvaluatorMark[] {
   return marks;
 }
 
+function storedCompletedAt(run: unknown): string | null {
+  if (run === null || typeof run !== "object") {
+    return null;
+  }
+  const provenance = (run as { provenance?: unknown }).provenance;
+  if (provenance === null || typeof provenance !== "object") {
+    return null;
+  }
+  return text((provenance as { completed_at?: unknown }).completed_at);
+}
+
 export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
   const stored = (entry && typeof entry === "object" ? entry : {}) as {
     id?: unknown;
@@ -87,6 +100,7 @@ export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
     trial: entryTrialName(stored.trial),
     verdict: text(stored.verdict),
     startedAt: text(stored.started_at) ?? text(stored.startedAt),
+    completedAt: storedCompletedAt(run),
     marks: run === null ? null : evaluatorMarks(run),
   };
 }

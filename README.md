@@ -16,7 +16,7 @@ The viewer sources are in `viewer/`. `task viewer:build` writes the flat files u
 
 Reporter is the viewer for saved results. It reads `index.json` and each run's `run.json` at view time, finding files by role, evaluator and trial from its `artifacts`, so a viewer update also improves the display of runs it can read.
 
-When `index.json` lists more than one run, the page opens on a run history page: the trial names, then every run newest first by run id, grouped by the reader's day, each with its stored evaluator marks and verdict and a link to its report. The page fragment names the view (`#run=<id>` opens one run's report). An index with one run opens that run's report.
+When `index.json` lists more than one run, the page opens on a run history page: the trial names, then every run newest first by run id, grouped by the reader's day, each with its stored evaluator marks and verdict and a link to its report. Each trial name links to a Compare runs view for that name: a summary of its runs (pass rate from the stored verdicts, median trial time from the stored start and completion times, the latest run, findings from the stored evaluator results, a trend, and its repeat variants) and a sortable table with one row per run. The page fragment names the view (`#run=<id>` opens one run's report, `#compare=<trial name>` opens Compare runs). An index with one run opens that run's report.
 
 The Python wheel is how the Living Proof CLI, Report Action, and the candidate system test install Reporter. The viewer files are bundled in that wheel with the Python CLI plugin. The GitHub release tarball remains the built static files. Reporter is not an npm package.
 
