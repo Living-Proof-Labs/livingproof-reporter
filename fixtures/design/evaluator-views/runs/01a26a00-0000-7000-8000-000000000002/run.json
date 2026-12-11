@@ -1,0 +1,67 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000002",
+  "trial": {
+    "name": "example-lantern-fail"
+  },
+  "verdict": "FAIL",
+  "started_at": "2026-12-11T02:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T02:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "FAIL",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-lantern-fail.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-lantern-fail.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-lantern-fail/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-lantern-fail",
+      "path": "trials/example-lantern-fail/evidence-manifest/manifest.json",
+      "sha256": "fa6dc2a68b290e93703994cb1392263a59e8a6ec63a9c7fc579dfd4d2054f05c",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-lantern-fail.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-fail",
+      "path": "evaluators/example-lantern-check/example-lantern-fail.json",
+      "sha256": "52b05fd6eeb797c97940d81365240886520ffa93bf8c1289019b63f15d73b03b",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-lantern-fail.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-lantern-fail",
+      "path": "evaluators/example-path-check/example-lantern-fail.json",
+      "sha256": "b6c9ad9be79ea8d6679bb9a8995dc56f330a32fec9cf81a5e3c9219a6e736324",
+      "media_type": "application/json"
+    }
+  ]
+}

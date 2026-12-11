@@ -27,6 +27,7 @@ copied unchanged and stays separate from the system-test reports above.
 
 - <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
 - <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
+- <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
@@ -34,6 +35,12 @@ with its one evaluator result replaced by a fictional one. Gallery examples use
 made-up evaluators only (Example Path Check, Example Timing Check and Example
 Clearance Check), so they never read as output from a real evaluator.
 `fixtures/design/README.md` records that artifact and its checksums.
+
+The evaluator views example shows five runs of Example Lantern Check, a
+made-up evaluator that ships its own view: pass, fail and advisory variants, a
+timeline replayed with a slider, and a result told through images and a short
+clip. See [Evaluator views](evaluator-views.md) for how a view is shipped and
+loaded.
 
 The history example report opens on its run history page. It lists the trial
 names, then every fictional run newest first, grouped by day. Each run's View

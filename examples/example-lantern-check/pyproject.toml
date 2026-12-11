@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "example-lantern-check"
+version = "0.1.0"
+description = "Example data. A made-up reference evaluator view for the reporter. Never published."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+# Never published: this classifier makes PyPI refuse an upload.
+classifiers = ["Private :: Do Not Upload"]
+
+# The registration: evaluator id -> the package whose view/ folder is its view.
+[project.entry-points."livingproof.evaluator_views"]
+example-lantern-check = "example_lantern_check"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/example_lantern_check"]

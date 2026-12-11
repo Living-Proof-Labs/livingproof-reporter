@@ -44,6 +44,11 @@ wheels = [
 ]
 
 [[package]]
+name = "example-lantern-check"
+version = "0.1.0"
+source = { editable = "examples/example-lantern-check" }
+
+[[package]]
 name = "hatch-vcs"
 version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -119,6 +124,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "build" },
+    { name = "example-lantern-check" },
     { name = "hatch-vcs" },
     { name = "hatchling" },
     { name = "pytest" },
@@ -134,6 +140,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "build", specifier = ">=1.6.1" },
+    { name = "example-lantern-check", editable = "examples/example-lantern-check" },
     { name = "hatch-vcs", specifier = ">=0.5.0" },
     { name = "hatchling", specifier = ">=1.27.0" },
     { name = "pytest", specifier = ">=8.4.2" },

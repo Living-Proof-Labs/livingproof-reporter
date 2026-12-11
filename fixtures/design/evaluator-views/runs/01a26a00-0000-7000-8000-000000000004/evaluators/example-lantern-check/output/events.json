@@ -1,0 +1,47 @@
+{
+  "note": "Example data — fictional runs for design. Made-up events.",
+  "events": [
+    {
+      "t": 0.0,
+      "label": "Start at the gate",
+      "x": 8,
+      "y": 40
+    },
+    {
+      "t": 2.5,
+      "label": "Pass the North lamp",
+      "x": 22,
+      "y": 30
+    },
+    {
+      "t": 5.0,
+      "label": "Turn at the East lamp",
+      "x": 40,
+      "y": 18
+    },
+    {
+      "t": 7.5,
+      "label": "Cross the courtyard",
+      "x": 55,
+      "y": 24
+    },
+    {
+      "t": 10.0,
+      "label": "Pass the South lamp",
+      "x": 70,
+      "y": 34
+    },
+    {
+      "t": 12.5,
+      "label": "Reach the Tower lamp",
+      "x": 84,
+      "y": 20
+    },
+    {
+      "t": 15.0,
+      "label": "Stop at the made-up finish",
+      "x": 92,
+      "y": 12
+    }
+  ]
+}

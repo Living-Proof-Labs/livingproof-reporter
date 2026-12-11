@@ -37,6 +37,7 @@ import {
   type SortKey,
   type TrendPoint,
 } from "./compare";
+import { mountView, viewEntry, viewFiles } from "./views";
 import { closestEarlier, deltaText, sameYear, similarView, tileDay } from "./similar";
 import {
   integrityTrials,
@@ -496,11 +497,11 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
 
 // The frame around one evaluator panel does not know what fills it. This is
 // the one function that fills a panel body from the stored result, and it
-// returns the little the mark needs: title, verdict, icon and one line. Today
-// it draws the reporter's generic display of the stored fields. An
-// evaluator-shipped view, in a sandboxed frame with this display as the
-// fallback, can replace the body of this one function without changing the
-// row, the marks, the panel placement, or the keyboard handling.
+// returns the little the mark needs: title, verdict, icon and one line. When
+// the evaluator ships a view (see views.ts), the body is that view in a
+// sandboxed frame, with the generic display of the stored fields kept below it
+// as a closed "All stored fields" section. Otherwise the body is the generic
+// display.
 async function fillEvaluatorPanel(
   entry: any,
   run: any,
@@ -513,7 +514,12 @@ async function fillEvaluatorPanel(
     });
     return listed ? artifactLink(entry, listed) : null;
   };
+  // The generic display of every stored field. It is the whole body when the
+  // evaluator ships no view, and the fallback beside one when it does.
+  const generic = document.createElement("div");
+  generic.className = "eval-generic";
   let card: EvaluatorCard | null = null;
+  let firstResult: unknown = null;
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
     if (!artifact || artifact.role !== "evaluator-result") {
@@ -531,19 +537,57 @@ async function fillEvaluatorPanel(
       problem = (err as Error).message;
     }
     const shown = evaluatorCard(evaluator, result);
-    renderCard(shown, body, open);
+    renderCard(shown, generic, open);
     if (problem) {
-      addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
+      addText(generic, "evaluator-error", "Could not load the evaluator result: " + problem);
     }
     if (card === null) {
       card = shown;
+      firstResult = result;
     }
   }
   if (card === null) {
     card = evaluatorCard(evaluator, null);
-    renderCard(card, body, open);
+    renderCard(card, generic, open);
   }
+  const src = firstResult === null ? null : viewEntry(await loadViews(), evaluator.id);
+  if (src === null) {
+    body.appendChild(generic);
+    return card;
+  }
+  const fields = document.createElement("details");
+  fields.className = "eval-fields";
+  fields.open = true;
+  const label = document.createElement("summary");
+  label.textContent = "All stored fields";
+  fields.appendChild(label);
+  fields.appendChild(generic);
+  body.appendChild(fields);
+  mountView({
+    body: body,
+    fields: fields,
+    src: src,
+    title: card.title + " view",
+    result: firstResult,
+    files: viewFiles(run.artifacts || [], evaluator.id, card.inputs, function (artifact: any) {
+      return new URL(files.artifactUrl(entry, artifact), window.location.href).href;
+    }),
+  });
   return card;
+}
+
+// evaluators/views.json lists the views assemble copied. A report without it
+// has no views, and every panel uses the generic display.
+let viewsPromise: Promise<unknown> | null = null;
+
+function loadViews(): Promise<unknown> {
+  if (viewsPromise === null) {
+    viewsPromise = fetch("evaluators/views.json", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((record) => (record && typeof record === "object" ? record.views : null))
+      .catch(() => null);
+  }
+  return viewsPromise;
 }
 
 // The compact evaluator row inside Summary. Every evaluator starts collapsed.

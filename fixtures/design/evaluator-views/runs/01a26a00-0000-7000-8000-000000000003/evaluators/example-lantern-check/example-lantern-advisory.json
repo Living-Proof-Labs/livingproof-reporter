@@ -1,0 +1,60 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-lantern-check",
+    "version": "0.1.0",
+    "execution": "deterministic",
+    "display_name": "Example Lantern Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "b6f89ec48bafbc54abf4cdde548ffb07d9a3e85ddcce0ce3ca1d242fc1180441"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-11T03:00:00Z",
+    "completed_at": "2026-12-11T03:00:16Z"
+  },
+  "descriptor": {
+    "title": "Example Lantern Check",
+    "purpose": "Example data — fictional runs for design. A made-up evaluator that ships its own report view. It checks nothing.",
+    "version": "0.1.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "observation",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>",
+    "icon_accessible_name": "Example Lantern Check",
+    "findings": [],
+    "details_copy": "Example data — fictional runs for design. An advisory example: the made-up lamps could not be seen."
+  },
+  "payload": {
+    "kind": "lamps",
+    "note": "An advisory example: the made-up lamps could not be seen.",
+    "lamps": [
+      {
+        "label": "North lamp",
+        "state": "unknown"
+      },
+      {
+        "label": "East lamp",
+        "state": "unknown"
+      },
+      {
+        "label": "South lamp",
+        "state": "unknown"
+      },
+      {
+        "label": "West lamp",
+        "state": "unknown"
+      },
+      {
+        "label": "Tower lamp",
+        "state": "unknown"
+      }
+    ]
+  }
+}

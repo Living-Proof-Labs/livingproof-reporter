@@ -28,7 +28,13 @@ dev = [
     "build>=1.6.1",
     "hatchling>=1.27.0",
     "hatch-vcs>=0.5.0",
+    # Example data: a made-up evaluator that ships a report view. Installed in
+    # editable mode so assemble finds its view through the real registration.
+    "example-lantern-check",
 ]
+
+[tool.uv.sources]
+example-lantern-check = { path = "examples/example-lantern-check", editable = true }
 
 [tool.hatch.version]
 source = "vcs"

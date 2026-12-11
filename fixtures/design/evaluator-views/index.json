@@ -1,0 +1,49 @@
+{
+  "runs": [
+    {
+      "id": "01a26a00-0000-7000-8000-000000000001",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-lantern-pass"
+      },
+      "started_at": "2026-12-11T01:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000001/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000002",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-lantern-fail"
+      },
+      "started_at": "2026-12-11T02:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000002/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000003",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "example-lantern-advisory"
+      },
+      "started_at": "2026-12-11T03:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000003/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000004",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-lantern-replay"
+      },
+      "started_at": "2026-12-11T04:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000004/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000005",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-lantern-media"
+      },
+      "started_at": "2026-12-11T05:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000005/run.json"
+    }
+  ]
+}

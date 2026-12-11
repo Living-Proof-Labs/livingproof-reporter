@@ -25,6 +25,7 @@ SYSTEM_CASES = (
 GALLERY = (
     ("g1-hallway", "G1 hallway report", True),
     ("history-example", "History example report", True),
+    ("evaluator-views", "Evaluator views example report", True),
 )
 
 

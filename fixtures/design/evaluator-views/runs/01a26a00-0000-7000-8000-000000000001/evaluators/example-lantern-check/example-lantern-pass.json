@@ -1,0 +1,60 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-lantern-check",
+    "version": "0.1.0",
+    "execution": "deterministic",
+    "display_name": "Example Lantern Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "12ca8c8f1668714bd13b6f55f8f9de1822955ccd3fc4a0132cd777bba64c3760"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-11T01:00:00Z",
+    "completed_at": "2026-12-11T01:00:16Z"
+  },
+  "descriptor": {
+    "title": "Example Lantern Check",
+    "purpose": "Example data — fictional runs for design. A made-up evaluator that ships its own report view. It checks nothing.",
+    "version": "0.1.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>",
+    "icon_accessible_name": "Example Lantern Check",
+    "findings": [],
+    "success_copy": "Example data — fictional runs for design. All five made-up lamps were lit in this example."
+  },
+  "payload": {
+    "kind": "lamps",
+    "note": "All five made-up lamps were lit in this example.",
+    "lamps": [
+      {
+        "label": "North lamp",
+        "state": "lit"
+      },
+      {
+        "label": "East lamp",
+        "state": "lit"
+      },
+      {
+        "label": "South lamp",
+        "state": "lit"
+      },
+      {
+        "label": "West lamp",
+        "state": "lit"
+      },
+      {
+        "label": "Tower lamp",
+        "state": "lit"
+      }
+    ]
+  }
+}

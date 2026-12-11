@@ -1,0 +1,76 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000004",
+  "trial": {
+    "name": "example-lantern-replay"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-11T04:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T04:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-lantern-replay.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-lantern-replay.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-lantern-replay/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-lantern-replay",
+      "path": "trials/example-lantern-replay/evidence-manifest/manifest.json",
+      "sha256": "909a0ca2cc3e6b4334e7fa6bfec9a32f7df36b7c10b640a435912ef1821e5676",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/output/events.json",
+      "role": "evaluator-output",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-replay",
+      "path": "evaluators/example-lantern-check/output/events.json",
+      "sha256": "6cc6ee036cfcd89b2bdd17801569e1e72b675d6dfcf5be7ec1261c9b33281374",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-lantern-replay.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-replay",
+      "path": "evaluators/example-lantern-check/example-lantern-replay.json",
+      "sha256": "f09b2d4b230acf19708f0638c4c4fdfe9ba79cc2bf2b1411c013086eb7152dcb",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-lantern-replay.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-lantern-replay",
+      "path": "evaluators/example-path-check/example-lantern-replay.json",
+      "sha256": "13b4aef5cf4770b146656b25fc275120764e4dc736b064c5c5588ff5ee902109",
+      "media_type": "application/json"
+    }
+  ]
+}

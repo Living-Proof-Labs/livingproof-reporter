@@ -1,0 +1,103 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000005",
+  "trial": {
+    "name": "example-lantern-media"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-11T05:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T05:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-lantern-media.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-lantern-media.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-lantern-media/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-lantern-media",
+      "path": "trials/example-lantern-media/evidence-manifest/manifest.json",
+      "sha256": "2b0187926be446594044e9a80c233b64dd5998eb5b96d8e48bdaea0077cb2882",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/output/frame-1.png",
+      "role": "evaluator-output",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-lantern-check/output/frame-1.png",
+      "sha256": "ff6d860027d0b353a6b407a273984248a13e50066a5637ae828e0bf242e4ff40",
+      "media_type": "image/png"
+    },
+    {
+      "id": "evaluators/example-lantern-check/output/frame-2.png",
+      "role": "evaluator-output",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-lantern-check/output/frame-2.png",
+      "sha256": "4726194778b34d6bffaea3580cda198fc918bf656aeb5ab4d9c60745a88a4420",
+      "media_type": "image/png"
+    },
+    {
+      "id": "evaluators/example-lantern-check/output/frame-3.png",
+      "role": "evaluator-output",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-lantern-check/output/frame-3.png",
+      "sha256": "4a8f13ba5f6ac671cebd3e078592f02b7031068eca1049dc82d1d2869b600cfc",
+      "media_type": "image/png"
+    },
+    {
+      "id": "evaluators/example-lantern-check/output/clip.webm",
+      "role": "evaluator-output",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-lantern-check/output/clip.webm",
+      "sha256": "26b0380ffe77c4cefdcf34a1247dd5d6449581d8a3e4dabc3c2fcfbfa4ddeb0e",
+      "media_type": "video/webm"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-lantern-media.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-lantern-check/example-lantern-media.json",
+      "sha256": "24f16ff37c9d2b44d2fc937cca2cd3348e45945cdd0f7eabb70d4032bdc32b80",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-lantern-media.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-lantern-media",
+      "path": "evaluators/example-path-check/example-lantern-media.json",
+      "sha256": "4a752eb9bd9682807cf4c081f25f75df24cf37e263e374e9021b4247ce9f2deb",
+      "media_type": "application/json"
+    }
+  ]
+}

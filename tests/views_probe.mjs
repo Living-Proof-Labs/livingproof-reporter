@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: Apache-2.0
+// Opens assembled reports in headless Chrome and reports what evaluator views
+// do in their sandboxed frames: that the frame loads, gets its data, follows
+// the theme, and that the generic display takes over when there is no view or
+// the view fails. The browser start-up and clean-up are the same as in
+// rendered_probe.mjs. Needs no npm packages.
+// stdin: {"chrome": path, "profile": folder, "views": base URL of a report with
+//         views, "plain": base URL of the same results without views,
+//         "broken": base URL of a report whose view never starts,
+//         "replay": run id, "media": run id}
+// stdout: JSON facts read from the pages.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const input = JSON.parse(await new Promise((resolve) => {
+  let text = "";
+  process.stdin.on("data", (chunk) => (text += chunk));
+  process.stdin.on("end", () => resolve(text));
+}));
+
+// The test passes its own profile folder so it can remove it even if this
+// process is killed. Run by hand, the probe makes its own.
+const profile = input.profile || mkdtempSync(join(tmpdir(), "reporter-chrome-"));
+const chrome = spawn(input.chrome, [
+  "--headless=new",
+  "--no-sandbox",
+  "--disable-gpu",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--remote-debugging-port=0",
+  "--window-size=1280,900",
+  // Keep the sandboxed view frame in the page's process, so the probe can read
+  // it from the page's frame tree. The sandbox itself is unchanged.
+  "--disable-features=IsolateSandboxedIframes",
+  "--disable-site-isolation-trials",
+  "--user-data-dir=" + profile,
+  "about:blank",
+], { stdio: ["ignore", "ignore", "pipe"] });
+let chromeRunning = true;
+const chromeExited = new Promise((resolve) => chrome.once("exit", () => {
+  chromeRunning = false;
+  resolve();
+}));
+let socket = null;
+let shuttingDown = false;
+let timer = null;
+
+// Chrome keeps writing to its profile for a moment after it is told to stop,
+// so remove the folder only after Chrome has exited, and retry while it empties.
+function removeProfile() {
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    process.stderr.write("could not remove " + profile + ": " + error.message + "\n");
+  }
+}
+
+function waitForChrome(ms) {
+  return Promise.race([chromeExited, new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+// Every way out goes through here: close the socket, stop Chrome, wait for it
+// to exit, then remove the profile folder.
+async function shutdown(code, message) {
+  if (shuttingDown) return new Promise(() => {});
+  shuttingDown = true;
+  clearTimeout(timer);
+  try {
+    socket?.close();
+  } catch {
+    // The socket may never have opened.
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGTERM");
+    await waitForChrome(5000);
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGKILL");
+    await waitForChrome(2000);
+  }
+  removeProfile();
+  if (message) process.stderr.write(message + "\n");
+  process.exit(code);
+}
+
+// Stops the probe with a message. Await it: it never resolves.
+function fail(message) {
+  shutdown(1, message);
+  return new Promise(() => {});
+}
+
+// Last-chance cleanup if the process ends some other way.
+process.on("exit", () => {
+  if (chromeRunning) chrome.kill("SIGKILL");
+  removeProfile();
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => shutdown(1, "stopped by " + signal));
+}
+process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+
+timer = setTimeout(() => fail("timed out"), 45000);
+
+const browserUrl = await new Promise((resolve) => {
+  let text = "";
+  chrome.stderr.on("data", (chunk) => {
+    text += chunk;
+    const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
+    if (match) resolve(match[1]);
+  });
+  chrome.on("exit", () => {
+    if (!shuttingDown) fail("chrome exited: " + text);
+  });
+});
+const port = new URL(browserUrl).port;
+const target = await (await fetch("http://127.0.0.1:" + port + "/json/new?about:blank", { method: "PUT" })).json();
+socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  socket.onopen = resolve;
+  socket.onerror = reject;
+});
+let nextId = 0;
+const pending = new Map();
+socket.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message);
+    pending.delete(message.id);
+  }
+};
+function send(method, params = {}) {
+  const id = ++nextId;
+  socket.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve) => pending.set(id, resolve));
+}
+async function evaluate(expression) {
+  const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (reply.error || reply.result.exceptionDetails) {
+    return await fail("evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
+  }
+  return reply.result.result.value;
+}
+async function waitFor(selector) {
+  for (let i = 0; i < 200; i += 1) {
+    if (await evaluate("document.querySelectorAll(" + JSON.stringify(selector) + ").length > 0")) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await fail("never rendered " + selector);
+}
+
+
+const RUN_SELECTOR = "#run-detail .summary-head";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function openRun(base, id) {
+  await send("Page.navigate", { url: base + "index.html#run=" + encodeURIComponent(id) });
+  await sleep(300);
+  await waitFor(RUN_SELECTOR);
+}
+
+async function waitForExpression(expression, tries = 160) {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(expression)) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
+// The lantern panel and what the page shows in it.
+const lanternState = `(() => {
+  const panels = [...document.querySelectorAll("#run-detail .eval-tabpanel")];
+  const marks = [...document.querySelectorAll("#run-detail .eval-mark")];
+  const at = marks.findIndex((m) => m.getAttribute("aria-label").startsWith("Example Lantern Check"));
+  const other = marks.findIndex((m) => m.getAttribute("aria-label").startsWith("Example Path Check"));
+  const body = panels[at].querySelector(".eval-panel");
+  const frame = body.querySelector("iframe");
+  const fields = body.querySelector(":scope > .eval-fields");
+  const otherBody = panels[other].querySelector(".eval-panel");
+  return {
+    at, other,
+    state: body.dataset.view ?? null,
+    frame: frame === null ? null : {
+      sandbox: frame.getAttribute("sandbox"),
+      src: frame.getAttribute("src"),
+      title: frame.title,
+      height: frame.getBoundingClientRect().height,
+      width: frame.getBoundingClientRect().width,
+      panelWidth: body.getBoundingClientRect().width,
+    },
+    fieldsOpen: fields === null ? null : fields.open,
+    fieldsCard: fields === null ? false : fields.querySelector(".evaluator-card") !== null,
+    genericCard: body.querySelector(".evaluator-card") !== null,
+    genericText: (body.querySelector(".evaluator-card")?.textContent ?? "").length,
+    note: body.querySelector(".eval-view-note")?.textContent ?? null,
+    otherFrame: otherBody.querySelector("iframe") !== null,
+    otherCard: otherBody.querySelector(".evaluator-card") !== null,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  };
+})()`;
+
+async function openLantern() {
+  await evaluate(`(() => { const m = [...document.querySelectorAll("#run-detail .eval-mark")].find((m) => m.getAttribute("aria-label").startsWith("Example Lantern Check")); m.click(); return true; })()`);
+  await sleep(300);
+}
+
+// Code that runs inside the view's frame, in an isolated world, so the test
+// reads the frame's own document without the view's help.
+async function inFrame(expression) {
+  const tree = await send("Page.getFrameTree");
+  const children = tree.result.frameTree.childFrames || [];
+  const child = children.find((c) => c.frame.url.includes("/view/index.html"));
+  if (!child) return { missing: true };
+  const world = await send("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "probe" });
+  const reply = await send("Runtime.evaluate", {
+    expression, contextId: world.result.executionContextId, awaitPromise: true, returnByValue: true,
+  });
+  if (reply.error || reply.result.exceptionDetails) {
+    return await fail("frame evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
+  }
+  return reply.result.result.value;
+}
+
+await send("Page.enable");
+await send("Runtime.enable");
+
+// 1. A report with views: the replay run.
+await openRun(input.views, input.replay);
+const readyInTime = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="ready"]') !== null`);
+const closed = await evaluate(lanternState);
+await openLantern();
+const replay = { readyInTime, closed, opened: await evaluate(lanternState) };
+replay.frame = await inFrame(`(async () => {
+  const slider = document.querySelector('input[type="range"]');
+  const now = () => document.querySelector(".now")?.textContent ?? null;
+  const first = now();
+  slider.value = "3";
+  slider.dispatchEvent(new Event("input"));
+  const moved = now();
+  const style = document.documentElement.style;
+  // The frame is a sandbox without same origin: its origin is opaque and the
+  // page around it is out of reach.
+  let parentReachable = true;
+  try { void window.parent.document.title; } catch { parentReachable = false; }
+  // A file the reporter did not list for this view is refused; a listed one is passed.
+  const ask = (path, id) => new Promise((resolve) => {
+    const onReply = (event) => {
+      const m = event.data;
+      if (m && m.protocol === "livingproof-view/1" && m.type === "file" && m.id === id) {
+        window.removeEventListener("message", onReply);
+        resolve({ ok: m.ok, length: typeof m.text === "string" ? m.text.length : 0 });
+      }
+    };
+    window.addEventListener("message", onReply);
+    window.parent.postMessage({ protocol: "livingproof-view/1", type: "read", id, path }, "*");
+  });
+  return {
+    origin: self.origin,
+    parentReachable,
+    csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? null,
+    sliderMax: slider.max,
+    events: document.querySelectorAll(".events li").length,
+    first, moved,
+    current: document.querySelector(".events li.is-now")?.textContent ?? null,
+    surface: style.getPropertyValue("--surface"),
+    scheme: document.documentElement.dataset.scheme ?? null,
+    title: document.querySelector("h2")?.textContent ?? null,
+    refused: await ask("../../index.json", 9001),
+    otherRun: await ask("runs/01a26a00-0000-7000-8000-000000000005/run.json", 9002),
+    allowed: await ask("evaluators/example-lantern-check/output/events.json", 9003),
+  };
+})()`);
+replay.parentSurface = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`);
+// The theme follows the page.
+await evaluate(`document.getElementById("theme-dark").click(); true`);
+await sleep(300);
+replay.dark = await inFrame(`({ surface: document.documentElement.style.getPropertyValue("--surface"), scheme: document.documentElement.dataset.scheme })`);
+replay.darkParentSurface = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`);
+await evaluate(`document.getElementById("theme-light").click(); true`);
+// The narrow screen with the view open.
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+await sleep(400);
+replay.narrow = await evaluate(lanternState);
+await send("Emulation.clearDeviceMetricsOverride");
+
+// 2. The media run: images and a clip from the evaluator's output files.
+await openRun(input.views, input.media);
+await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="ready"]') !== null`);
+await openLantern();
+await sleep(500);
+const media = { opened: await evaluate(lanternState) };
+media.frame = await inFrame(`(async () => {
+  const video = document.querySelector("video");
+  for (let i = 0; i < 60 && video && video.readyState < 1; i += 1) await new Promise((r) => setTimeout(r, 50));
+  const images = [...document.querySelectorAll("figure img")];
+  for (let i = 0; i < 60 && !images.every((img) => img.complete); i += 1) await new Promise((r) => setTimeout(r, 50));
+  return {
+    images: images.length,
+    loaded: images.filter((img) => img.naturalWidth > 0).length,
+    captions: [...document.querySelectorAll("figcaption")].map((c) => c.textContent),
+    video: video === null ? null : { readyState: video.readyState, duration: video.duration, src: video.getAttribute("src") },
+  };
+})()`);
+
+// 3. The same results with no views: the generic display, no frame.
+await openRun(input.plain, input.replay);
+await sleep(500);
+await openLantern();
+const plain = await evaluate(lanternState);
+
+// 4. A view that never starts: after the time limit the generic display returns.
+await openRun(input.broken, input.replay);
+await openLantern();
+const brokenEarly = await evaluate(lanternState);
+const fellBack = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="fallback"]') !== null`, 200);
+const broken = { early: brokenEarly, fellBack, after: await evaluate(lanternState) };
+
+process.stdout.write(JSON.stringify({ replay, media, plain, broken }));
+await shutdown(0);

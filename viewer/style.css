@@ -1821,3 +1821,38 @@ a.sim-tile:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* An evaluator's own view, in a sandboxed frame. Its height follows what the
+   view reports. The generic display of the stored fields stays below it. */
+.eval-view {
+  display: block;
+  width: 100%;
+  min-height: 5rem;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
+
+.eval-fields {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+
+.eval-fields > summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+[data-view="loading"] > .eval-fields > summary,
+[data-view="fallback"] > .eval-fields > summary {
+  display: none;
+}
+
+.eval-view-note {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}

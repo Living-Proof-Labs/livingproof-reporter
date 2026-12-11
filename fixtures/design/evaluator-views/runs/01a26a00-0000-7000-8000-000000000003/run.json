@@ -1,0 +1,67 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000003",
+  "trial": {
+    "name": "example-lantern-advisory"
+  },
+  "verdict": "INCONCLUSIVE",
+  "started_at": "2026-12-11T03:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T03:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "INCONCLUSIVE",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-lantern-advisory.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-lantern-advisory.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-lantern-advisory/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-lantern-advisory",
+      "path": "trials/example-lantern-advisory/evidence-manifest/manifest.json",
+      "sha256": "b6f89ec48bafbc54abf4cdde548ffb07d9a3e85ddcce0ce3ca1d242fc1180441",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-lantern-advisory.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-advisory",
+      "path": "evaluators/example-lantern-check/example-lantern-advisory.json",
+      "sha256": "78efb90ac794b719cea93fd35efd4a2a8265cf688b38e86fcfbe558d2dc5f887",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-lantern-advisory.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-lantern-advisory",
+      "path": "evaluators/example-path-check/example-lantern-advisory.json",
+      "sha256": "3497208e44482497edfdb38640112f9b3055dfb9190bfb9a5b6b58b46e39e3fe",
+      "media_type": "application/json"
+    }
+  ]
+}
