@@ -443,6 +443,28 @@
 	function plural(count, singular, pluralWord) {
 		return String(count) + " " + (count === 1 ? singular : pluralWord);
 	}
+	function countedFindings(results) {
+		if (results.length === 0) return {
+			findings: 0,
+			loaded: false
+		};
+		let findings = 0;
+		let loaded = true;
+		for (const result of results) if (result.loaded) findings += result.findings;
+		else loaded = false;
+		return {
+			findings,
+			loaded
+		};
+	}
+	function satisfactionFromLoads(loads) {
+		const counts = [];
+		for (const load of loads) {
+			if (!load.loaded) return null;
+			counts.push(load.findings);
+		}
+		return satisfactionLine(counts);
+	}
 	function satisfactionLine(findingCounts) {
 		if (findingCounts.length === 0) return null;
 		let troubled = 0;
@@ -923,20 +945,20 @@
 	}
 	async function fillEvaluatorPanel(entry, run, evaluator, panel) {
 		let card = null;
-		let findings = 0;
-		let loaded = true;
-		let saw = false;
+		const results = [];
 		for (const id of evaluator.artifacts || []) {
 			const artifact = files.artifactById(run, id);
 			if (artifact && artifact.role === "evaluator-result") {
-				saw = true;
 				const outcome = await renderEvaluatorResult(entry, artifact, evaluator, panel);
 				if (card === null) card = outcome.card;
-				if (outcome.loaded) findings += outcome.card.findings.length;
-				else loaded = false;
+				results.push({
+					findings: outcome.card.findings.length,
+					loaded: outcome.loaded
+				});
 			}
 		}
-		if (!saw || card === null) {
+		const counted = countedFindings(results);
+		if (card === null) {
 			card = evaluatorCard(evaluator, null);
 			renderCard(card, panel);
 			return {
@@ -947,8 +969,8 @@
 		}
 		return {
 			card,
-			findings,
-			loaded
+			findings: counted.findings,
+			loaded: counted.loaded
 		};
 	}
 	async function renderEvaluators(entry, run, section) {
@@ -971,8 +993,7 @@
 		section.appendChild(block);
 		const tabs = [];
 		const panelEls = [];
-		const counts = [];
-		let known = true;
+		const loads = [];
 		let chosen = -1;
 		function select(index) {
 			chosen = chosen === index ? -1 : index;
@@ -990,8 +1011,10 @@
 			panel.setAttribute("role", "tabpanel");
 			panel.hidden = true;
 			const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-			if (outcome.loaded) counts.push(outcome.findings);
-			else known = false;
+			loads.push({
+				findings: outcome.findings,
+				loaded: outcome.loaded
+			});
 			const tab = evaluatorMark(outcome.card, index, panel.id);
 			panel.setAttribute("aria-labelledby", tab.id);
 			tab.setAttribute("aria-selected", "false");
@@ -1007,7 +1030,7 @@
 			row.appendChild(tab);
 			panels.appendChild(panel);
 		}
-		const line = known ? satisfactionLine(counts) : null;
+		const line = satisfactionFromLoads(loads);
 		if (line) {
 			const note = document.createElement("p");
 			note.className = line.quiet ? "callout-ok" : "callout-headline";

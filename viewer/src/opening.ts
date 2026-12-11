@@ -63,6 +63,42 @@ function plural(count: number, singular: string, pluralWord: string): string {
 // "All {n} evaluators are satisfied." A result with findings uses that
 // report's problem count, with ordinary English plurals. An empty list
 // means the run stored no evaluators.
+export interface LoadedFindings {
+  findings: number;
+  loaded: boolean;
+}
+
+// One evaluator may store more than one result. Each result contributes the
+// finding count the page already accepted. A result that did not load keeps
+// that evaluator off the satisfaction line.
+export function countedFindings(results: readonly LoadedFindings[]): LoadedFindings {
+  if (results.length === 0) {
+    return { findings: 0, loaded: false };
+  }
+  let findings = 0;
+  let loaded = true;
+  for (const result of results) {
+    if (result.loaded) {
+      findings += result.findings;
+    } else {
+      loaded = false;
+    }
+  }
+  return { findings, loaded };
+}
+
+// No line when any evaluator did not load. Otherwise the stored finding counts.
+export function satisfactionFromLoads(loads: readonly LoadedFindings[]): SatisfactionLine | null {
+  const counts: number[] = [];
+  for (const load of loads) {
+    if (!load.loaded) {
+      return null;
+    }
+    counts.push(load.findings);
+  }
+  return satisfactionLine(counts);
+}
+
 export function satisfactionLine(findingCounts: readonly number[]): SatisfactionLine | null {
   if (findingCounts.length === 0) {
     return null;

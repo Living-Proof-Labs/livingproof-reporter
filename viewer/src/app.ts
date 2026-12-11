@@ -7,7 +7,7 @@ import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
-import { openingTime, openingTitle, satisfactionLine } from "./opening";
+import { countedFindings, openingTime, openingTitle, satisfactionFromLoads } from "./opening";
 import { originPieces, storedTimeText } from "./time";
 import {
   integrityTrials,
@@ -477,30 +477,24 @@ async function fillEvaluatorPanel(
   panel: HTMLElement,
 ): Promise<{ card: EvaluatorCard; findings: number; loaded: boolean }> {
   let card: EvaluatorCard | null = null;
-  let findings = 0;
-  let loaded = true;
-  let saw = false;
+  const results: { findings: number; loaded: boolean }[] = [];
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
     if (artifact && artifact.role === "evaluator-result") {
-      saw = true;
       const outcome = await renderEvaluatorResult(entry, artifact, evaluator, panel);
       if (card === null) {
         card = outcome.card;
       }
-      if (outcome.loaded) {
-        findings += outcome.card.findings.length;
-      } else {
-        loaded = false;
-      }
+      results.push({ findings: outcome.card.findings.length, loaded: outcome.loaded });
     }
   }
-  if (!saw || card === null) {
+  const counted = countedFindings(results);
+  if (card === null) {
     card = evaluatorCard(evaluator, null);
     renderCard(card, panel);
     return { card: card, findings: 0, loaded: false };
   }
-  return { card: card, findings: findings, loaded: loaded };
+  return { card: card, findings: counted.findings, loaded: counted.loaded };
 }
 
 // One circular mark per stored evaluator: the stored icon, the title, and a
@@ -530,8 +524,7 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
   section.appendChild(block);
   const tabs: HTMLButtonElement[] = [];
   const panelEls: HTMLElement[] = [];
-  const counts: number[] = [];
-  let known = true;
+  const loads: { findings: number; loaded: boolean }[] = [];
   let chosen = -1;
 
   function select(index: number): void {
@@ -551,11 +544,7 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
     panel.setAttribute("role", "tabpanel");
     panel.hidden = true;
     const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-    if (outcome.loaded) {
-      counts.push(outcome.findings);
-    } else {
-      known = false;
-    }
+    loads.push({ findings: outcome.findings, loaded: outcome.loaded });
     const tab = evaluatorMark(outcome.card, index, panel.id);
     panel.setAttribute("aria-labelledby", tab.id);
     tab.setAttribute("aria-selected", "false");
@@ -571,7 +560,7 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
     row.appendChild(tab);
     panels.appendChild(panel);
   }
-  const line = known ? satisfactionLine(counts) : null;
+  const line = satisfactionFromLoads(loads);
   if (line) {
     const note = document.createElement("p");
     note.className = line.quiet ? "callout-ok" : "callout-headline";

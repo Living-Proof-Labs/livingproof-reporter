@@ -16,10 +16,10 @@ PASS = ROOT / "fixtures" / "system-test" / "pass"
 pytestmark = pytest.mark.usefixtures("node")
 
 
-def _open(run: dict | None, started_at: object, finding_counts: list[int]) -> dict:
+def _page(payload: dict) -> dict:
     done = subprocess.run(
         ["node", "--experimental-strip-types", str(PROBE)],
-        input=json.dumps({"run": run, "time": started_at, "findingCounts": finding_counts}),
+        input=json.dumps(payload),
         capture_output=True,
         text=True,
         check=False,
@@ -28,18 +28,14 @@ def _open(run: dict | None, started_at: object, finding_counts: list[int]) -> di
     return json.loads(done.stdout)
 
 
+def _open(run: dict | None, started_at: object, finding_counts: list[int]) -> dict:
+    return _page({"run": run, "time": started_at, "findingCounts": finding_counts})
+
+
 def _run(store: Path) -> dict:
     index = json.loads((store / "index.json").read_text(encoding="utf-8"))
     manifest = index["runs"][0]["manifest"]
     return json.loads((store / manifest).read_text(encoding="utf-8"))
-
-
-def _finding_count(result: dict) -> int:
-    descriptor = result.get("descriptor")
-    findings = descriptor.get("findings") if isinstance(descriptor, dict) else None
-    if not isinstance(findings, list):
-        return 0
-    return sum(1 for item in findings if isinstance(item, dict) and item.get("text"))
 
 
 def test_the_opening_uses_the_stored_name_and_start_time():
@@ -87,10 +83,15 @@ def test_the_satisfaction_line_counts_stored_findings():
     hallway = _run(G1)
     result_path = G1 / "runs" / hallway["id"] / hallway["evaluators"][0]["artifacts"][0]
     result = json.loads(result_path.read_text(encoding="utf-8"))
-    count = _finding_count(result)
-    assert count == 7
-    problems = _open(hallway, hallway["started_at"], [count])
-    assert problems["line"] == {
+    counted = _page({"card": {"evaluator": hallway["evaluators"][0], "result": result}})
+    assert counted["cardFindings"] == 7
+    page_count = _page({"results": [{"findings": counted["cardFindings"], "loaded": True}]})
+    assert page_count["counted"] == {"findings": 7, "loaded": True}
+    problems = _page(
+        {"loads": [page_count["counted"]], "run": hallway, "time": hallway["started_at"]}
+    )
+    assert problems["line"] is None
+    assert problems["fromLoads"] == {
         "quiet": False,
         "text": "1 evaluator reported 7 problems.",
     }
@@ -100,9 +101,48 @@ def test_the_satisfaction_line_counts_stored_findings():
             encoding="utf-8"
         )
     )
-    assert _finding_count(passed_result) == 0
-    assert _open(passed, passed.get("started_at"), [0])["line"]["text"] == (
-        "The evaluator is satisfied."
+    passed_count = _page({"card": {"evaluator": passed["evaluators"][0], "result": passed_result}})
+    assert passed_count["cardFindings"] == 0
+    assert _page({"loads": [{"findings": passed_count["cardFindings"], "loaded": True}]})[
+        "fromLoads"
+    ]["text"] == ("The evaluator is satisfied.")
+
+
+def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
+    hallway = _run(G1)
+    result = json.loads(
+        (G1 / "runs" / hallway["id"] / hallway["evaluators"][0]["artifacts"][0]).read_text(
+            encoding="utf-8"
+        )
+    )
+    stored = _page({"card": {"evaluator": hallway["evaluators"][0], "result": result}})
+    assert stored["cardFindings"] == 7
+    missed = _page({"loads": [{"findings": stored["cardFindings"], "loaded": False}]})
+    assert missed["fromLoads"] is None
+    quiet_missed = _page({"loads": [{"findings": 0, "loaded": False}]})
+    assert quiet_missed["fromLoads"] is None
+    partial = _page(
+        {
+            "results": [
+                {"findings": stored["cardFindings"], "loaded": True},
+                {"findings": 3, "loaded": False},
+            ]
+        }
+    )
+    assert partial["counted"]["findings"] == 7
+    assert partial["counted"]["loaded"] is False
+    assert _page({"loads": [partial["counted"]]})["fromLoads"] is None
+    summed = _page(
+        {
+            "results": [
+                {"findings": stored["cardFindings"], "loaded": True},
+                {"findings": 3, "loaded": True},
+            ]
+        }
+    )
+    assert summed["counted"] == {"findings": 10, "loaded": True}
+    assert _page({"loads": [summed["counted"]]})["fromLoads"]["text"] == (
+        "1 evaluator reported 10 problems."
     )
 
 
@@ -142,7 +182,9 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'className = "evaluators-label"' in text
         assert 'textContent = "Evaluators"' in text
         assert 'className = line.quiet ? "callout-ok" : "callout-headline"' in text
-        assert "satisfactionLine" in text
+        assert "satisfactionFromLoads" in text
+        assert "countedFindings" in text
+        assert "outcome.card.findings.length" in text
         assert "chosen = -1" in text
         assert "panel.hidden = true" in text
         assert "chosen === index ? -1 : index" in text
