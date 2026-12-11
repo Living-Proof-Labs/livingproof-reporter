@@ -163,6 +163,8 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert "text-transform: uppercase" in text
         assert ".callout-ok" in text
         assert ".callout-headline" in text
+        assert "border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));" in text
+        assert "border: 1px solid transparent" not in text
     assert "The evaluator is satisfied." in helper
     assert "All " in helper
     assert "evaluators are satisfied." in helper

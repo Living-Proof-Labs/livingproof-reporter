@@ -643,9 +643,9 @@ a:hover {
   gap: 0.28rem;
   margin: 0;
   padding: 0.55rem 0.45rem 0.5rem;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));
   border-radius: 0.65rem;
-  background: transparent;
+  background: color-mix(in srgb, var(--link) 9%, var(--surface));
   color: inherit;
   font: inherit;
   letter-spacing: normal;
@@ -655,18 +655,18 @@ a:hover {
 }
 
 .eval-mark:hover {
-  background: color-mix(in srgb, var(--bg-muted) 85%, var(--surface));
-  border-color: var(--border);
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--link) 85%, var(--border));
 }
 
 .eval-mark[aria-selected="true"] {
-  background: color-mix(in srgb, var(--link) 9%, var(--surface));
-  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  background: color-mix(in srgb, var(--link) 16%, var(--surface));
+  border-color: var(--link);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
 }
 
 .eval-mark[aria-selected="true"]:hover {
-  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  border-color: var(--link);
 }
 
 .eval-mark:focus-visible {
