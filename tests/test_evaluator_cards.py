@@ -25,6 +25,8 @@ CARD_FIELDS = {
     "scenarioVerdict",
     "scenarioSummary",
     "origin",
+    "line",
+    "inputs",
 }
 
 DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
@@ -449,7 +451,6 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     fact_wrap = ".fact-label,\n.fact-detail {\n  margin: 0;\n  overflow-wrap: anywhere;\n}"
     origin = ".evaluator-id,\n.evaluator-origin {\n  margin-top: 0.15rem;\n  font-size: 0.85rem;\n}"
     origin_wrap = (
-        ".verdict-trial,\n"
         ".evaluator-id,\n"
         ".evaluator-origin {\n"
         "  margin: 0;\n"
@@ -466,7 +467,8 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     for text in (app, page):
         assert 'className = "eval-row"' in text
-        assert 'className = "eval-mark"' in text
+        assert 'mark.className = "eval-mark"' in text
+        assert 'document.createElement("summary")' in text
         assert 'className = "eval-face"' in text
         assert 'className = "eval-name"' in text
         assert "eval-pip" in text
@@ -487,7 +489,7 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     for text in (style, source):
         assert face in text
         assert ".eval-pip.pip-INCONCLUSIVE" in text
-        assert ".eval-panel[hidden]" in text
+        assert ".eval-tabpanel[hidden]" in text
     wrap = ".meta-table td,\n.card a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
     column = ".report > .card,\n.report-cards,\n.report-cards > .card {\n  min-width: 0;\n}"
     for text in (style, source):
@@ -495,3 +497,26 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
         assert "minmax(260px, 1fr) minmax(0, 2fr)" not in text
         assert column in text
         assert wrap in text
+
+
+def test_the_card_keeps_the_evaluator_line_and_the_files_it_read():
+    history = ROOT / "fixtures" / "design" / "history-example"
+    run_id = "01a257b4-5208-7ea2-9d26-934b484e73cf"
+    run = json.loads((history / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
+    failed = next(item for item in run["evaluators"] if item["verdict"] == "FAIL")
+    result = json.loads(
+        (history / "runs" / run_id / failed["artifacts"][0]).read_text(encoding="utf-8")
+    )
+    card = _card(failed, result)
+    # A failed result's line is its first stored finding, word for word.
+    assert card["line"] == result["descriptor"]["findings"][0]["text"]
+    assert card["inputs"]
+    assert all(set(item) == {"role", "uri", "sha256"} for item in card["inputs"])
+    assert [item["uri"] for item in card["inputs"]] == [item["uri"] for item in result["inputs"]]
+    quiet = next(item for item in run["evaluators"] if item["verdict"] == "PASS")
+    quiet_result = json.loads(
+        (history / "runs" / run_id / quiet["artifacts"][0]).read_text(encoding="utf-8")
+    )
+    assert _card(quiet, quiet_result)["line"] == quiet_result["descriptor"]["success_copy"]
+    assert _card(quiet, None)["line"] is None
+    assert _card(quiet, None)["inputs"] == []

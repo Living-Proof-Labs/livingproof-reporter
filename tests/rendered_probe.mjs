@@ -3,7 +3,8 @@
 // history and compare pages show. Uses Node's built-in WebSocket and the
 // Chrome DevTools protocol, so it needs no npm packages.
 // stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/",
-//         "trial": name, "filter": text, "run": optional run id to open}
+//         "trial": name, "filter": text, "run": optional run id to open,
+//         "lone": optional run id whose trial name no other run shares}
 // stdout: JSON facts read from the rendered page.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -204,15 +205,18 @@ await evaluate(`location.hash = "#history"; true`);
 await waitFor(".history-row");
 const back = await evaluate(`({ title: document.querySelector(".page-header h1").textContent, rows: document.querySelectorAll(".history-row").length })`);
 
+// A card's title: its heading, or the summary line of a collapsed card.
+const cardTitle = "((c) => (c.querySelector(':scope > h2') || c.querySelector(':scope > summary'))?.textContent.trim())";
+
 // One run page, with its Run details card, and the in-page Evidence link.
 let run = null;
 if (input.run) {
   await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.run))}; true`);
   await waitFor("#run-detail #evidence");
   const card = await evaluate(`(() => {
-    const cards = [...document.querySelectorAll("#run-detail > section.card")];
-    const details = cards.find((c) => c.querySelector("h2")?.textContent.trim() === "Run details");
-    if (!details) return { order: cards.map((c) => c.querySelector("h2")?.textContent.trim()), found: false };
+    const cards = [...document.querySelectorAll("#run-detail > .card")];
+    const details = cards.find((c) => ${cardTitle}(c) === "Run details");
+    if (!details) return { order: cards.map(${cardTitle}), found: false };
     const rows = {};
     for (const tr of details.querySelectorAll("table.meta-table tr")) {
       const th = tr.querySelector("th");
@@ -228,7 +232,7 @@ if (input.run) {
     const pill = details.querySelector(".trial-suffix");
     return {
       found: true,
-      order: cards.map((c) => c.querySelector("h2")?.textContent.trim()),
+      order: cards.map(${cardTitle}),
       rows,
       pill: pill === null ? null : pill.textContent,
       pillInName: pill !== null && pill.closest("td") === details.querySelector("tr td"),
@@ -254,19 +258,173 @@ if (input.run) {
   const after = await evaluate(`(() => {
     const evidence = document.getElementById("evidence");
     const heading = evidence === null ? null : evidence.querySelector("h2");
-    const cards = [...document.querySelectorAll("#run-detail > section.card")];
+    const cards = [...document.querySelectorAll("#run-detail > .card")];
     return {
       hash: location.hash,
       hashChanges: window.__hashChanges,
       title: document.querySelector(".page-header h1").textContent,
       historyRows: document.querySelectorAll(".history-row").length,
-      runDetails: cards.some((c) => c.querySelector("h2")?.textContent.trim() === "Run details"),
+      runDetails: cards.some((c) => ${cardTitle}(c) === "Run details"),
       scrollY: window.scrollY,
       evidenceTop: evidence === null ? null : Math.round(evidence.getBoundingClientRect().top),
       focusIsEvidenceHeading: heading !== null && document.activeElement === heading,
     };
   })()`);
-  run = { card, before, after };
+  // The evaluator row and the Similar runs card, as the page draws them.
+  // Reads the page the way a person would: first at rest, then by pointer,
+  // then by keyboard.
+  const keys = {
+    ArrowRight: { code: "ArrowRight", vk: 39 },
+    ArrowLeft: { code: "ArrowLeft", vk: 37 },
+    Home: { code: "Home", vk: 36 },
+    End: { code: "End", vk: 35 },
+    Enter: { code: "Enter", vk: 13, text: "\r" },
+    " ": { code: "Space", vk: 32, text: " " },
+  };
+  async function press(name) {
+    const k = keys[name];
+    const base = { key: name, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk };
+    await send("Input.dispatchKeyEvent", { type: "keyDown", ...base, ...(k.text ? { text: k.text } : {}) });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  const evaluatorState = `(() => {
+    const marks = [...document.querySelectorAll("#run-detail .eval-mark")];
+    const panels = [...document.querySelectorAll("#run-detail .eval-tabpanel")];
+    const disclosures = [...document.querySelectorAll("#run-detail .eval-disclosure")];
+    const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
+    const card = document.querySelector("#run-detail .evaluators").closest(".card");
+    const openAt = disclosures.findIndex((d) => d.open);
+    return {
+      count: marks.length,
+      selected: marks.map((m) => m.getAttribute("aria-selected")),
+      tabindex: marks.map((m) => m.tabIndex),
+      roles: marks.map((m) => m.getAttribute("role")),
+      names: marks.map((m) => m.getAttribute("aria-label")),
+      controls: marks.map((m) => m.getAttribute("aria-controls")),
+      markIds: marks.map((m) => m.id),
+      panelIds: panels.map((p) => p.id),
+      labelledby: panels.map((p) => p.getAttribute("aria-labelledby")),
+      panelRoles: panels.map((p) => p.getAttribute("role")),
+      open: disclosures.map((d) => d.open),
+      groups: [...new Set(disclosures.map((d) => d.getAttribute("name")))],
+      hidden: panels.map((p) => p.hidden),
+      shown: panels.map((p) => p.getBoundingClientRect().height > 0),
+      panelTextLengths: panels.map((p) => p.textContent.trim().length),
+      focus: marks.indexOf(document.activeElement),
+      listRole: document.querySelector("#run-detail .eval-row").getAttribute("role"),
+      inSummary: document.querySelector("#run-detail .evaluators").closest(".card").querySelector(":scope > h2").textContent.trim(),
+      markLines: marks.map((m) => m.querySelector(".eval-line")?.textContent ?? null),
+      panelBox: openAt < 0 ? null : box(panels[openAt]),
+      rowBox: box(document.querySelector("#run-detail .eval-row")),
+      cardBox: box(card),
+      markBoxes: marks.map(box),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  })()`;
+  const texts = await evaluate(`(() => {
+    const text = document.getElementById("run-detail").textContent;
+    return {
+      satisfied: /evaluators? (is|are) satisfied/i.test(text),
+      noProblems: text.includes("No problems reported by this evaluator"),
+      callouts: document.querySelectorAll("#run-detail .callout-ok, #run-detail .callout-headline, #run-detail .verdict-banner").length,
+      summaryVerdict: document.querySelector("#run-detail .summary-verdict .badge")?.textContent ?? null,
+      runTitle: document.querySelector("#run-detail .summary-head .run-title")?.textContent ?? null,
+      provenanceOpen: [...document.querySelectorAll("#run-detail > details.card")].map((d) => ({ title: d.querySelector(":scope > summary").textContent.trim(), open: d.open, textLength: d.textContent.trim().length })),
+      provenanceRows: [...document.querySelectorAll("#run-detail > details.provenance th")].map((th) => th.textContent.trim()).slice(0, 3),
+    };
+  })()`);
+  const atRest = await evaluate(evaluatorState);
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[0].click(); true`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const openedFirst = await evaluate(evaluatorState);
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[1].click(); true`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const openedSecond = await evaluate(evaluatorState);
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[1].click(); true`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const closedAgain = await evaluate(evaluatorState);
+  // Keyboard: arrows move focus without opening; Enter and Space open.
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[0].focus(); true`);
+  const keyboard = { start: await evaluate(evaluatorState) };
+  await press("ArrowRight");
+  keyboard.right = await evaluate(evaluatorState);
+  await press("End");
+  keyboard.end = await evaluate(evaluatorState);
+  await press("ArrowRight");
+  keyboard.wrap = await evaluate(evaluatorState);
+  await press("ArrowLeft");
+  keyboard.leftWrap = await evaluate(evaluatorState);
+  await press("Home");
+  keyboard.home = await evaluate(evaluatorState);
+  await press("Enter");
+  keyboard.enter = await evaluate(evaluatorState);
+  await press("ArrowRight");
+  keyboard.afterEnter = await evaluate(evaluatorState);
+  await press(" ");
+  keyboard.space = await evaluate(evaluatorState);
+  await press("Enter");
+  keyboard.closeByKey = await evaluate(evaluatorState);
+
+  // Open one panel, then read the Similar runs card.
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[0].click(); true`);
+  const similar = await evaluate(`(() => {
+    const cards = [...document.querySelectorAll("#run-detail > .card")];
+    const card = cards.find((c) => ${cardTitle}(c) === "Similar runs");
+    if (!card) return { found: false, order: cards.map(${cardTitle}) };
+    return {
+      found: true,
+      line: card.querySelector(".sim-line").textContent,
+      labels: [...card.querySelectorAll("th")].map((th) => th.textContent.trim()),
+      rows: Object.fromEntries([...card.querySelectorAll("tr")].map((tr) => [tr.querySelector("th").textContent.trim(), tr.querySelector("td").textContent])),
+      links: [...card.querySelectorAll("a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href"), label: a.getAttribute("aria-label") })),
+      tiles: [...card.querySelectorAll(".sim-strip li > *")].map((t) => ({
+        tag: t.tagName, href: t.getAttribute("href"), label: t.getAttribute("aria-label"),
+        current: t.getAttribute("aria-current"), fail: t.classList.contains("is-fail"), tag_text: t.querySelector(".sim-tag").textContent,
+      })),
+      stripLabel: card.querySelector(".sim-label").textContent,
+      cardWidth: card.getBoundingClientRect().width,
+      scrollWidth: document.documentElement.scrollWidth,
+    };
+  })()`);
+  // The narrow screen: nothing scrolls sideways, and the marks share the width.
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const narrowOpen = await evaluate(evaluatorState);
+  const narrowSimilar = await evaluate(`(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, stripRight: Math.max(...[...document.querySelectorAll("#run-detail .sim-tile")].map((t) => t.getBoundingClientRect().right)) }))()`);
+  await evaluate(`document.querySelectorAll("#run-detail .eval-mark")[0].click(); true`);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const narrowClosed = await evaluate(evaluatorState);
+  await send("Emulation.clearDeviceMetricsOverride");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+
+  // The links in the card go to the other runs and to the compare view.
+  const hrefs = similar.found ? similar.tiles.filter((t) => t.href).map((t) => t.href) : [];
+  const followed = {};
+  if (hrefs.length > 0) {
+    await evaluate(`document.querySelector("#run-detail .sim-strip a.sim-tile").click(); true`);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    followed.run = await evaluate(`({ hash: location.hash, title: document.querySelector("#run-detail .summary-head .run-title")?.textContent ?? null, header: document.querySelector(".page-header h1").textContent })`);
+    await evaluate(`[...document.querySelectorAll("#run-detail .similar-runs a")].find((a) => a.getAttribute("href").startsWith("#compare=") && a.textContent.startsWith("Compare all")).click(); true`);
+    await waitFor(".compare-table tbody tr");
+    followed.compare = await evaluate(`({ hash: location.hash, header: document.querySelector(".page-header h1").textContent, name: document.querySelector(".compare-name").textContent })`);
+  }
+
+  // A run whose trial name no other run shares gets no Similar runs card.
+  let lone = null;
+  if (input.lone) {
+    await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.lone))}; true`);
+    await waitFor("#run-detail .summary-head");
+    lone = await evaluate(`(() => {
+      const cards = [...document.querySelectorAll("#run-detail > .card")];
+      return { order: cards.map(${cardTitle}), similar: cards.some((c) => ${cardTitle}(c) === "Similar runs") };
+    })()`);
+  }
+  run = {
+    card, before, after, texts, atRest, openedFirst, openedSecond, closedAgain, keyboard,
+    similar, narrowOpen, narrowSimilar, narrowClosed, followed, lone,
+  };
 }
 
 process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run }));

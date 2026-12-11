@@ -2,12 +2,12 @@
 // Browser page for the static viewer. Loaded after run-files.js, which sets
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
-import { evaluatorCard, type EvaluatorCard, type EvaluatorFact } from "./cards";
+import { evaluatorCard, type EvaluatorCard, type EvaluatorFact, type EvaluatorInput } from "./cards";
 import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
-import { countedFindings, openingTime, openingTitle, satisfactionFromLoads } from "./opening";
+import { countedFindings, openingTime, openingTitle } from "./opening";
 import { originPieces, storedClockText, storedDayText, storedTimeText } from "./time";
 import {
   compareHref,
@@ -37,6 +37,7 @@ import {
   type SortKey,
   type TrendPoint,
 } from "./compare";
+import { closestEarlier, deltaText, sameYear, similarView, tileDay } from "./similar";
 import {
   integrityTrials,
   goToCardInPlace,
@@ -203,26 +204,6 @@ function artifactLink(entry: any, artifact: any): HTMLAnchorElement {
   return a;
 }
 
-function verdictBanner(run: any): HTMLDivElement {
-  const banner = document.createElement("div");
-  const verdict = run && run.verdict;
-  const known = ["PASS", "FAIL", "INCONCLUSIVE"].includes(verdict);
-  banner.className = "verdict-banner" + (known ? " verdict-" + verdict : "");
-  const trial = run && run.trial && run.trial.name;
-  if (trial) {
-    const name = document.createElement("p");
-    name.className = "verdict-trial";
-    name.textContent = trial;
-    banner.appendChild(name);
-  }
-  const label = document.createElement("p");
-  label.className = "verdict-label";
-  label.textContent = "Run verdict";
-  banner.appendChild(label);
-  banner.appendChild(badge(verdict));
-  return banner;
-}
-
 function addText(parent: HTMLElement, className: string, text: string): void {
   const node = document.createElement("p");
   node.className = className;
@@ -288,7 +269,48 @@ function renderFactGroup(heading: string, rows: EvaluatorFact[], article: HTMLEl
   article.appendChild(section);
 }
 
-function renderCard(card: EvaluatorCard, container: HTMLElement): void {
+// What the evaluator read, as it names it. A file the run lists with the same
+// digest links to the run's own copy. Anything else stays as plain stored text.
+function renderEvaluatorEvidence(
+  inputs: EvaluatorInput[],
+  open: (input: EvaluatorInput) => HTMLAnchorElement | null,
+  article: HTMLElement,
+): void {
+  if (inputs.length === 0) {
+    return;
+  }
+  const section = document.createElement("section");
+  section.className = "evaluator-evidence";
+  const heading = document.createElement("h4");
+  heading.textContent = "Evidence";
+  section.appendChild(heading);
+  const list = document.createElement("ul");
+  list.className = "evidence-list";
+  for (const input of inputs) {
+    const item = document.createElement("li");
+    const link = open(input);
+    if (link !== null) {
+      item.appendChild(link);
+    } else {
+      item.appendChild(document.createTextNode(input.uri));
+    }
+    if (input.role !== null) {
+      item.appendChild(document.createTextNode(" (" + input.role + ")"));
+    }
+    if (input.sha256 !== null) {
+      item.appendChild(storedId(input.sha256));
+    }
+    list.appendChild(item);
+  }
+  section.appendChild(list);
+  article.appendChild(section);
+}
+
+function renderCard(
+  card: EvaluatorCard,
+  container: HTMLElement,
+  open: (input: EvaluatorInput) => HTMLAnchorElement | null = () => null,
+): void {
   const article = document.createElement("article");
   article.className = "evaluator-card";
   const head = document.createElement("header");
@@ -320,6 +342,11 @@ function renderCard(card: EvaluatorCard, container: HTMLElement): void {
   head.appendChild(titles);
   head.appendChild(badge(card.verdict));
   article.appendChild(head);
+  // The evaluator's own one-line text, in full. When it is the first finding,
+  // the findings list below already shows it.
+  if (card.line !== null && (card.findings.length === 0 || card.line !== card.findings[0].text)) {
+    addText(article, "es-summary", card.line);
+  }
   if (card.purpose) {
     addText(article, "evaluator-purpose", card.purpose);
   }
@@ -365,6 +392,7 @@ function renderCard(card: EvaluatorCard, container: HTMLElement): void {
     }
     article.appendChild(scenario);
   }
+  renderEvaluatorEvidence(card.inputs, open, article);
   container.appendChild(article);
 }
 
@@ -420,15 +448,19 @@ function markGlyph(markup: string): HTMLSpanElement | null {
   return glyph;
 }
 
-function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTMLButtonElement {
-  const tab = document.createElement("button");
-  tab.type = "button";
-  tab.className = "eval-mark";
-  tab.id = "evaluator-tab-" + String(index);
-  tab.setAttribute("role", "tab");
-  tab.setAttribute("aria-controls", panelId);
+// The mark is a <summary>: one compact mark per evaluator, the stored icon, a
+// pip for the stored verdict, the title, and the evaluator's own one-line text
+// (clamped to two lines; the panel has it in full).
+function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTMLElement {
+  const mark = document.createElement("summary");
+  mark.className = "eval-mark";
+  mark.id = "evaluator-tab-" + String(index);
+  mark.setAttribute("role", "tab");
+  mark.setAttribute("aria-controls", panelId);
+  mark.setAttribute("aria-selected", "false");
+  mark.tabIndex = index === 0 ? 0 : -1;
   const verdict = card.verdict || "UNKNOWN";
-  tab.setAttribute("aria-label", card.title + ", " + verdict);
+  mark.setAttribute("aria-label", card.title + ", " + verdict);
 
   const face = document.createElement("span");
   face.className = "eval-face";
@@ -446,98 +478,81 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
   pip.className = "eval-pip " + verdictPipClass(card.verdict);
   pip.appendChild(pipGlyph(card.verdict));
   face.appendChild(pip);
+  mark.appendChild(face);
 
   const name = document.createElement("span");
   name.className = "eval-name";
   name.textContent = card.title;
-  tab.appendChild(face);
-  tab.appendChild(name);
-  return tab;
+  mark.appendChild(name);
+  if (card.line !== null) {
+    const line = document.createElement("span");
+    line.className = "eval-line";
+    line.setAttribute("aria-hidden", "true");
+    line.textContent = card.line;
+    mark.appendChild(line);
+  }
+  return mark;
 }
 
-function onEvaluatorKey(event: KeyboardEvent, tabs: HTMLButtonElement[]): void {
-  const key = event.key;
-  if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") {
-    return;
-  }
-  event.preventDefault();
-  const current = tabs.indexOf(event.currentTarget as HTMLButtonElement);
-  let next = current;
-  if (key === "ArrowRight") {
-    next = (current + 1) % tabs.length;
-  } else if (key === "ArrowLeft") {
-    next = (current - 1 + tabs.length) % tabs.length;
-  } else if (key === "Home") {
-    next = 0;
-  } else {
-    next = tabs.length - 1;
-  }
-  // Arrow keys move between marks. They do not open a panel. Opening is a
-  // choice, the same as the earlier report.
-  for (let i = 0; i < tabs.length; i += 1) {
-    tabs[i].tabIndex = i === next ? 0 : -1;
-  }
-  tabs[next].focus();
-}
-
-async function renderEvaluatorResult(
-  entry: any,
-  artifact: any,
-  evaluator: any,
-  container: HTMLElement,
-): Promise<{ card: EvaluatorCard; loaded: boolean }> {
-  let result: unknown = null;
-  let problem: string | null = null;
-  try {
-    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
-    result = await response.json();
-  } catch (err) {
-    problem = (err as Error).message;
-  }
-  const card = evaluatorCard(evaluator, result);
-  renderCard(card, container);
-  if (problem) {
-    addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
-  }
-  return { card: card, loaded: problem === null };
-}
-
+// The frame around one evaluator panel does not know what fills it. This is
+// the one function that fills a panel body from the stored result, and it
+// returns the little the mark needs: title, verdict, icon and one line. Today
+// it draws the reporter's generic display of the stored fields. An
+// evaluator-shipped view, in a sandboxed frame with this display as the
+// fallback, can replace the body of this one function without changing the
+// row, the marks, the panel placement, or the keyboard handling.
 async function fillEvaluatorPanel(
   entry: any,
   run: any,
   evaluator: any,
-  panel: HTMLElement,
-): Promise<{ card: EvaluatorCard; findings: number; loaded: boolean }> {
+  body: HTMLElement,
+): Promise<EvaluatorCard> {
+  const open = function (input: EvaluatorInput): HTMLAnchorElement | null {
+    const listed = (run.artifacts || []).find(function (artifact: any) {
+      return artifact && input.sha256 !== null && artifact.sha256 === input.sha256;
+    });
+    return listed ? artifactLink(entry, listed) : null;
+  };
   let card: EvaluatorCard | null = null;
-  const results: { findings: number; loaded: boolean }[] = [];
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
-    if (artifact && artifact.role === "evaluator-result") {
-      const outcome = await renderEvaluatorResult(entry, artifact, evaluator, panel);
-      if (card === null) {
-        card = outcome.card;
+    if (!artifact || artifact.role !== "evaluator-result") {
+      continue;
+    }
+    let result: unknown = null;
+    let problem: string | null = null;
+    try {
+      const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status);
       }
-      results.push({ findings: outcome.card.findings.length, loaded: outcome.loaded });
+      result = await response.json();
+    } catch (err) {
+      problem = (err as Error).message;
+    }
+    const shown = evaluatorCard(evaluator, result);
+    renderCard(shown, body, open);
+    if (problem) {
+      addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
+    }
+    if (card === null) {
+      card = shown;
     }
   }
-  const counted = countedFindings(results);
   if (card === null) {
     card = evaluatorCard(evaluator, null);
-    renderCard(card, panel);
-    return { card: card, findings: 0, loaded: false };
+    renderCard(card, body, open);
   }
-  return { card: card, findings: counted.findings, loaded: counted.loaded };
+  return card;
 }
 
-// One circular mark per stored evaluator: the stored icon, the title, and a
-// pip for the stored verdict. Every panel starts closed. Choosing a mark
-// opens that evaluator's stored panel between the marks and the satisfaction
-// line. Choosing the open mark again closes it. The satisfaction line uses
-// stored finding counts. A result that failed to load is left off that line.
-async function renderEvaluators(entry: any, run: any, section: HTMLElement): Promise<void> {
+// The compact evaluator row inside Summary. Every evaluator starts collapsed.
+// Choosing a mark opens that evaluator's panel below the row, across the
+// card's full width. Only one panel is open at a time: <details name> closes
+// the others. Closed panels stay in the page, hidden. The marks are tabs with
+// one in the Tab order; arrow keys, Home and End move between them without
+// opening, and Enter or Space opens.
+async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promise<void> {
   const evaluators = run.evaluators || [];
   if (evaluators.length === 0) {
     return;
@@ -553,55 +568,82 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
   row.setAttribute("role", "tablist");
   row.setAttribute("aria-label", "Evaluators");
   const panels = document.createElement("div");
-  panels.className = "eval-panels";
+  panels.className = "eval-tabpanels";
   block.appendChild(row);
   block.appendChild(panels);
-  section.appendChild(block);
-  const tabs: HTMLButtonElement[] = [];
+  host.appendChild(block);
+
+  const disclosures: HTMLDetailsElement[] = [];
+  const marks: HTMLElement[] = [];
   const panelEls: HTMLElement[] = [];
-  const loads: { findings: number; loaded: boolean }[] = [];
-  let chosen = -1;
-
-  function select(index: number): void {
-    chosen = chosen === index ? -1 : index;
-    for (let i = 0; i < tabs.length; i += 1) {
-      const on = i === chosen;
-      tabs[i].setAttribute("aria-selected", on ? "true" : "false");
-      tabs[i].tabIndex = on || (chosen === -1 && i === index) ? 0 : -1;
-      panelEls[i].hidden = !on;
-    }
-  }
-
   for (let index = 0; index < evaluators.length; index += 1) {
     const panel = document.createElement("div");
-    panel.className = "eval-panel";
+    panel.className = "eval-tabpanel";
     panel.id = "evaluator-panel-" + String(index);
     panel.setAttribute("role", "tabpanel");
     panel.hidden = true;
-    const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-    loads.push({ findings: outcome.findings, loaded: outcome.loaded });
-    const tab = evaluatorMark(outcome.card, index, panel.id);
-    panel.setAttribute("aria-labelledby", tab.id);
-    tab.setAttribute("aria-selected", "false");
-    tab.tabIndex = index === 0 ? 0 : -1;
-    tab.addEventListener("click", function () {
-      select(index);
-    });
-    tab.addEventListener("keydown", function (event) {
-      onEvaluatorKey(event, tabs);
-    });
-    tabs.push(tab);
-    panelEls.push(panel);
-    row.appendChild(tab);
+    const body = document.createElement("div");
+    body.className = "eval-panel";
+    panel.appendChild(body);
+    const card = await fillEvaluatorPanel(entry, run, evaluators[index], body);
+    const mark = evaluatorMark(card, index, panel.id);
+    panel.setAttribute("aria-labelledby", mark.id);
+    const disclosure = document.createElement("details");
+    disclosure.className = "eval-disclosure";
+    disclosure.setAttribute("name", "run-evaluators");
+    disclosure.setAttribute("role", "none");
+    disclosure.id = "evaluator-" + String(index);
+    disclosure.appendChild(mark);
+    row.appendChild(disclosure);
     panels.appendChild(panel);
+    disclosures.push(disclosure);
+    marks.push(mark);
+    panelEls.push(panel);
   }
-  const line = satisfactionFromLoads(loads);
-  if (line) {
-    const note = document.createElement("p");
-    note.className = line.quiet ? "callout-ok" : "callout-headline";
-    note.textContent = line.text;
-    block.appendChild(note);
+
+  let current: HTMLElement | null = null;
+  function sync(): void {
+    const open = disclosures.findIndex(function (item) {
+      return item.open;
+    });
+    let stop = current !== null ? marks.indexOf(current) : -1;
+    if (stop < 0) {
+      stop = open >= 0 ? open : 0;
+    }
+    for (let i = 0; i < marks.length; i += 1) {
+      marks[i].setAttribute("aria-selected", disclosures[i].open ? "true" : "false");
+      marks[i].tabIndex = i === stop ? 0 : -1;
+      panelEls[i].hidden = !disclosures[i].open;
+    }
   }
+  row.addEventListener("toggle", sync, true);
+  row.addEventListener("focusin", function (event) {
+    const at = marks.indexOf(event.target as HTMLElement);
+    if (at >= 0) {
+      current = marks[at];
+    }
+    sync();
+  });
+  row.addEventListener("keydown", function (event) {
+    const at = marks.indexOf(event.target as HTMLElement);
+    const key = event.key;
+    if (at < 0 || (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End")) {
+      return;
+    }
+    event.preventDefault();
+    let next = at;
+    if (key === "ArrowRight") {
+      next = (at + 1) % marks.length;
+    } else if (key === "ArrowLeft") {
+      next = (at - 1 + marks.length) % marks.length;
+    } else if (key === "Home") {
+      next = 0;
+    } else {
+      next = marks.length - 1;
+    }
+    marks[next].focus();
+  });
+  sync();
 }
 
 function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
@@ -816,8 +858,12 @@ function renderIntegrityTrials(rows: IntegrityTrialRow[]): HTMLElement {
   title.className = "trials-status-heading";
   title.textContent = "Test-system status";
   block.appendChild(title);
-  addText(block, "trials-note", "Stored on the evaluator result.");
-  const labels = ["Trial", "Test-system status"];
+  addText(
+    block,
+    "trials-note",
+    "Stored on the evaluator result. These are the evaluator\u2019s own status entries, not extra trials of this run.",
+  );
+  const labels = ["Entry", "Test-system status"];
   const table = document.createElement("table");
   table.className = "trials-table";
   const head = document.createElement("thead");
@@ -834,7 +880,7 @@ function renderIntegrityTrials(rows: IntegrityTrialRow[]): HTMLElement {
   for (const row of rows) {
     const tr = document.createElement("tr");
     const fields = [
-      { label: "Trial", value: row.id },
+      { label: "Entry", value: row.id },
       { label: "Test-system status", value: row.testSystemStatus },
     ];
     for (const field of fields) {
@@ -982,43 +1028,57 @@ function openingTimeLine(value: unknown): HTMLParagraphElement {
   return line;
 }
 
+// A card that starts closed: the heading is the toggle. The content stays in
+// the page, so find-in-page and the stored text are still there.
+function collapsedCard(title: string, className: string): { card: HTMLDetailsElement; body: HTMLElement } {
+  const details = document.createElement("details");
+  details.className = "card lossless collapsed-card " + className;
+  const summary = document.createElement("summary");
+  summary.textContent = title;
+  details.appendChild(summary);
+  const body = document.createElement("div");
+  body.className = "collapsed-body";
+  details.appendChild(body);
+  return { card: details, body: body };
+}
+
 async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
   clear(detailEl);
-  const opening = document.createElement("section");
-  opening.className = "card opening";
-  opening.setAttribute("aria-labelledby", "opening-title");
-  const title = document.createElement("h2");
+  // Summary: the run's name and stored start time, the stored run verdict, and
+  // the compact evaluator row. No sentence of the reporter's own.
+  const summary = sectionCard("Summary");
+  summary.setAttribute("aria-labelledby", "summary-title");
+  summary.querySelector("h2")!.id = "summary-title";
+  const head = document.createElement("div");
+  head.className = "summary-head";
+  const who = document.createElement("div");
+  const title = document.createElement("h3");
   title.id = "opening-title";
   title.className = "run-title";
   title.textContent = shownOpeningTitle(run, entry);
-  opening.appendChild(title);
-  opening.appendChild(openingTimeLine(run && run.started_at));
-  detailEl.appendChild(opening);
-  await renderEvaluators(entry, run, opening);
-  if (!switchEl.hidden) {
-    detailEl.appendChild(switchEl);
-  }
+  who.appendChild(title);
+  who.appendChild(openingTimeLine(run && run.started_at));
+  head.appendChild(who);
+  const verdict = document.createElement("div");
+  verdict.className = "summary-verdict";
+  addText(verdict, "verdict-label", "Run verdict");
+  verdict.appendChild(badge(run && run.verdict));
+  head.appendChild(verdict);
+  summary.appendChild(head);
+  await renderEvaluators(entry, run, summary);
 
-  const summary = sectionCard("Summary");
-  summary.appendChild(verdictBanner(run));
-  const table = document.createElement("table");
-  table.className = "meta-table";
-  addRow(table, "Run ID", displayValue("Run ID", run.id));
-  addRow(table, "Format", run.format);
-  addRow(table, "Trial", run.trial && run.trial.name);
-  addRow(table, "Verdict", badge(run.verdict));
-  addRow(table, "Started At", run.started_at);
-  summary.appendChild(table);
-
-  const provenance = sectionCard("Provenance");
+  const provenance = collapsedCard("Provenance", "provenance");
   const provenanceTable = document.createElement("table");
   provenanceTable.className = "meta-table";
+  addRow(provenanceTable, "Run ID", displayValue("Run ID", run.id));
+  addRow(provenanceTable, "Format", run.format);
   for (const row of provenanceRows(run && run.provenance)) {
     addRow(provenanceTable, row.label, displayValue(row.label, row.value));
   }
-  provenance.appendChild(provenanceTable);
+  provenance.body.appendChild(provenanceTable);
 
   const trials = await renderTrials(entry, run);
+  const similar = await renderSimilarRuns(entry, run);
   const evidence = renderEvidence(entry, run);
 
   const filesCard = sectionCard("Files");
@@ -1034,15 +1094,19 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   const cards: Record<RunPageCard, HTMLElement[]> = {
     summary: [summary],
     "run-details": trials.details,
-    provenance: [provenance],
     trials: trials.trials === null ? [] : [trials.trials],
+    similar: similar === null ? [] : [similar],
     evidence: evidence === null ? [] : [evidence],
     files: [filesCard],
     "stored-report": [renderStoredReport(manifestPath, stored)],
+    provenance: [provenance.card],
   };
   for (const key of RUN_PAGE_ORDER) {
     for (const card of cards[key]) {
       detailEl.appendChild(card);
+    }
+    if (key === "summary" && !switchEl.hidden) {
+      detailEl.appendChild(switchEl);
     }
   }
 }
@@ -1957,6 +2021,215 @@ async function renderCompare(trial: string): Promise<void> {
   clear(detailEl);
   detailEl.appendChild(renderCompareSummary(trial, rows, allRows, shortNames));
   detailEl.appendChild(renderCompareTable(rows, data.titles));
+}
+
+// Similar runs: the other stored runs that share this run's trial name, with
+// links to each and to the compare view. Only a results folder that holds more
+// than one run, and more than one run of this trial name, gets the card.
+async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | null> {
+  const trial = run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
+  const id = typeof entry.id === "string" && entry.id !== "" ? entry.id : null;
+  if (historyEntries.length < 2 || trial === null || id === null) {
+    return null;
+  }
+  try {
+    const data = await loadHistory();
+    const byName = new Map<string, HistoryRun[]>();
+    for (const item of data.runs) {
+      if (item.trial !== null) {
+        const group = byName.get(item.trial) || [];
+        group.push(item);
+        byName.set(item.trial, group);
+      }
+    }
+    const own = byName.get(trial) || [];
+    if (own.length < 2) {
+      return null;
+    }
+    const rowsFor = async function (name: string): Promise<CompareRow[]> {
+      const group = byName.get(name) || [];
+      return Promise.all(group.map(async (item) => compareRow(item, await findingsFor(item.id))));
+    };
+    const rows = await rowsFor(trial);
+    const view = similarView(rows, id);
+    if (view === null) {
+      return null;
+    }
+    const shortNames = shortTrialNames([...byName.keys()].sort());
+    const yearless = sameYear(rows.map((row) => storedDayText(row.startedAt)));
+    const dayOf = (row: CompareRow): string | null => tileDay(storedDayText(row.startedAt), yearless);
+    const markLabel = (row: CompareRow): string => {
+      const marks = row.marks === null ? [] : row.marks;
+      return marks.map((mark) => (data.titles.get(mark.id) || mark.id) + " " + (mark.verdict || "UNKNOWN")).join(", ");
+    };
+    const runLink = (row: CompareRow, text: string): HTMLAnchorElement => {
+      const link = document.createElement("a");
+      link.href = runHref(row.id);
+      link.textContent = text;
+      return link;
+    };
+    const dayText = (row: CompareRow): string => dayOf(row) || "time not recorded";
+
+    const card = sectionCard("Similar runs");
+    card.classList.add("similar-runs");
+
+    const line = document.createElement("p");
+    line.className = "sim-line";
+    line.appendChild(
+      document.createTextNode("Run " + String(view.position) + " of " + String(view.total) + " stored with the trial name "),
+    );
+    line.appendChild(trialNameNode(trial, id));
+    line.appendChild(document.createTextNode("."));
+    if (view.later !== null) {
+      line.appendChild(
+        document.createTextNode(
+          " " + (view.later.count === 1 ? "1 later run is stored: " : String(view.later.count) + " later runs are stored; the latest is "),
+        ),
+      );
+      line.appendChild(runLink(view.later.latest, dayText(view.later.latest)));
+      line.appendChild(document.createTextNode(" "));
+      line.appendChild(badge(view.later.latest.verdict));
+      line.appendChild(document.createTextNode("."));
+    }
+    card.appendChild(line);
+
+    const table = document.createElement("table");
+    table.className = "meta-table sim-table";
+    const findings = document.createElement("span");
+    if (view.findings.now === null) {
+      findings.appendChild(document.createTextNode("Findings not read for this run"));
+    } else {
+      findings.appendChild(document.createTextNode(findingsText(view.findings.now) + " now"));
+      if (view.previous !== null) {
+        findings.appendChild(document.createTextNode(", "));
+        findings.appendChild(
+          document.createTextNode(view.previous.findings === null ? "not read in the " : String(view.previous.findings) + " in the "),
+        );
+        findings.appendChild(runLink(view.previous, "previous run"));
+        findings.appendChild(document.createTextNode(" (" + dayText(view.previous) + ", "));
+        findings.appendChild(badge(view.previous.verdict));
+        findings.appendChild(document.createTextNode(")"));
+        if (view.findings.delta !== null) {
+          const delta = document.createElement("strong");
+          delta.className = "sim-delta";
+          delta.textContent = deltaText(view.findings.delta);
+          findings.appendChild(document.createTextNode(": "));
+          findings.appendChild(delta);
+        }
+      }
+    }
+    addRow(table, "Findings", findings);
+
+    const ownTime = durationText(view.duration.nowSeconds);
+    const spent = document.createElement("span");
+    spent.appendChild(document.createTextNode(ownTime === null ? "Time not recorded" : ownTime));
+    const median = durationText(view.duration.earlierMedianSeconds);
+    if (median !== null) {
+      const of =
+        view.duration.earlierTimed === view.duration.earlierRuns
+          ? "the " + String(view.duration.earlierRuns)
+          : String(view.duration.earlierTimed) + " of the " + String(view.duration.earlierRuns);
+      const note = document.createElement("span");
+      note.className = "sim-muted";
+      note.textContent = " · median of " + of + " earlier runs: " + median;
+      spent.appendChild(note);
+    }
+    addRow(table, "Duration", spent);
+
+    for (const name of repeatVariants(trial, [...byName.keys()])) {
+      const sibling = document.createElement("span");
+      const link = document.createElement("a");
+      link.href = compareHref(name);
+      const short = shortNames.get(name) || name;
+      link.textContent = "Compare " + short + " runs";
+      link.setAttribute("aria-label", "Compare " + name + " runs");
+      sibling.appendChild(link);
+      const near = closestEarlier(await rowsFor(name), id);
+      if (near === null) {
+        sibling.appendChild(document.createTextNode(" · no earlier run"));
+      } else {
+        sibling.appendChild(document.createTextNode(" · closest earlier run "));
+        sibling.appendChild(runLink(near, dayText(near)));
+        sibling.appendChild(document.createTextNode(" "));
+        sibling.appendChild(badge(near.verdict));
+        sibling.appendChild(
+          document.createTextNode(near.findings === null ? " findings not read" : " " + findingsText(near.findings)),
+        );
+      }
+      addRow(table, "Sibling variant", sibling);
+    }
+    card.appendChild(table);
+
+    const label = document.createElement("p");
+    label.className = "sim-label";
+    label.textContent = "Runs of " + trial + ", latest first";
+    card.appendChild(label);
+    const strip = document.createElement("ul");
+    strip.className = "sim-strip";
+    for (let index = 0; index < view.tiles.length; index += 1) {
+      const row = view.tiles[index];
+      const here = row.id.toLowerCase() === id.toLowerCase();
+      const item = document.createElement("li");
+      const tile = document.createElement(here ? "span" : "a");
+      tile.className = "sim-tile" + (row.verdict === "FAIL" ? " is-fail" : "") + (here ? " is-this" : "");
+      const tag = here ? "This run" : index === 0 ? "Latest" : "";
+      if (tile instanceof HTMLAnchorElement) {
+        tile.href = runHref(row.id);
+      } else {
+        tile.setAttribute("aria-current", "true");
+      }
+      const spoken =
+        (tag !== "" ? tag + ", " : "") +
+        dayText(row) +
+        ", run " +
+        (row.verdict || "UNKNOWN") +
+        (markLabel(row) === "" ? "" : ", " + markLabel(row)) +
+        (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
+      tile.setAttribute("aria-label", spoken);
+      const tagEl = document.createElement("span");
+      tagEl.className = "sim-tag";
+      tagEl.setAttribute("aria-hidden", "true");
+      tagEl.textContent = tag;
+      const date = document.createElement("span");
+      date.className = "sim-date";
+      date.setAttribute("aria-hidden", "true");
+      date.textContent = dayOf(row) || "No time";
+      const marks = document.createElement("span");
+      marks.className = "sim-marks";
+      marks.setAttribute("aria-hidden", "true");
+      for (const mark of row.marks || []) {
+        const pip = document.createElement("span");
+        pip.className = "mini eval-pip " + verdictPipClass(mark.verdict);
+        pip.appendChild(pipGlyph(mark.verdict));
+        marks.appendChild(pip);
+      }
+      const count = document.createElement("span");
+      count.className = "sim-f";
+      count.setAttribute("aria-hidden", "true");
+      count.textContent = row.findings === null ? "not read" : row.findings === 0 ? "no findings" : findingsText(row.findings);
+      tile.appendChild(tagEl);
+      tile.appendChild(date);
+      tile.appendChild(marks);
+      tile.appendChild(count);
+      item.appendChild(tile);
+      strip.appendChild(item);
+    }
+    card.appendChild(strip);
+    if (view.tilesHidden > 0) {
+      addText(card, "sim-more", String(view.tilesHidden) + " older runs are on the compare page.");
+    }
+
+    const more = document.createElement("p");
+    more.className = "sim-link";
+    const all = document.createElement("a");
+    all.href = compareHref(trial);
+    all.textContent = "Compare all " + trial + " runs";
+    more.appendChild(all);
+    card.appendChild(more);
+    return card;
+  } catch {
+    return null;
+  }
 }
 
 async function showRoute(): Promise<void> {

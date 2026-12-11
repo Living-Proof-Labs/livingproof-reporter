@@ -306,27 +306,30 @@ export function runDetailsRows(card: TrialCard): RunDetailsRow[] {
   ];
 }
 
-// The order of the run page's cards below the opening card. Run details sits
-// directly after Summary and before Provenance; the older Trials section,
-// Evidence, Files and the stored report follow as before. #78 reorders the
-// rest of the page.
+// The order of the run page's cards. Summary holds the compact evaluator row.
+// Run details follows it, then Similar runs, then the evidence cards, the
+// collapsed full report, and Provenance last and collapsed. The older Trials
+// card (plan and results, and an evaluator's status rows) is the trial detail
+// of runs whose manifest has no `trial` record, so it sits with Run details.
 export type RunPageCard =
   | "summary"
   | "run-details"
-  | "provenance"
   | "trials"
+  | "similar"
   | "evidence"
   | "files"
-  | "stored-report";
+  | "stored-report"
+  | "provenance";
 
 export const RUN_PAGE_ORDER: readonly RunPageCard[] = [
   "summary",
   "run-details",
-  "provenance",
   "trials",
+  "similar",
   "evidence",
   "files",
   "stored-report",
+  "provenance",
 ];
 
 // The Run details note links to the Evidence card. The viewer routes on the
