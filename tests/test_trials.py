@@ -578,3 +578,42 @@ def test_run_details_rows_say_not_stored_as_null_and_note_only_an_unlisted_file(
     assert rows["Name"]["value"] is None
     assert rows["Outcome"]["value"] is None
     assert rows["Digest (SHA-256)"]["value"] is None
+
+
+EVIDENCE_LINK_PROBE = ROOT / "tests" / "evidence_link_probe.mjs"
+RUN_HASH = "#run=01a25f2c-0fd3-7286-9922-c10e236e02be"
+
+
+def _click_evidence_link(**state: object) -> dict:
+    done = subprocess.run(
+        ["node", str(EVIDENCE_LINK_PROBE)],
+        input=json.dumps({"hash": RUN_HASH, "card": True, "heading": True, **state}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [{}, {"card": False, "heading": False}, {"heading": False}, {"tabindex": "0"}],
+)
+def test_the_evidence_link_never_changes_the_hash_or_leaves_the_run(state: dict):
+    clicked = _click_evidence_link(**state)
+    assert clicked["hash"] == RUN_HASH
+    assert clicked["route"] == {"view": "run", "id": "01a25f2c-0fd3-7286-9922-c10e236e02be"}
+
+
+def test_the_evidence_link_scrolls_to_the_card_and_focuses_its_heading():
+    clicked = _click_evidence_link()
+    assert clicked["calls"] == [
+        ["scrollIntoView", {"block": "start"}],
+        ["setAttribute", "tabindex", "-1"],
+        ["focus", {"preventScroll": True}],
+    ]
+    assert clicked["tabindex"] == "-1"
+    kept = _click_evidence_link(tabindex="0")
+    assert kept["tabindex"] == "0"
+    assert ["focus", {"preventScroll": True}] in kept["calls"]
+    assert _click_evidence_link(card=False, heading=False)["calls"] == []

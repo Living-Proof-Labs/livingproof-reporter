@@ -328,3 +328,43 @@ export const RUN_PAGE_ORDER: readonly RunPageCard[] = [
   "files",
   "stored-report",
 ];
+
+// The Run details note links to the Evidence card. The viewer routes on the
+// URL hash, so following "#evidence" would leave the open run for Run
+// history in a multi-run report. The click is handled in place instead: the
+// default navigation is always cancelled (the hash never changes), the card
+// is scrolled into view, and focus moves to its heading so keyboard and
+// screen-reader users land there. The element types are the few DOM members
+// used, so tests can pass plain objects under Node.
+export interface InPageClick {
+  preventDefault(): void;
+}
+
+export interface InPageCard {
+  scrollIntoView(options?: { block?: "start" | "center" | "end" | "nearest" }): void;
+}
+
+export interface InPageHeading {
+  hasAttribute(name: string): boolean;
+  setAttribute(name: string, value: string): void;
+  focus(options?: { preventScroll?: boolean }): void;
+}
+
+export function goToCardInPlace(
+  event: InPageClick,
+  card: InPageCard | null,
+  heading: InPageHeading | null,
+): void {
+  event.preventDefault();
+  if (card === null) {
+    return;
+  }
+  card.scrollIntoView({ block: "start" });
+  if (heading === null) {
+    return;
+  }
+  if (!heading.hasAttribute("tabindex")) {
+    heading.setAttribute("tabindex", "-1");
+  }
+  heading.focus({ preventScroll: true });
+}

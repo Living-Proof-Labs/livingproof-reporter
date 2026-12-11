@@ -39,6 +39,7 @@ import {
 } from "./compare";
 import {
   integrityTrials,
+  goToCardInPlace,
   omittedResultsNote,
   RUN_DETAILS_HEADING,
   RUN_PAGE_ORDER,
@@ -794,6 +795,12 @@ function renderTrialCard(entry: any, card: TrialCard, hasEvidence: boolean): HTM
     const link = document.createElement("a");
     link.href = "#evidence";
     link.textContent = "Recorded files for this trial are listed under Evidence.";
+    // The viewer routes on the hash: scroll and focus in place instead.
+    link.addEventListener("click", function (event) {
+      const evidence = document.getElementById("evidence");
+      const heading = evidence === null ? null : evidence.querySelector("h2");
+      goToCardInPlace(event, evidence, heading);
+    });
     note.appendChild(link);
     section.appendChild(note);
   }

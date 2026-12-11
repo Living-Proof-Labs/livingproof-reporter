@@ -958,6 +958,14 @@
 		"files",
 		"stored-report"
 	];
+	function goToCardInPlace(event, card, heading) {
+		event.preventDefault();
+		if (card === null) return;
+		card.scrollIntoView({ block: "start" });
+		if (heading === null) return;
+		if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+		heading.focus({ preventScroll: true });
+	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
 	var switchEl = document.getElementById("run-switch");
@@ -1561,6 +1569,10 @@
 			const link = document.createElement("a");
 			link.href = "#evidence";
 			link.textContent = "Recorded files for this trial are listed under Evidence.";
+			link.addEventListener("click", function(event) {
+				const evidence = document.getElementById("evidence");
+				goToCardInPlace(event, evidence, evidence === null ? null : evidence.querySelector("h2"));
+			});
 			note.appendChild(link);
 			section.appendChild(note);
 		}
