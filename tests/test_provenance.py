@@ -160,7 +160,13 @@ def test_the_shipped_page_draws_provenance_with_text_content():
         assert 'addRow(table, "Completed At"' not in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        assert text.index('sectionCard("Provenance")') < text.index('sectionCard("Evaluators")')
+        detail_at = text.index("function renderRunDetail")
+        detail = text[detail_at : text.index("function loadRun", detail_at)]
+        assert 'className = "card opening"' in detail
+        assert detail.index('className = "card opening"') < detail.index('sectionCard("Summary")')
+        assert detail.index('sectionCard("Summary")') < detail.index('sectionCard("Provenance")')
+        assert 'sectionCard("Evaluators")' not in detail
+        assert "renderEvaluators" in detail
     for text in (app, helper):
         assert "Config Digest" in text
         assert "CI Run" in text

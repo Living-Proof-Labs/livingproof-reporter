@@ -419,7 +419,55 @@ a:hover {
   color: var(--muted);
 }
 
-.card-note {
+/* The opening title is the stored run name, in the earlier report's size.
+   It does not use the small uppercase section label above. */
+.card > h2.run-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-transform: none;
+  color: var(--text);
+}
+
+.run-time {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.run-time.is-missing {
+  font-style: italic;
+}
+
+.evaluators {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.evaluators-label {
+  margin: 0 0 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.callout-ok,
+.callout-headline {
+  margin: 0.15rem 0 0.85rem;
+}
+
+.callout-headline {
+  font-weight: 650;
+}
+
+.card-note,
+.report-cards > p.card {
   margin: 0;
 }
 
@@ -576,6 +624,10 @@ a:hover {
   gap: 0.45rem;
   margin: 0.15rem 0 0.85rem;
   min-width: 0;
+}
+
+.evaluators > .eval-row {
+  margin-bottom: 0.35rem;
 }
 
 .eval-mark {

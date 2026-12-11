@@ -1,7 +1,7 @@
 /* Built from viewer/src/app.ts. Edit that file, then run task viewer:build. */
 (function() {
 	// src/cards.ts
-	function textOrNull$1(value) {
+	function textOrNull$2(value) {
 		return typeof value === "string" && value !== "" ? value : null;
 	}
 	function iconSvg(value) {
@@ -11,7 +11,7 @@
 		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
 		return svg;
 	}
-	function objectRecord$3(value) {
+	function objectRecord$4(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -29,15 +29,15 @@
 		observation: "Observation"
 	};
 	function gradedAt(result) {
-		const timestamps = result ? objectRecord$3(result.timestamps) : null;
-		return timestamps ? textOrNull$1(timestamps.completed_at) : null;
+		const timestamps = result ? objectRecord$4(result.timestamps) : null;
+		return timestamps ? textOrNull$2(timestamps.completed_at) : null;
 	}
 	function originLine(result) {
-		const storedEvaluator = result ? objectRecord$3(result.evaluator) : null;
-		const descriptor = result ? objectRecord$3(result.descriptor) : null;
-		const publisher = storedEvaluator ? textOrNull$1(storedEvaluator.publisher) : null;
-		const source = descriptor ? textOrNull$1(descriptor.source) : null;
-		const tier = descriptor ? textOrNull$1(descriptor.tier) : null;
+		const storedEvaluator = result ? objectRecord$4(result.evaluator) : null;
+		const descriptor = result ? objectRecord$4(result.descriptor) : null;
+		const publisher = storedEvaluator ? textOrNull$2(storedEvaluator.publisher) : null;
+		const source = descriptor ? textOrNull$2(descriptor.source) : null;
+		const tier = descriptor ? textOrNull$2(descriptor.tier) : null;
 		const graded = gradedAt(result);
 		const parts = [];
 		if (publisher !== null) {
@@ -52,10 +52,10 @@
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
 		for (const item of raw) {
-			const fact = objectRecord$3(item);
-			const state = fact ? textOrNull$1(fact.state) : null;
-			const label = fact ? textOrNull$1(fact.label) : null;
-			const detail = fact ? textOrNull$1(fact.detail) : null;
+			const fact = objectRecord$4(item);
+			const state = fact ? textOrNull$2(fact.state) : null;
+			const label = fact ? textOrNull$2(fact.label) : null;
+			const detail = fact ? textOrNull$2(fact.detail) : null;
 			if (fact === null || state === null || label === null || detail === null || !FACT_STATES.has(state)) continue;
 			facts.push({
 				state,
@@ -72,37 +72,37 @@
 		return grouped;
 	}
 	function evaluatorCard(evaluator, result) {
-		const record = objectRecord$3(evaluator) || {};
-		const stored = objectRecord$3(result);
-		const descriptor = stored ? objectRecord$3(stored.descriptor) : null;
-		const scenario = stored ? objectRecord$3(stored.scenario) : null;
+		const record = objectRecord$4(evaluator) || {};
+		const stored = objectRecord$4(result);
+		const descriptor = stored ? objectRecord$4(stored.descriptor) : null;
+		const scenario = stored ? objectRecord$4(stored.scenario) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
 		for (const item of rawFindings) {
-			const finding = objectRecord$3(item);
-			const text = finding ? textOrNull$1(finding.text) : null;
+			const finding = objectRecord$4(item);
+			const text = finding ? textOrNull$2(finding.text) : null;
 			if (finding === null || text === null) continue;
 			findings.push({
 				text,
-				severity: textOrNull$1(finding.severity)
+				severity: textOrNull$2(finding.severity)
 			});
 		}
-		const title = descriptor && textOrNull$1(descriptor.title) || id || "Evaluator";
+		const title = descriptor && textOrNull$2(descriptor.title) || id || "Evaluator";
 		const facts = storedFacts(descriptor);
 		return {
 			id,
-			version: textOrNull$1(record.version),
-			verdict: textOrNull$1(record.verdict),
+			version: textOrNull$2(record.version),
+			verdict: textOrNull$2(record.verdict),
 			title,
-			purpose: descriptor ? textOrNull$1(descriptor.purpose) : null,
+			purpose: descriptor ? textOrNull$2(descriptor.purpose) : null,
 			iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
 			findings,
 			checks: factsInStates(facts, ["failed", "passed"]),
 			notChecked: factsInStates(facts, ["not_checked"]),
 			settings: factsInStates(facts, ["setting"]),
-			scenarioVerdict: scenario ? textOrNull$1(scenario.verdict) : null,
-			scenarioSummary: scenario ? textOrNull$1(scenario.summary) : null,
+			scenarioVerdict: scenario ? textOrNull$2(scenario.verdict) : null,
+			scenarioSummary: scenario ? textOrNull$2(scenario.summary) : null,
 			origin: originLine(stored)
 		};
 	}
@@ -209,7 +209,7 @@
 		return svg;
 	}
 	// src/evidence.ts
-	function objectRecord$2(value) {
+	function objectRecord$3(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -220,7 +220,7 @@
 		if (!Array.isArray(artifacts)) return [];
 		const rows = [];
 		for (const item of artifacts) {
-			const record = objectRecord$2(item);
+			const record = objectRecord$3(item);
 			if (record === null || record.role !== "observation") continue;
 			const path = storedText(record.path);
 			if (path === null) continue;
@@ -284,7 +284,7 @@
 			label: "Simulator Entry Point"
 		}
 	];
-	function objectRecord$1(value) {
+	function objectRecord$2(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -312,7 +312,7 @@
 			label: "Simulator",
 			value: null
 		}];
-		const record = objectRecord$1(value);
+		const record = objectRecord$2(value);
 		if (record === null) return [];
 		const rows = [];
 		for (const field of SIMULATOR_FIELDS) {
@@ -327,7 +327,7 @@
 		return rows;
 	}
 	function provenanceRows(provenance) {
-		const record = objectRecord$1(provenance);
+		const record = objectRecord$2(provenance);
 		const rows = [];
 		for (const field of SCALAR_FIELDS) pushScalar(rows, record, field);
 		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
@@ -412,6 +412,53 @@
 		} catch {
 			return null;
 		}
+	}
+	// src/opening.ts
+	function textOrNull$1(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function objectRecord$1(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function openingTitle(run) {
+		const record = objectRecord$1(run);
+		if (record === null) return "";
+		const trial = objectRecord$1(record.trial);
+		const name = trial ? textOrNull$1(trial.name) : null;
+		if (name !== null) return name;
+		return textOrNull$1(record.id) || "";
+	}
+	function openingTime(value) {
+		const shown = storedTimeText(value);
+		if (shown === null) return {
+			missing: true,
+			shown: null
+		};
+		return {
+			missing: false,
+			shown
+		};
+	}
+	function plural(count, singular, pluralWord) {
+		return String(count) + " " + (count === 1 ? singular : pluralWord);
+	}
+	function satisfactionLine(findingCounts) {
+		if (findingCounts.length === 0) return null;
+		let troubled = 0;
+		let problems = 0;
+		for (const count of findingCounts) if (count > 0) {
+			troubled += 1;
+			problems += count;
+		}
+		if (troubled === 0) return {
+			quiet: true,
+			text: "All " + String(findingCounts.length) + " evaluators are satisfied."
+		};
+		return {
+			quiet: false,
+			text: plural(troubled, "evaluator", "evaluators") + " reported " + plural(problems, "problem", "problems") + "."
+		};
 	}
 	// src/trials.ts
 	function objectRecord(value) {
@@ -525,9 +572,12 @@
 	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
+	var switchEl = document.getElementById("run-switch");
 	var listEl = document.getElementById("runs-list");
 	var detailEl = document.getElementById("run-detail");
+	var reportEl = detailEl.parentElement;
 	function clear(node) {
+		if (switchEl.parentElement === node) reportEl.appendChild(switchEl);
 		while (node.firstChild) node.removeChild(node.firstChild);
 	}
 	function badge(verdict) {
@@ -866,36 +916,63 @@
 		const card = evaluatorCard(evaluator, result);
 		renderCard(card, container);
 		if (problem) addText(container, "evaluator-error", "Could not load the evaluator result: " + problem);
-		return card;
+		return {
+			card,
+			loaded: problem === null
+		};
 	}
 	async function fillEvaluatorPanel(entry, run, evaluator, panel) {
-		let first = null;
+		let card = null;
+		let findings = 0;
+		let loaded = true;
+		let saw = false;
 		for (const id of evaluator.artifacts || []) {
 			const artifact = files.artifactById(run, id);
 			if (artifact && artifact.role === "evaluator-result") {
-				const card = await renderEvaluatorResult(entry, artifact, evaluator, panel);
-				if (first === null) first = card;
+				saw = true;
+				const outcome = await renderEvaluatorResult(entry, artifact, evaluator, panel);
+				if (card === null) card = outcome.card;
+				if (outcome.loaded) findings += outcome.card.findings.length;
+				else loaded = false;
 			}
 		}
-		if (first === null) {
-			first = evaluatorCard(evaluator, null);
-			renderCard(first, panel);
+		if (!saw || card === null) {
+			card = evaluatorCard(evaluator, null);
+			renderCard(card, panel);
+			return {
+				card,
+				findings: 0,
+				loaded: false
+			};
 		}
-		return first;
+		return {
+			card,
+			findings,
+			loaded
+		};
 	}
 	async function renderEvaluators(entry, run, section) {
 		const evaluators = run.evaluators || [];
 		if (evaluators.length === 0) return;
+		const block = document.createElement("div");
+		block.className = "evaluators";
+		const label = document.createElement("p");
+		label.className = "evaluators-label";
+		label.textContent = "Evaluators";
+		block.appendChild(label);
 		const row = document.createElement("div");
 		row.className = "eval-row";
 		row.setAttribute("role", "tablist");
 		row.setAttribute("aria-label", "Evaluators");
 		const panels = document.createElement("div");
 		panels.className = "eval-panels";
-		section.appendChild(row);
-		section.appendChild(panels);
+		block.appendChild(row);
+		block.appendChild(panels);
+		section.appendChild(block);
 		const tabs = [];
 		const panelEls = [];
+		const counts = [];
+		let known = true;
 		let chosen = 0;
 		function select(index) {
 			chosen = index;
@@ -911,7 +988,10 @@
 			panel.className = "eval-panel";
 			panel.id = "evaluator-panel-" + String(index);
 			panel.setAttribute("role", "tabpanel");
-			const tab = evaluatorMark(await fillEvaluatorPanel(entry, run, evaluators[index], panel), index, panel.id);
+			const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
+			if (outcome.loaded) counts.push(outcome.findings);
+			else known = false;
+			const tab = evaluatorMark(outcome.card, index, panel.id);
 			panel.setAttribute("aria-labelledby", tab.id);
 			tab.addEventListener("click", function() {
 				select(index);
@@ -924,6 +1004,13 @@
 			row.appendChild(tab);
 			panels.appendChild(panel);
 			select(chosen);
+		}
+		const line = known ? satisfactionLine(counts) : null;
+		if (line) {
+			const note = document.createElement("p");
+			note.className = line.quiet ? "callout-ok" : "callout-headline";
+			note.textContent = line.text;
+			block.insertBefore(note, panels);
 		}
 	}
 	function trialsTable(rows) {
@@ -1126,8 +1213,39 @@
 		details.appendChild(pre);
 		return details;
 	}
+	function shownOpeningTitle(run, entry) {
+		const title = openingTitle(run);
+		if (title !== "") return title;
+		if (typeof entry.id === "string" && entry.id !== "") return entry.id;
+		if (typeof entry.trial === "string" && entry.trial !== "") return entry.trial;
+		return "Run";
+	}
+	function openingTimeLine(value) {
+		const line = document.createElement("p");
+		const shown = openingTime(value);
+		if (shown.missing || shown.shown === null) {
+			line.className = "run-time is-missing";
+			line.textContent = "Time not recorded";
+			return line;
+		}
+		line.className = "run-time";
+		appendStoredTime(line, shown.shown.text, shown.shown.datetime);
+		return line;
+	}
 	async function renderRunDetail(entry, run, stored) {
 		clear(detailEl);
+		const opening = document.createElement("section");
+		opening.className = "card opening";
+		opening.setAttribute("aria-labelledby", "opening-title");
+		const title = document.createElement("h2");
+		title.id = "opening-title";
+		title.className = "run-title";
+		title.textContent = shownOpeningTitle(run, entry);
+		opening.appendChild(title);
+		opening.appendChild(openingTimeLine(run && run.started_at));
+		detailEl.appendChild(opening);
+		await renderEvaluators(entry, run, opening);
+		if (!switchEl.hidden) detailEl.appendChild(switchEl);
 		const summary = sectionCard("Summary");
 		summary.appendChild(verdictBanner(run));
 		const table = document.createElement("table");
@@ -1145,9 +1263,6 @@
 		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		provenance.appendChild(provenanceTable);
 		detailEl.appendChild(provenance);
-		const evaluators = sectionCard("Evaluators");
-		detailEl.appendChild(evaluators);
-		await renderEvaluators(entry, run, evaluators);
 		await renderTrials(entry, run);
 		renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");
@@ -1190,10 +1305,13 @@
 			const index = await response.json();
 			const runs = files.listEntries(index);
 			if (runs.length === 0) {
+				statusEl.hidden = false;
 				statusEl.textContent = "No runs listed in index.json.";
 				return;
 			}
 			statusEl.textContent = "";
+			statusEl.hidden = true;
+			switchEl.hidden = runs.length < 2;
 			runs.forEach(function(entry, idx) {
 				const li = document.createElement("li");
 				const button = document.createElement("button");
@@ -1209,6 +1327,7 @@
 				if (idx === 0) loadRun(entry, button);
 			});
 		} catch (err) {
+			statusEl.hidden = false;
 			statusEl.textContent = "Cannot load index.json: " + err.message;
 		}
 	}

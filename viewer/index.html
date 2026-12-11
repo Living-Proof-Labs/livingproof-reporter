@@ -30,14 +30,14 @@
     </div>
   </header>
   <main class="report">
-    <section class="card" aria-labelledby="runs-heading">
+    <p id="runs-status" class="status" role="status">Loading index.json…</p>
+    <div id="run-detail" class="report-cards">
+      <p class="card">Select a run to inspect its saved result.</p>
+    </div>
+    <section id="run-switch" class="card run-switch" hidden aria-labelledby="runs-heading">
       <h2 id="runs-heading">Runs</h2>
-      <div id="runs-status" class="status">Loading index.json…</div>
       <ul id="runs-list" class="runs-list"></ul>
     </section>
-    <div id="run-detail" class="report-cards">
-      <p class="card card-note">Select a run to inspect its saved result.</p>
-    </div>
   </main>
   <footer class="report-footer">
     <p class="foot"><a href="https://docs.livingprooflabs.com/reading-reports.html">How to read this report</a></p>
