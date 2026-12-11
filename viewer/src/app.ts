@@ -1395,7 +1395,7 @@ function renderRunRows(container: HTMLElement, runs: HistoryRun[], data: History
   }
 }
 
-function renderAllRuns(data: HistoryData, preset: string): HTMLElement {
+function renderAllRuns(data: HistoryData): HTMLElement {
   const section = sectionCard("All runs, newest first");
   section.classList.add("history-runs");
   const find = document.createElement("div");
@@ -1408,7 +1408,6 @@ function renderAllRuns(data: HistoryData, preset: string): HTMLElement {
   input.id = "history-filter";
   input.placeholder = "Trial name, e.g. " + (trialNames(data.runs).slice(-1)[0]?.name ?? "a trial name");
   input.autocomplete = "off";
-  input.value = preset;
   const count = document.createElement("output");
   count.className = "history-count";
   count.htmlFor.add("history-filter");
@@ -1431,12 +1430,12 @@ function renderAllRuns(data: HistoryData, preset: string): HTMLElement {
   return section;
 }
 
-async function renderHistory(preset: string): Promise<void> {
+async function renderHistory(): Promise<void> {
   showDetailMessage("Loading run history…");
   const data = await loadHistory();
   clear(detailEl);
   detailEl.appendChild(renderTrialNames(data));
-  detailEl.appendChild(renderAllRuns(data, preset));
+  detailEl.appendChild(renderAllRuns(data));
 }
 
 // Compare runs: one trial name's runs. Findings come from each run's stored
@@ -1777,7 +1776,9 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
   scroll.className = "table-scroll";
   scroll.tabIndex = 0;
   scroll.setAttribute("role", "region");
-  scroll.setAttribute("aria-labelledby", heading.id);
+  // Its own name, so a screen reader announces what the focusable scroll
+  // area holds even where a heading reference is not followed.
+  scroll.setAttribute("aria-label", "Results table, one row per run. Scrolls sideways on narrow screens.");
   const table = document.createElement("table");
   table.className = "compare-table";
   const head = document.createElement("thead");
@@ -1978,7 +1979,7 @@ async function showRoute(): Promise<void> {
     return;
   }
   setHeader("history");
-  await renderHistory("");
+  await renderHistory();
 }
 
 async function init(): Promise<void> {
