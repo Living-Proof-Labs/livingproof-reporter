@@ -480,6 +480,13 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* Hashes, digests, commits, and run ids, so 0/O and 1/l stay distinct. */
+.stored-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
 .card > .meta-table {
   margin-top: 0;
 }

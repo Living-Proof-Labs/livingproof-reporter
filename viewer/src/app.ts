@@ -57,6 +57,51 @@ function addRow(table: HTMLTableElement, label: string, value: Node | string | n
   table.appendChild(tr);
 }
 
+// Stored hashes, digests, commits, and run ids. A system monospace face keeps
+// 0 and O, and 1 and l, distinct. Null and empty cells stay in the body face.
+const STORED_ID_LABELS = new Set(["Run ID", "Config Digest", "Commit", "Digest"]);
+
+function storedId(value: string): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = "stored-id";
+  span.textContent = value;
+  return span;
+}
+
+function displayValue(label: string, value: unknown): Node | string | null | undefined {
+  if (typeof value === "string" && value !== "" && STORED_ID_LABELS.has(label)) {
+    return storedId(value);
+  }
+  if (value == null || typeof value === "string") {
+    return value;
+  }
+  return String(value);
+}
+
+function appendStoredId(parent: HTMLElement, value: unknown): void {
+  if (typeof value === "string" && value !== "") {
+    parent.appendChild(storedId(value));
+    return;
+  }
+  parent.appendChild(document.createTextNode(String(value)));
+}
+
+// The visible text stays `trial (id)`, or `id (id)` when the index has no trial.
+function runButtonLabel(entry: { trial?: unknown; id?: unknown }): HTMLSpanElement {
+  const label = document.createElement("span");
+  const trial = entry.trial;
+  const id = entry.id;
+  if (typeof trial === "string" && trial !== "") {
+    label.appendChild(document.createTextNode(trial));
+  } else {
+    appendStoredId(label, trial || id);
+  }
+  label.appendChild(document.createTextNode(" ("));
+  appendStoredId(label, id);
+  label.appendChild(document.createTextNode(")"));
+  return label;
+}
+
 const files = window.LivingProofRun;
 let schemaPromise: Promise<any> | null = null;
 
@@ -518,6 +563,8 @@ function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
         ["PASS", "FAIL", "INCONCLUSIVE"].includes(value)
       ) {
         cell.appendChild(badge(value));
+      } else if (column.key === "digest" && typeof value === "string" && value !== "") {
+        cell.appendChild(storedId(value));
       } else {
         cell.textContent = value === null ? "—" : value;
       }
@@ -692,7 +739,7 @@ function renderEvidence(entry: any, run: any): void {
       addRow(table, "Media type", row.mediaType);
     }
     if (row.digest !== null) {
-      addRow(table, "Digest", row.digest);
+      addRow(table, "Digest", displayValue("Digest", row.digest));
     }
     body.appendChild(table);
   }
@@ -725,7 +772,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   summary.appendChild(verdictBanner(run));
   const table = document.createElement("table");
   table.className = "meta-table";
-  addRow(table, "Run ID", run.id);
+  addRow(table, "Run ID", displayValue("Run ID", run.id));
   addRow(table, "Format", run.format);
   addRow(table, "Trial", run.trial && run.trial.name);
   addRow(table, "Verdict", badge(run.verdict));
@@ -737,7 +784,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   const provenanceTable = document.createElement("table");
   provenanceTable.className = "meta-table";
   for (const row of provenanceRows(run && run.provenance)) {
-    addRow(provenanceTable, row.label, row.value);
+    addRow(provenanceTable, row.label, displayValue(row.label, row.value));
   }
   provenance.appendChild(provenanceTable);
   detailEl.appendChild(provenance);
@@ -808,9 +855,7 @@ async function init(): Promise<void> {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "run-button";
-      const label = document.createElement("span");
-      label.textContent = (entry.trial || entry.id) + " (" + entry.id + ")";
-      button.appendChild(label);
+      button.appendChild(runButtonLabel(entry));
       button.appendChild(badge(entry.verdict));
       button.addEventListener("click", function () {
         void loadRun(entry, button);

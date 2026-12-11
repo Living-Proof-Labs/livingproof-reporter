@@ -471,6 +471,41 @@
 		tr.appendChild(td);
 		table.appendChild(tr);
 	}
+	var STORED_ID_LABELS = /* @__PURE__ */ new Set([
+		"Run ID",
+		"Config Digest",
+		"Commit",
+		"Digest"
+	]);
+	function storedId(value) {
+		const span = document.createElement("span");
+		span.className = "stored-id";
+		span.textContent = value;
+		return span;
+	}
+	function displayValue(label, value) {
+		if (typeof value === "string" && value !== "" && STORED_ID_LABELS.has(label)) return storedId(value);
+		if (value == null || typeof value === "string") return value;
+		return String(value);
+	}
+	function appendStoredId(parent, value) {
+		if (typeof value === "string" && value !== "") {
+			parent.appendChild(storedId(value));
+			return;
+		}
+		parent.appendChild(document.createTextNode(String(value)));
+	}
+	function runButtonLabel(entry) {
+		const label = document.createElement("span");
+		const trial = entry.trial;
+		const id = entry.id;
+		if (typeof trial === "string" && trial !== "") label.appendChild(document.createTextNode(trial));
+		else appendStoredId(label, trial || id);
+		label.appendChild(document.createTextNode(" ("));
+		appendStoredId(label, id);
+		label.appendChild(document.createTextNode(")"));
+		return label;
+	}
 	var files = window.LivingProofRun;
 	var schemaPromise = null;
 	function loadSchema() {
@@ -835,6 +870,7 @@
 					"FAIL",
 					"INCONCLUSIVE"
 				].includes(value)) cell.appendChild(badge(value));
+				else if (column.key === "digest" && typeof value === "string" && value !== "") cell.appendChild(storedId(value));
 				else cell.textContent = value === null ? "—" : value;
 				tr.appendChild(cell);
 			}
@@ -962,7 +998,7 @@
 			addRow(table, "File", link);
 			if (row.trial !== null) addRow(table, "Trial", row.trial);
 			if (row.mediaType !== null) addRow(table, "Media type", row.mediaType);
-			if (row.digest !== null) addRow(table, "Digest", row.digest);
+			if (row.digest !== null) addRow(table, "Digest", displayValue("Digest", row.digest));
 			body.appendChild(table);
 		}
 		section.appendChild(body);
@@ -991,7 +1027,7 @@
 		summary.appendChild(verdictBanner(run));
 		const table = document.createElement("table");
 		table.className = "meta-table";
-		addRow(table, "Run ID", run.id);
+		addRow(table, "Run ID", displayValue("Run ID", run.id));
 		addRow(table, "Format", run.format);
 		addRow(table, "Trial", run.trial && run.trial.name);
 		addRow(table, "Verdict", badge(run.verdict));
@@ -1001,7 +1037,7 @@
 		const provenance = sectionCard("Provenance");
 		const provenanceTable = document.createElement("table");
 		provenanceTable.className = "meta-table";
-		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, row.value);
+		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		provenance.appendChild(provenanceTable);
 		detailEl.appendChild(provenance);
 		const evaluators = sectionCard("Evaluators");
@@ -1058,9 +1094,7 @@
 				const button = document.createElement("button");
 				button.type = "button";
 				button.className = "run-button";
-				const label = document.createElement("span");
-				label.textContent = (entry.trial || entry.id) + " (" + entry.id + ")";
-				button.appendChild(label);
+				button.appendChild(runButtonLabel(entry));
 				button.appendChild(badge(entry.verdict));
 				button.addEventListener("click", function() {
 					loadRun(entry, button);
