@@ -4,7 +4,8 @@
 // Chrome DevTools protocol, so it needs no npm packages.
 // stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/",
 //         "trial": name, "filter": text, "run": optional run id to open,
-//         "lone": optional run id whose trial name no other run shares}
+//         "lone": optional run id whose trial name no other run shares,
+//         "quiet": optional run id whose stored files are unchanged}
 // stdout: JSON facts read from the rendered page.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -384,6 +385,11 @@ if (input.run) {
         current: t.getAttribute("aria-current"), fail: t.classList.contains("is-fail"), tag_text: t.querySelector(".sim-tag").textContent,
       })),
       stripLabel: card.querySelector(".sim-label").textContent,
+      lineLinks: [...card.querySelectorAll(".sim-line a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href") })),
+      rowLinks: Object.fromEntries([...card.querySelectorAll("tr")].map((tr) => [
+        tr.querySelector("th").textContent.trim(),
+        [...tr.querySelectorAll("td a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href") })),
+      ])),
       cardWidth: card.getBoundingClientRect().width,
       scrollWidth: document.documentElement.scrollWidth,
     };
@@ -421,9 +427,31 @@ if (input.run) {
       return { order: cards.map(${cardTitle}), similar: cards.some((c) => ${cardTitle}(c) === "Similar runs") };
     })()`);
   }
+  // What each evaluator panel lists under Evidence, and the run's own file links.
+  const panelEvidence = `(() => ({
+    notes: [...document.querySelectorAll("#run-detail .evaluators > p")].map((p) => p.textContent),
+    items: [...document.querySelectorAll("#run-detail .eval-tabpanel .evaluator-evidence li")].map((li) => ({
+      text: li.textContent,
+      links: [...li.querySelectorAll("a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href") })),
+    })),
+    files: Object.fromEntries([...document.querySelectorAll("#run-detail a")]
+      .filter((a) => !a.closest(".eval-tabpanel"))
+      .map((a) => [a.textContent, a.getAttribute("href")])),
+  }))()`;
+  await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.run))}; true`);
+  await waitFor("#run-detail .eval-mark");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const evidence = await evaluate(panelEvidence);
+  let quietEvidence = null;
+  if (input.quiet) {
+    await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.quiet))}; true`);
+    await waitFor("#run-detail .eval-mark");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    quietEvidence = await evaluate(panelEvidence);
+  }
   run = {
     card, before, after, texts, atRest, openedFirst, openedSecond, closedAgain, keyboard,
-    similar, narrowOpen, narrowSimilar, narrowClosed, followed, lone,
+    similar, narrowOpen, narrowSimilar, narrowClosed, followed, lone, evidence, quietEvidence,
   };
 }
 
