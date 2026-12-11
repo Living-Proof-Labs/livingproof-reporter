@@ -1452,6 +1452,12 @@ a:hover {
   text-align: center;
 }
 
+/* The mark is a grid box, so text-align does not move it; centre it under
+   its centred heading. */
+.compare-table td.col-mark .history-mark {
+  margin-inline: auto;
+}
+
 .compare-table tbody tr.is-failed td:first-child {
   box-shadow: inset 3px 0 0 var(--fail);
 }

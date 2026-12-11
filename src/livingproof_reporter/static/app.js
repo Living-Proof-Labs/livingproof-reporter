@@ -1873,7 +1873,7 @@
 			container.appendChild(list);
 		}
 	}
-	function renderAllRuns(data, preset) {
+	function renderAllRuns(data) {
 		const section = sectionCard("All runs, newest first");
 		section.classList.add("history-runs");
 		const find = document.createElement("div");
@@ -1886,7 +1886,6 @@
 		input.id = "history-filter";
 		input.placeholder = "Trial name, e.g. " + (trialNames(data.runs).slice(-1)[0]?.name ?? "a trial name");
 		input.autocomplete = "off";
-		input.value = preset;
 		const count = document.createElement("output");
 		count.className = "history-count";
 		count.htmlFor.add("history-filter");
@@ -1908,12 +1907,12 @@
 		update();
 		return section;
 	}
-	async function renderHistory(preset) {
+	async function renderHistory() {
 		showDetailMessage("Loading run history…");
 		const data = await loadHistory();
 		clear(detailEl);
 		detailEl.appendChild(renderTrialNames(data));
-		detailEl.appendChild(renderAllRuns(data, preset));
+		detailEl.appendChild(renderAllRuns(data));
 	}
 	var findingsCache = /* @__PURE__ */ new Map();
 	async function storedFindings(entry, run) {
@@ -2190,7 +2189,7 @@
 		scroll.className = "table-scroll";
 		scroll.tabIndex = 0;
 		scroll.setAttribute("role", "region");
-		scroll.setAttribute("aria-labelledby", heading.id);
+		scroll.setAttribute("aria-label", "Results table, one row per run. Scrolls sideways on narrow screens.");
 		const table = document.createElement("table");
 		table.className = "compare-table";
 		const head = document.createElement("thead");
@@ -2361,7 +2360,7 @@
 			return;
 		}
 		setHeader("history");
-		await renderHistory("");
+		await renderHistory();
 	}
 	async function init() {
 		try {
