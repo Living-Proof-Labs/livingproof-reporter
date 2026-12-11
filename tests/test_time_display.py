@@ -161,7 +161,7 @@ def test_the_page_keeps_the_stored_value_on_the_time_element():
         assert "title = datetime" in text
         assert "storedTimeText" in text
         assert "originPieces" in text
-        assert 'addRow(table, "Started At", run.started_at)' in text
+        assert "openingTimeLine(run && run.started_at)" in text
         assert "textContent = stored" in text
         assert "innerHTML" not in text
     labels = source[source.index("TIME_LABELS") : source.index("function appendStoredTime")]

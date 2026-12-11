@@ -154,17 +154,17 @@ def test_the_shipped_page_draws_provenance_with_text_content():
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (app, source):
-        assert 'sectionCard("Provenance")' in text
+        assert 'collapsedCard("Provenance", "provenance")' in text
         assert "provenanceRows" in text
-        assert 'addRow(table, "Started At", run.started_at)' in text
+        assert 'addRow(provenanceTable, "Run ID"' in text
+        assert 'addRow(provenanceTable, "Format", run.format)' in text
         assert 'addRow(table, "Completed At"' not in text
         assert "textContent" in text
         assert "innerHTML" not in text
         detail_at = text.index("function renderRunDetail")
         detail = text[detail_at : text.index("function loadRun", detail_at)]
-        assert 'className = "card opening"' in detail
-        assert detail.index('className = "card opening"') < detail.index('sectionCard("Summary")')
-        assert detail.index('sectionCard("Summary")') < detail.index('sectionCard("Provenance")')
+        assert 'sectionCard("Summary")' in detail
+        assert detail.index('sectionCard("Summary")') < detail.index('collapsedCard("Provenance"')
         assert 'sectionCard("Evaluators")' not in detail
         assert "renderEvaluators" in detail
     for text in (app, helper):

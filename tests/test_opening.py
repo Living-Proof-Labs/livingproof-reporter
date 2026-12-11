@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The first card of a run opens on its stored name and time, with no sentence of the reporter's own."""
+"""The run summary opens on its stored name and time, with no sentence of the reporter's own."""
 
 import json
 import subprocess
@@ -127,16 +127,19 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'id="runs-heading">Runs</h2>' in main
         assert '<h2 id="runs-heading">Runs</h2>\n      <div id="runs-status"' not in page
     for text in sources:
-        detail_at = text.index("function renderRunDetail")
-        detail = text[detail_at : text.index("function loadRun", detail_at)]
-        assert 'className = "card opening"' in detail
+        detail_at = text.index("async function renderRunDetail")
+        detail = text[detail_at : text.index("async function loadRun", detail_at)]
+        assert 'sectionCard("Summary")' in detail
+        assert 'className = "summary-head"' in detail
         assert 'id = "opening-title"' in detail
         assert 'className = "run-title"' in detail
         assert 'textContent = "Time not recorded"' in text
         assert 'className = "run-time is-missing"' in text
         assert "openingTimeLine(run && run.started_at)" in detail
-        assert detail.index("renderEvaluators") < detail.index('sectionCard("Summary")')
+        # The evaluator row is inside Summary, not a card of its own.
+        assert detail.index('sectionCard("Summary")') < detail.index("renderEvaluators")
         assert 'sectionCard("Evaluators")' not in detail
+        assert 'className = "card opening"' not in text
         assert "switchEl.hidden = runs.length < 2" in text
         assert 'className = "evaluators-label"' in text
         assert 'textContent = "Evaluators"' in text
@@ -145,29 +148,24 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert "satisfactionFromLoads" not in text
         assert "satisfactionLine" not in text
         assert "countedFindings" in text
-        assert "outcome.card.findings.length" in text
-        assert "chosen = -1" in text
         assert "panel.hidden = true" in text
-        assert "chosen === index ? -1 : index" in text
-        assert "select(chosen)" not in text
+        assert 'disclosure.setAttribute("name", "run-evaluators")' in text
         evaluators = text[
-            text.index("function renderEvaluators") : text.index("function trialsTable")
+            text.index("async function renderEvaluators") : text.index("function trialsTable")
         ]
         assert evaluators.index("appendChild(row)") < evaluators.index("appendChild(panels)")
-        assert "appendChild(note)" not in evaluators
         assert 'className = "eval-glyph"' in text
         assert "--mark-icon" in text
         assert "innerHTML" not in text
     for text in styles:
-        assert ".card > h2.run-title" in text
+        assert ".summary-head .run-title" in text
         assert "text-transform: none" in text
         assert ".run-time.is-missing" in text
         assert ".evaluators-label" in text
         assert "text-transform: uppercase" in text
         assert ".callout-ok" not in text
         assert ".callout-headline" not in text
-        assert "border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));" in text
-        assert "border: 1px solid transparent" not in text
+        assert ".verdict-banner" not in text
     assert "satisfied" not in helper
     assert "evaluators are" not in helper
     assert "reported " not in helper
