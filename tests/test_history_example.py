@@ -4,7 +4,7 @@
 import importlib.util
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from livingproof_results import assert_conforms
@@ -55,7 +55,7 @@ def _uuid7_millis(run_id: str) -> int:
 
 
 def _started_millis(started_at: str) -> int:
-    started = datetime.strptime(started_at, "%Y-%m-%dT%H:%M:%SZ")
+    started = datetime.strptime(started_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     return int(started.timestamp() * 1000)
 
 
