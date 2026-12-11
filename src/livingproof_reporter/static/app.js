@@ -810,6 +810,11 @@
 		const before = ordered.find((row) => row.id.toLowerCase() < currentId.toLowerCase());
 		return before === void 0 ? null : before;
 	}
+	function earlierTimeText(timed, runs, time) {
+		const all = timed === runs;
+		if (timed === 1) return all ? "the 1 earlier run’s time: " + time : "1 of the " + String(runs) + " earlier runs has a time: " + time;
+		return "median of " + (all ? "the " + String(runs) : String(timed) + " of the " + String(runs)) + " earlier runs: " + time;
+	}
 	function deltaText(delta) {
 		if (delta === 0) return "no change";
 		return (delta > 0 ? "+" : "−") + String(Math.abs(delta));
@@ -2647,10 +2652,9 @@
 			spent.appendChild(document.createTextNode(ownTime === null ? "Time not recorded" : ownTime));
 			const median = durationText(view.duration.earlierMedianSeconds);
 			if (median !== null) {
-				const of = view.duration.earlierTimed === view.duration.earlierRuns ? "the " + String(view.duration.earlierRuns) : String(view.duration.earlierTimed) + " of the " + String(view.duration.earlierRuns);
 				const note = document.createElement("span");
 				note.className = "sim-muted";
-				note.textContent = " · median of " + of + " earlier runs: " + median;
+				note.textContent = " · " + earlierTimeText(view.duration.earlierTimed, view.duration.earlierRuns, median);
 				spent.appendChild(note);
 			}
 			addRow(table, "Duration", spent);

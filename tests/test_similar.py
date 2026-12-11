@@ -109,6 +109,19 @@ def test_deltas_use_a_true_minus_sign():
     assert deltas == ["\u22124", "no change", "+2"]
 
 
+def test_one_timed_earlier_run_reads_as_its_own_time_not_a_median():
+    earlier = _run(
+        {"rows": [], "id": "", "earlier": [[1, 1, "6m"], [1, 3, "6m"], [2, 2, "7m"], [2, 3, "7m"]]}
+    )["earlier"]
+    assert earlier == [
+        "the 1 earlier run\u2019s time: 6m",
+        "1 of the 3 earlier runs has a time: 6m",
+        "median of the 2 earlier runs: 7m",
+        "median of 2 of the 3 earlier runs: 7m",
+    ]
+    assert "the 1 earlier runs" not in (STATIC / "app.js").read_text(encoding="utf-8")
+
+
 def test_the_year_is_dropped_only_when_every_tile_shares_it():
     same = _run({"rows": [], "id": "", "days": ["9 Dec 2026", "10 Dec 2026", None]})["day"]
     assert same == ["9 Dec", "10 Dec", None]
