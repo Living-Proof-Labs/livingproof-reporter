@@ -65,7 +65,7 @@ export function originPieces(origin: string): OriginPiece[] {
   return pieces;
 }
 
-function zoneName(date: Date): string {
+export function zoneName(date: Date): string {
   try {
     const names = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" });
     const zone = names.formatToParts(date).find(function (part) {
@@ -128,4 +128,45 @@ function formatInstant(iso: string): string | null {
   } catch {
     return null;
   }
+}
+
+function localParts(iso: string, options: Intl.DateTimeFormatOptions): Record<string, string> | null {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) {
+    return null;
+  }
+  try {
+    const parts: Record<string, string> = {};
+    for (const part of new Intl.DateTimeFormat("en-GB", options).formatToParts(new Date(ms))) {
+      parts[part.type] = part.value;
+    }
+    return parts;
+  } catch {
+    return null;
+  }
+}
+
+// The reader's calendar day for a stored instant, such as "11 Dec 2026".
+// Null when the value is missing or does not parse.
+export function storedDayText(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") {
+    return null;
+  }
+  const parts = localParts(value, { day: "numeric", month: "short", year: "numeric" });
+  if (parts === null || !parts.day || !parts.month || !parts.year) {
+    return null;
+  }
+  return parts.day + " " + parts.month + " " + parts.year;
+}
+
+// The reader's clock time with its zone, such as "08:49 UTC".
+export function storedClockText(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") {
+    return null;
+  }
+  const parts = localParts(value, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (parts === null || !parts.hour || !parts.minute) {
+    return null;
+  }
+  return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
 }

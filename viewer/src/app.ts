@@ -8,7 +8,22 @@ import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle, satisfactionFromLoads } from "./opening";
-import { originPieces, storedTimeText } from "./time";
+import { originPieces, storedClockText, storedDayText, storedTimeText } from "./time";
+import {
+  compareHref,
+  dayGroups,
+  filterRuns,
+  historyRun,
+  markOrder,
+  newestFirst,
+  parseRoute,
+  runCountText,
+  runHref,
+  shortTrialNames,
+  trialNameParts,
+  trialNames,
+  type HistoryRun,
+} from "./history";
 import {
   integrityTrials,
   omittedResultsNote,
@@ -908,11 +923,13 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   detailEl.appendChild(renderStoredReport(manifestPath, stored));
 }
 
-async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
+async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
     btn.removeAttribute("aria-current");
   }
-  button.setAttribute("aria-current", "true");
+  if (button !== null) {
+    button.setAttribute("aria-current", "true");
+  }
   const entryProblem = files.entryProblem(entry);
   if (entryProblem) {
     showDetailMessage("Cannot show run: " + entryProblem);
@@ -936,6 +953,365 @@ async function loadRun(entry: any, button: HTMLButtonElement): Promise<void> {
   }
 }
 
+// Run history page. It shows when index.json lists more than one run and the
+// page fragment does not name a run. The rows use the index entry and each
+// run's stored evaluator verdicts. No verdict is worked out here.
+const headerTitleEl = document.querySelector(".page-header h1") as HTMLElement | null;
+const headerSubtitleEl = document.querySelector(".page-header .subtitle") as HTMLElement | null;
+const siteNavEl = document.querySelector(".site-nav") as HTMLElement | null;
+const reportTitle = headerTitleEl ? headerTitleEl.textContent || "" : "";
+const reportSubtitle = headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
+const HISTORY_TITLE = "Run history";
+const HISTORY_SUBTITLE =
+  "Every run these results hold, newest first, across trial names. Find a run here, or pick a trial name to compare its runs.";
+
+let historyEntries: any[] = [];
+let historyPromise: Promise<HistoryData> | null = null;
+
+interface HistoryData {
+  runs: HistoryRun[];
+  titles: Map<string, string>;
+}
+
+function setHeader(view: "history" | "run"): void {
+  if (headerTitleEl) {
+    headerTitleEl.textContent = view === "history" ? HISTORY_TITLE : reportTitle;
+  }
+  if (headerSubtitleEl) {
+    headerSubtitleEl.textContent = view === "history" ? HISTORY_SUBTITLE : reportSubtitle;
+  }
+  document.title = view === "history" ? HISTORY_TITLE + " · Living Proof Labs" : reportTitle;
+  if (!siteNavEl) {
+    return;
+  }
+  for (const added of siteNavEl.querySelectorAll(".history-crumb")) {
+    added.remove();
+  }
+  const sep = document.createElement("span");
+  sep.className = "site-nav-sep history-crumb";
+  sep.setAttribute("aria-hidden", "true");
+  sep.textContent = "/";
+  siteNavEl.appendChild(sep);
+  if (view === "history") {
+    const here = document.createElement("span");
+    here.className = "site-nav-here history-crumb";
+    here.setAttribute("aria-current", "page");
+    here.textContent = HISTORY_TITLE;
+    siteNavEl.appendChild(here);
+  } else {
+    const link = document.createElement("a");
+    link.className = "history-crumb";
+    link.href = "#history";
+    link.textContent = HISTORY_TITLE;
+    siteNavEl.appendChild(link);
+  }
+}
+
+async function fetchStoredRun(entry: any): Promise<any | null> {
+  if (files.entryProblem(entry)) {
+    return null;
+  }
+  try {
+    const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
+    if (!response.ok) {
+      return null;
+    }
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+// The evaluator's stored title for the legend, read from its newest result.
+async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): Promise<string> {
+  for (const { entry, run } of ordered) {
+    if (run === null) {
+      continue;
+    }
+    const evaluator = (run.evaluators || []).find((item: any) => item && item.id === id);
+    if (!evaluator) {
+      continue;
+    }
+    for (const artifactId of evaluator.artifacts || []) {
+      const artifact = files.artifactById(run, artifactId);
+      if (!artifact || artifact.role !== "evaluator-result") {
+        continue;
+      }
+      try {
+        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+        if (response.ok) {
+          return evaluatorCard(evaluator, await response.json()).title;
+        }
+      } catch {
+        // The id below stands in for a title that cannot be read.
+      }
+    }
+    return evaluatorCard(evaluator, null).title;
+  }
+  return id;
+}
+
+function loadHistory(): Promise<HistoryData> {
+  if (historyPromise === null) {
+    historyPromise = (async function () {
+      const loaded = await Promise.all(
+        historyEntries.map(async function (entry) {
+          return { entry: entry, run: await fetchStoredRun(entry) };
+        }),
+      );
+      const ordered = newestFirst(
+        loaded.map(function (item) {
+          return { id: typeof item.entry.id === "string" ? item.entry.id : "", entry: item.entry, run: item.run };
+        }),
+      );
+      const runs = ordered.map((item) => historyRun(item.entry, item.run));
+      const titles = new Map<string, string>();
+      for (const id of markOrder(runs)) {
+        titles.set(id, await evaluatorTitle(id, ordered));
+      }
+      return { runs: runs, titles: titles };
+    })();
+  }
+  return historyPromise;
+}
+
+function trialNameNode(name: string | null, fallback: string): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = "trial-name";
+  if (name === null) {
+    span.appendChild(storedId(fallback));
+    return span;
+  }
+  const parts = trialNameParts(name);
+  span.appendChild(document.createTextNode(parts.stem));
+  if (parts.suffix !== null) {
+    const suffix = document.createElement("span");
+    suffix.className = "trial-suffix";
+    suffix.textContent = parts.suffix;
+    span.appendChild(suffix);
+  }
+  return span;
+}
+
+function historyMark(verdict: string | null, label: string): HTMLSpanElement {
+  const mark = document.createElement("span");
+  mark.className = "history-mark eval-pip " + verdictPipClass(verdict);
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", label);
+  mark.title = label;
+  mark.appendChild(pipGlyph(verdict));
+  return mark;
+}
+
+function marksNode(run: HistoryRun, titles: Map<string, string>): HTMLSpanElement {
+  const marks = document.createElement("span");
+  marks.className = "history-marks";
+  if (run.marks === null) {
+    marks.classList.add("is-missing");
+    marks.textContent = "Run file not read";
+    return marks;
+  }
+  for (const mark of run.marks) {
+    const title = titles.get(mark.id) || mark.id;
+    marks.appendChild(historyMark(mark.verdict, title + ": " + (mark.verdict || "UNKNOWN")));
+  }
+  return marks;
+}
+
+function storedTimeNode(className: string, iso: string | null, shown: string | null): HTMLElement {
+  if (iso === null || shown === null) {
+    const missing = document.createElement("span");
+    missing.className = className + " is-missing";
+    missing.textContent = iso === null ? "Time not recorded" : iso;
+    return missing;
+  }
+  const time = document.createElement("time");
+  time.className = className;
+  time.dateTime = iso;
+  time.title = iso;
+  time.textContent = shown;
+  return time;
+}
+
+function renderTrialNames(data: HistoryData): HTMLElement {
+  const section = sectionCard("Trial names");
+  section.classList.add("history-names");
+  const names = trialNames(data.runs);
+  const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
+  const span = document.createElement("p");
+  span.className = "history-span";
+  let spanText = runCountText(data.runs.length);
+  if (days.length > 0) {
+    const newest = days[0] as string;
+    const oldest = days[days.length - 1] as string;
+    spanText += newest === oldest ? ", " + newest : ", " + oldest + " to " + newest;
+  }
+  span.textContent = spanText;
+  section.appendChild(span);
+  const shortNames = shortTrialNames(names.map((item) => item.name));
+  const list = document.createElement("ul");
+  list.className = "trial-names";
+  for (const item of names) {
+    const row = document.createElement("li");
+    row.className = "trial-name-row";
+    const cell = document.createElement("div");
+    cell.className = "trial-name-cell";
+    cell.appendChild(trialNameNode(item.name, item.name));
+    const meta = document.createElement("span");
+    meta.className = "trial-meta";
+    const latestDay = storedDayText(item.latest.startedAt);
+    meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
+    cell.appendChild(meta);
+    row.appendChild(cell);
+    const marks = marksNode(item.latest, data.titles);
+    marks.setAttribute("aria-label", "Latest run");
+    marks.setAttribute("role", "group");
+    row.appendChild(marks);
+    const link = document.createElement("a");
+    link.className = "compare-link";
+    link.href = compareHref(item.name);
+    link.textContent = "Compare " + (shortNames.get(item.name) || item.name) + " runs";
+    link.setAttribute("aria-label", "Compare " + item.name + " runs");
+    row.appendChild(link);
+    list.appendChild(row);
+  }
+  section.appendChild(list);
+  return section;
+}
+
+function renderLegend(data: HistoryData): HTMLElement {
+  const legend = document.createElement("p");
+  legend.className = "history-legend";
+  const states: [string, string][] = [
+    ["PASS", "passed"],
+    ["FAIL", "failed"],
+    ["INCONCLUSIVE", "inconclusive"],
+  ];
+  for (const [verdict, label] of states) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    const mark = historyMark(verdict, label);
+    mark.removeAttribute("role");
+    mark.removeAttribute("aria-label");
+    mark.removeAttribute("title");
+    mark.setAttribute("aria-hidden", "true");
+    item.appendChild(mark);
+    item.appendChild(document.createTextNode(" " + label));
+    legend.appendChild(item);
+  }
+  const order = markOrder(data.runs).map((id) => data.titles.get(id) || id);
+  if (order.length > 0) {
+    const note = document.createElement("span");
+    note.className = "legend-note";
+    note.textContent =
+      order.length === 1
+        ? "One mark per evaluator: " + order[0] + "."
+        : "One mark per evaluator: " + order.slice(0, -1).join(", ") + ", then " + order[order.length - 1] + ".";
+    legend.appendChild(note);
+  }
+  return legend;
+}
+
+function renderRunRows(container: HTMLElement, runs: HistoryRun[], data: HistoryData, query: string): void {
+  while (container.firstChild) {
+    container.removeChild(container.firstChild);
+  }
+  if (runs.length === 0) {
+    addText(container, "history-empty", "No runs match \u201c" + query.trim() + "\u201d.");
+    return;
+  }
+  for (const group of dayGroups(runs, storedDayText)) {
+    const heading = document.createElement("h3");
+    heading.className = "history-day";
+    heading.textContent = group.day === null ? "Time not recorded" : group.day;
+    container.appendChild(heading);
+    const list = document.createElement("ul");
+    list.className = "history-list";
+    for (const run of group.runs) {
+      const row = document.createElement("li");
+      row.className = "history-row";
+      row.appendChild(storedTimeNode("history-time", run.startedAt, storedClockText(run.startedAt)));
+      row.appendChild(trialNameNode(run.trial, run.id));
+      row.appendChild(marksNode(run, data.titles));
+      const verdict = badge(run.verdict);
+      verdict.classList.add("history-verdict");
+      row.appendChild(verdict);
+      const link = document.createElement("a");
+      link.className = "view-report";
+      link.href = runHref(run.id);
+      link.textContent = "View report";
+      const when = [group.day, storedClockText(run.startedAt)].filter(Boolean).join(" ");
+      link.setAttribute("aria-label", "View report: " + (run.trial || run.id) + (when ? ", " + when : ""));
+      row.appendChild(link);
+      list.appendChild(row);
+    }
+    container.appendChild(list);
+  }
+}
+
+function renderAllRuns(data: HistoryData, preset: string): HTMLElement {
+  const section = sectionCard("All runs, newest first");
+  section.classList.add("history-runs");
+  const find = document.createElement("div");
+  find.className = "history-find";
+  const label = document.createElement("label");
+  label.htmlFor = "history-filter";
+  label.textContent = "Find a run";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.id = "history-filter";
+  input.placeholder = "Trial name, e.g. " + (trialNames(data.runs).slice(-1)[0]?.name ?? "a trial name");
+  input.autocomplete = "off";
+  input.value = preset;
+  const count = document.createElement("output");
+  count.className = "history-count";
+  count.htmlFor.add("history-filter");
+  count.setAttribute("aria-live", "polite");
+  find.appendChild(label);
+  find.appendChild(input);
+  find.appendChild(count);
+  section.appendChild(find);
+  section.appendChild(renderLegend(data));
+  const days = document.createElement("div");
+  days.className = "history-days";
+  section.appendChild(days);
+  function update(): void {
+    const shown = filterRuns(data.runs, input.value);
+    count.textContent = runCountText(shown.length);
+    renderRunRows(days, shown, data, input.value);
+  }
+  input.addEventListener("input", update);
+  update();
+  return section;
+}
+
+async function renderHistory(preset: string): Promise<void> {
+  showDetailMessage("Loading run history…");
+  const data = await loadHistory();
+  clear(detailEl);
+  detailEl.appendChild(renderTrialNames(data));
+  detailEl.appendChild(renderAllRuns(data, preset));
+}
+
+async function showRoute(): Promise<void> {
+  const route = parseRoute(window.location.hash);
+  if (route.view === "run") {
+    setHeader("run");
+    const entry = historyEntries.find((item) => item && item.id === route.id);
+    if (!entry) {
+      showDetailMessage("index.json lists no run with the id " + route.id + ".");
+      return;
+    }
+    await loadRun(entry, null);
+    window.scrollTo(0, 0);
+    return;
+  }
+  setHeader("history");
+  // Until the compare view (#77) exists, a trial name's link narrows the
+  // run list to that name.
+  await renderHistory(route.view === "compare" ? route.trial : "");
+}
+
 async function init(): Promise<void> {
   try {
     const response = await fetch("index.json", { cache: "no-store" });
@@ -951,6 +1327,15 @@ async function init(): Promise<void> {
     }
     statusEl.textContent = "";
     statusEl.hidden = true;
+    if (runs.length > 1) {
+      // More than one run: the run history page replaces the flat run list.
+      historyEntries = runs;
+      window.addEventListener("hashchange", function () {
+        void showRoute();
+      });
+      await showRoute();
+      return;
+    }
     switchEl.hidden = runs.length < 2;
     runs.forEach(function (entry: any, idx: number) {
       const li = document.createElement("li");
