@@ -138,7 +138,7 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
         match = re.search(r"http://127\.0\.0\.1:(\d+)/", line)
         assert match, f"Unexpected serve output: {line!r}"
         base = f"http://127.0.0.1:{match.group(1)}"
-        assert "<title>Living Proof Verification Report</title>" in urlopen(
+        assert "<title>Living Proof Labs capability report</title>" in urlopen(
             f"{base}/"
         ).read().decode("utf-8")
         index = json.loads(urlopen(f"{base}/index.json").read().decode("utf-8"))

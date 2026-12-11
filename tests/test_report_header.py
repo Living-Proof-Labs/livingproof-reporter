@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The viewer header takes the earlier report masthead and typeface."""
+"""The viewer header takes the earlier report masthead, title, and typeface."""
 
 from pathlib import Path
 
@@ -27,8 +27,15 @@ def test_the_header_uses_the_report_masthead_and_a_relative_typeface():
         assert 'href="/' not in page
         assert 'src="/' not in page
         assert '<p class="eyebrow">Living Proof Labs</p>' in page
-        assert "<h1>Living Proof Verification Results</h1>" in page
-        assert "<title>Living Proof Verification Report</title>" in page
+        assert "<h1>Living Proof Labs capability report</h1>" in page
+        assert "<title>Living Proof Labs capability report</title>" in page
+        assert (
+            '<p class="subtitle">Fixture evidence, not robot safety certification. '
+            "Stored decisions; no regrading. "
+            "Incompatible environments and revisions remain separate.</p>"
+        ) in page
+        assert "Static viewer reading" not in page
+        assert "Living Proof Verification" not in page
     for css in styles:
         assert license_text in css
         assert 'font-family: "DM Sans"' in css
