@@ -33,7 +33,7 @@ from livingproof_reporter import assemble as assemble_module
 from livingproof_reporter.assemble import assemble
 from livingproof_reporter.cli import report
 from livingproof_reporter.server import create_server
-from livingproof_reporter.viewer import VIEWER_FILES, read_static_file
+from livingproof_reporter.viewer import REVIEW_GUIDE_FILE, VIEWER_FILES, read_static_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SYMLINK_FIXTURES = ("symlinked-artifact", "unlisted-symlink", "symlink-escape")
@@ -335,6 +335,17 @@ def test_replaces_a_previous_assemble_without_nojekyll(tmp_path):
     assert marker.read_bytes() == b""
     assert (out / "index.html").is_file()
     assert _snapshot(folder) == before
+
+
+def test_upgrades_a_previous_report_without_the_review_guide(tmp_path):
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "previous"
+    assert _invoke(folder, out).exit_code == 0
+    (out / REVIEW_GUIDE_FILE).unlink()
+    before = (out / "index.json").read_bytes()
+    assert _invoke(folder, out).exit_code == 0
+    assert (out / REVIEW_GUIDE_FILE).read_bytes() == read_static_file(REVIEW_GUIDE_FILE)
+    assert (out / "index.json").read_bytes() == before
 
 
 def test_replaces_output_that_holds_only_nojekyll(tmp_path):
@@ -871,6 +882,13 @@ def test_static_host_serves_an_assembled_report_under_a_repository_prefix(tmp_pa
         page = urlopen(base).read()
         assert page == (out / "index.html").read_bytes()
         assert b'href="style.css"' in page
+        assert b'rel="describedby" type="text/markdown" href="review-instructions-v1.md"' in page
+        assert (
+            b'<a href="review-instructions-v1.md">Review this report with an assistant</a>' in page
+        )
+        guide = urlopen(base + REVIEW_GUIDE_FILE).read()
+        assert guide == read_static_file(REVIEW_GUIDE_FILE)
+        assert b"Not submitted" in guide
         assert b'src="app.js"' in page
         assert b'src="run-files.js"' in page
         assert b'href="/' not in page

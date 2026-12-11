@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.resources
 
+REVIEW_GUIDE_FILE = "review-instructions-v1.md"
 VIEWER_FILES = frozenset(
     {
         "index.html",
@@ -17,6 +18,7 @@ VIEWER_FILES = frozenset(
         "run-files.js",
         "style.css",
         "dm-sans-latin.woff2",
+        REVIEW_GUIDE_FILE,
     }
 )
 SCHEMA_FILE = "run.schema.json"
