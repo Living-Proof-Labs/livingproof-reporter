@@ -21,6 +21,13 @@ export interface EvaluatorFact {
   usesDefault: boolean;
 }
 
+// One stored input of the result: the file the evaluator read, as it names it.
+export interface EvaluatorInput {
+  role: string | null;
+  uri: string;
+  sha256: string | null;
+}
+
 export interface EvaluatorCard {
   id: string;
   version: string | null;
@@ -34,6 +41,12 @@ export interface EvaluatorCard {
   settings: EvaluatorFact[];
   scenarioVerdict: string | null;
   scenarioSummary: string | null;
+  // The evaluator's own one-line text for its mark, as stored: the scenario
+  // summary, else success_copy, else the first finding, else details_copy.
+  // Null when the result stores none of them. The page adds no words of its own.
+  line: string | null;
+  // The files the evaluator read, in stored order. Empty when none are stored.
+  inputs: EvaluatorInput[];
   // Null when the result stores no publisher, source, tier, or graded time.
   // The page leaves the line off rather than showing an empty placeholder.
   origin: string | null;
@@ -159,6 +172,20 @@ function factsInStates(facts: EvaluatorFact[], states: readonly string[]): Evalu
   return grouped;
 }
 
+function storedInputs(result: Record<string, unknown> | null): EvaluatorInput[] {
+  const raw = result && Array.isArray(result.inputs) ? result.inputs : [];
+  const inputs: EvaluatorInput[] = [];
+  for (const item of raw) {
+    const input = objectRecord(item);
+    const uri = input ? textOrNull(input.uri) : null;
+    if (input === null || uri === null) {
+      continue;
+    }
+    inputs.push({ role: textOrNull(input.role), uri: uri, sha256: textOrNull(input.sha256) });
+  }
+  return inputs;
+}
+
 export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCard {
   const record = objectRecord(evaluator) || {};
   const stored = objectRecord(result);
@@ -177,6 +204,13 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
   }
   const title = (descriptor && textOrNull(descriptor.title)) || id || "Evaluator";
   const facts = storedFacts(descriptor);
+  const scenarioSummary = scenario ? textOrNull(scenario.summary) : null;
+  const line =
+    scenarioSummary ||
+    (descriptor && textOrNull(descriptor.success_copy)) ||
+    (findings.length > 0 ? findings[0].text : null) ||
+    (descriptor && textOrNull(descriptor.details_copy)) ||
+    null;
   return {
     id: id,
     version: textOrNull(record.version),
@@ -189,7 +223,9 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     notChecked: factsInStates(facts, ["not_checked"]),
     settings: factsInStates(facts, ["setting"]),
     scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
-    scenarioSummary: scenario ? textOrNull(scenario.summary) : null,
+    scenarioSummary: scenarioSummary,
+    line: line,
+    inputs: storedInputs(stored),
     origin: originLine(stored),
   };
 }

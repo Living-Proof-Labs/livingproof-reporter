@@ -349,6 +349,8 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
         assert 'document.createElement("h3")' in renderer
         assert 'document.createElement("h4")' not in renderer
         assert "Stored on the evaluator result." in renderer
+        assert "not extra trials of this run" in renderer
+        assert 'const labels = ["Entry", "Test-system status"]' in renderer
         assert "badge(" not in renderer
         assert "textContent" in renderer
         trials = text[
@@ -539,13 +541,18 @@ def test_the_one_trial_card_is_headed_run_details():
     assert view["heading"] == "Run details"
 
 
-def test_run_details_sits_right_after_summary_and_before_provenance():
+def test_the_run_page_sections_come_in_the_planned_order():
     order = _view({})["order"]
-    summary = order.index("summary")
-    assert order[summary + 1] == "run-details"
-    assert order.index("run-details") < order.index("provenance")
-    assert order.index("provenance") < order.index("trials")
-    assert order.index("trials") < order.index("evidence") < order.index("files")
+    assert order == [
+        "summary",
+        "run-details",
+        "trials",
+        "similar",
+        "evidence",
+        "files",
+        "stored-report",
+        "provenance",
+    ]
     assert len(order) == len(set(order))
 
 

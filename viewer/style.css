@@ -419,9 +419,34 @@ a:hover {
   color: var(--muted);
 }
 
-/* The opening title is the stored run name, in the earlier report's size.
-   It does not use the small uppercase section label above. */
-.card > h2.run-title {
+/* Summary: the stored run name, its start time, and the stored run verdict. */
+.summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
+.summary-verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.summary-verdict .verdict-label {
+  margin: 0;
+}
+
+.summary-verdict .badge {
+  font-size: 0.95rem;
+  padding: 0.2rem 0.6rem;
+}
+
+/* The run name is the stored trial name, in the earlier report's size. It does
+   not use the small uppercase section label. */
+.summary-head .run-title {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 650;
@@ -455,15 +480,6 @@ a:hover {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.callout-ok,
-.callout-headline {
-  margin: 0.15rem 0 0.85rem;
-}
-
-.callout-headline {
-  font-weight: 650;
 }
 
 .card-note,
@@ -568,32 +584,6 @@ a:hover {
   margin-bottom: 0;
 }
 
-.verdict-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.85rem;
-  margin: 0 0 0.35rem;
-  padding: 0 0 0.15rem 0.85rem;
-  border: 0;
-  border-left: 4px solid var(--muted);
-  border-radius: 0;
-  background: transparent;
-}
-
-.verdict-banner .verdict-trial {
-  flex: 1 0 100%;
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.verdict-banner.verdict-PASS { border-left-color: var(--pass); }
-.verdict-banner.verdict-FAIL { border-left-color: var(--fail); }
-.verdict-banner.verdict-INCONCLUSIVE { border-left-color: var(--inconclusive); }
-
 .verdict-label,
 .evaluator-card h4 {
   margin: 0;
@@ -604,7 +594,6 @@ a:hover {
   color: var(--muted);
 }
 
-.verdict-trial,
 .evaluator-id,
 .evaluator-origin {
   margin: 0;
@@ -612,28 +601,31 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.verdict-banner .badge {
-  font-size: 0.95rem;
-  padding: 0.2rem 0.6rem;
-}
-
+/* The evaluator row: one compact mark per evaluator. A mark is a <summary> in
+   a <details name="run-evaluators">, so the browser keeps one open at a time.
+   The panel is a sibling below the whole row and takes the card's full width. */
 .eval-row {
+  --eval-card-width: 12.5rem;
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 0.45rem;
-  margin: 0.15rem 0 0.85rem;
+  gap: 0.5rem;
+  margin: 0.15rem 0 0;
   min-width: 0;
 }
 
-.evaluators > .eval-row {
-  margin-bottom: 0.35rem;
+.eval-disclosure {
+  flex: 0 0 var(--eval-card-width);
+  width: var(--eval-card-width);
+  min-width: 0;
 }
 
 .eval-mark {
   appearance: none;
-  flex: 0 1 11.25rem;
-  width: min(11.25rem, 100%);
+  list-style: none;
+  position: relative;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   min-width: 0;
   display: flex;
@@ -642,10 +634,10 @@ a:hover {
   justify-content: flex-start;
   gap: 0.28rem;
   margin: 0;
-  padding: 0.55rem 0.45rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));
+  padding: 0.55rem 0.5rem;
+  border: 1px solid transparent;
   border-radius: 0.65rem;
-  background: color-mix(in srgb, var(--link) 9%, var(--surface));
+  background: transparent;
   color: inherit;
   font: inherit;
   letter-spacing: normal;
@@ -654,24 +646,40 @@ a:hover {
   cursor: pointer;
 }
 
+.eval-mark::-webkit-details-marker {
+  display: none;
+}
+
 .eval-mark:hover {
-  background: color-mix(in srgb, var(--link) 14%, var(--surface));
-  border-color: color-mix(in srgb, var(--link) 85%, var(--border));
-}
-
-.eval-mark[aria-selected="true"] {
-  background: color-mix(in srgb, var(--link) 16%, var(--surface));
-  border-color: var(--link);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
-}
-
-.eval-mark[aria-selected="true"]:hover {
-  border-color: var(--link);
+  background: color-mix(in srgb, var(--bg-muted) 85%, var(--surface));
+  border-color: var(--border);
 }
 
 .eval-mark:focus-visible {
   outline: 3px solid var(--link);
   outline-offset: 2px;
+}
+
+.eval-disclosure[open] > .eval-mark {
+  background: color-mix(in srgb, var(--link) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--link) 70%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
+  z-index: 1;
+}
+
+/* The pointer joins the open mark to its panel. */
+.eval-disclosure[open] > .eval-mark::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.62rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  background: color-mix(in srgb, var(--link) 9%, var(--surface));
+  border-right: 1.5px solid color-mix(in srgb, var(--link) 70%, var(--border));
+  border-bottom: 1.5px solid color-mix(in srgb, var(--link) 70%, var(--border));
+  transform: translateX(-50%) rotate(45deg);
+  z-index: 2;
 }
 
 .eval-face {
@@ -685,7 +693,7 @@ a:hover {
   color: var(--link);
 }
 
-.eval-mark[aria-selected="true"] .eval-face {
+.eval-disclosure[open] > .eval-mark .eval-face {
   background: color-mix(in srgb, var(--link) 14%, var(--surface));
 }
 
@@ -709,17 +717,26 @@ a:hover {
 
 .eval-name {
   max-width: 100%;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   line-height: 1.25;
-  color: var(--muted);
+  color: var(--text);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.eval-mark[aria-selected="true"] .eval-name {
-  color: var(--text);
-  font-weight: 650;
+.eval-line {
+  max-width: 100%;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
+/* The verdict colour lives only on the pip and the badge. */
 .eval-pip {
   position: absolute;
   right: -0.15rem;
@@ -756,22 +773,166 @@ a:hover {
   color: var(--pip-ink);
 }
 
-.eval-panels,
-.eval-panel {
+/* Panels sit below the whole row, so an open panel takes the card's full width. */
+.eval-tabpanels {
   min-width: 0;
 }
 
+.eval-tabpanel {
+  margin-top: 0.7rem;
+  min-width: 0;
+}
+
+.eval-tabpanel[hidden] {
+  display: none;
+}
+
 .eval-panel {
-  margin-top: 0.15rem;
-  padding: 0.85rem 0.9rem 0.95rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.85rem 1rem 1rem;
   border-radius: 0.65rem;
   border: 1px solid color-mix(in srgb, var(--link) 55%, var(--border));
   border-top: 3px solid var(--link);
   background: color-mix(in srgb, var(--link) 5%, var(--surface));
 }
 
-.eval-panel[hidden] {
-  display: none;
+.es-summary {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+.evidence-list {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.evidence-list .stored-id {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* Similar runs. */
+.sim-line {
+  margin: 0 0 0.9rem;
+}
+
+.sim-table {
+  margin-bottom: 0;
+}
+
+.sim-delta {
+  font-weight: 650;
+}
+
+.sim-muted,
+.sim-more {
+  color: var(--muted);
+}
+
+.sim-label {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sim-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sim-tile {
+  width: 4.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.4rem 0.2rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+}
+
+a.sim-tile:hover {
+  background: color-mix(in srgb, var(--bg-muted) 85%, var(--surface));
+}
+
+a.sim-tile:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+.sim-tile.is-fail {
+  border-color: color-mix(in srgb, var(--fail) 55%, var(--border));
+}
+
+.sim-tile.is-this {
+  border-color: var(--link);
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 35%, transparent);
+}
+
+.sim-tag {
+  min-height: 0.7rem;
+  font-size: 0.58rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sim-date {
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.sim-marks {
+  display: flex;
+  gap: 0.2rem;
+  margin: 0.1rem 0;
+}
+
+.mini.eval-pip {
+  position: static;
+  width: 1.05rem;
+  height: 1.05rem;
+  box-shadow: none;
+}
+
+.mini.eval-pip.pip-PASS {
+  box-shadow: inset 0 0 0 1px rgba(100, 223, 199, 0.55);
+}
+
+.mini.eval-pip svg {
+  width: 0.68rem;
+  height: 0.68rem;
+}
+
+.sim-f {
+  color: var(--muted);
+}
+
+.sim-tile.is-fail .sim-f {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.sim-more,
+.sim-link {
+  margin: 0.9rem 0 0;
 }
 
 .evaluator-card {
@@ -1513,6 +1674,24 @@ a:hover {
 }
 
 @media (max-width: 720px) {
+  .eval-row {
+    --eval-card-width: auto;
+  }
+
+  .eval-disclosure {
+    flex: 1 1 9rem;
+    width: auto;
+  }
+
+  .sim-tile {
+    width: calc((100% - 0.45rem * 3) / 4);
+    min-width: 3.6rem;
+  }
+
+  .summary-verdict {
+    align-items: flex-start;
+  }
+
   .page-header {
     padding: 1.25rem 0 1.5rem;
   }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The first card of a run opens on its stored name, time, and evaluators."""
+"""The run summary opens on its stored name and time, with no sentence of the reporter's own."""
 
 import json
 import subprocess
@@ -31,8 +31,8 @@ def _page(payload: dict) -> dict:
     return json.loads(done.stdout)
 
 
-def _open(run: dict | None, started_at: object, finding_counts: list[int]) -> dict:
-    return _page({"run": run, "time": started_at, "findingCounts": finding_counts})
+def _open(run: dict | None, started_at: object) -> dict:
+    return _page({"run": run, "time": started_at})
 
 
 def _failed_card() -> tuple[dict, dict, dict]:
@@ -52,59 +52,37 @@ def _run(store: Path) -> dict:
 
 def test_the_opening_uses_the_stored_name_and_start_time():
     hallway = _run(G1)
-    opened = _open(hallway, hallway["started_at"], [7])
+    opened = _open(hallway, hallway["started_at"])
     assert opened["title"] == "unitree-g1-stock-mujoco-hallway"
     assert opened["time"]["missing"] is False
     assert opened["time"]["shown"]["datetime"] == "2026-12-10T08:57:32Z"
     assert opened["time"]["shown"]["text"]
 
-    named = _open({"id": "run-id", "trial": {"name": "named-trial"}}, None, [])
+    named = _open({"id": "run-id", "trial": {"name": "named-trial"}}, None)
     assert named["title"] == "named-trial"
     assert named["time"]["missing"] is True
     assert named["time"]["shown"] is None
-    assert named["line"] is None
 
-    id_only = _open({"id": "run-id", "trial": {}}, "", [])
+    id_only = _open({"id": "run-id", "trial": {}}, "")
     assert id_only["title"] == "run-id"
-    blank = _open({}, None, [])
+    blank = _open({}, None)
     assert blank["title"] == ""
 
-    raw = _open(hallway, "not-a-time", [])
+    raw = _open(hallway, "not-a-time")
     assert raw["time"]["missing"] is False
     assert raw["time"]["shown"]["datetime"] is None
     assert raw["time"]["shown"]["text"] == "not-a-time"
 
 
-def test_the_satisfaction_line_counts_stored_findings():
-    quiet = _open(None, None, [0, 0])
-    assert quiet["line"] == {
-        "quiet": True,
-        "text": "All 2 evaluators are satisfied.",
-    }
-    one = _open(None, None, [0])
-    assert one["line"]["text"] == "The evaluator is satisfied."
-    several = _open(None, None, [0, 0, 0])
-    assert several["line"]["text"] == "All 3 evaluators are satisfied."
-    single = _open(None, None, [1])
-    assert single["line"] == {
-        "quiet": False,
-        "text": "1 evaluator reported 1 problem.",
-    }
-    mixed = _open(None, None, [2, 1])
-    assert mixed["line"]["text"] == "2 evaluators reported 3 problems."
+def test_the_page_counts_stored_findings_and_adds_no_satisfaction_line():
     hallway, evaluator, result = _failed_card()
     counted = _page({"card": {"evaluator": evaluator, "result": result}})
     assert counted["cardFindings"] == 4
     page_count = _page({"results": [{"findings": counted["cardFindings"], "loaded": True}]})
     assert page_count["counted"] == {"findings": 4, "loaded": True}
-    problems = _page(
-        {"loads": [page_count["counted"]], "run": hallway, "time": hallway["started_at"]}
-    )
-    assert problems["line"] is None
-    assert problems["fromLoads"] == {
-        "quiet": False,
-        "text": "1 evaluator reported 4 problems.",
-    }
+    # The opening reports only the stored name and time.
+    opened = _page({"run": hallway, "time": hallway["started_at"]})
+    assert set(opened) == {"title", "time", "cardFindings", "counted"}
     passed = _run(PASS)
     passed_result = json.loads(
         (PASS / "runs" / passed["id"] / passed["evaluators"][0]["artifacts"][0]).read_text(
@@ -113,48 +91,18 @@ def test_the_satisfaction_line_counts_stored_findings():
     )
     passed_count = _page({"card": {"evaluator": passed["evaluators"][0], "result": passed_result}})
     assert passed_count["cardFindings"] == 0
-    assert _page({"loads": [{"findings": passed_count["cardFindings"], "loaded": True}]})[
-        "fromLoads"
-    ]["text"] == ("The evaluator is satisfied.")
 
 
-def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
-    _, evaluator, result = _failed_card()
-    stored = _page({"card": {"evaluator": evaluator, "result": result}})
-    assert stored["cardFindings"] == 4
-    missed = _page({"loads": [{"findings": stored["cardFindings"], "loaded": False}]})
-    assert missed["fromLoads"] is None
-    quiet_missed = _page({"loads": [{"findings": 0, "loaded": False}]})
-    assert quiet_missed["fromLoads"] is None
-    # A quiet loaded evaluator must not become "The evaluator is satisfied."
-    # when another evaluator did not load.
-    quiet_and_missed = _page(
-        {"loads": [{"findings": 0, "loaded": True}, {"findings": 7, "loaded": False}]}
-    )
-    assert quiet_and_missed["fromLoads"] is None
+def test_a_result_that_did_not_load_is_not_counted_as_read():
     partial = _page(
-        {
-            "results": [
-                {"findings": stored["cardFindings"], "loaded": True},
-                {"findings": 3, "loaded": False},
-            ]
-        }
+        {"results": [{"findings": 4, "loaded": True}, {"findings": 3, "loaded": False}]}
     )
     assert partial["counted"]["findings"] == 4
     assert partial["counted"]["loaded"] is False
-    assert _page({"loads": [partial["counted"]]})["fromLoads"] is None
-    summed = _page(
-        {
-            "results": [
-                {"findings": stored["cardFindings"], "loaded": True},
-                {"findings": 3, "loaded": True},
-            ]
-        }
-    )
+    assert _page({"results": [{"findings": 0, "loaded": False}]})["counted"]["loaded"] is False
+    summed = _page({"results": [{"findings": 4, "loaded": True}, {"findings": 3, "loaded": True}]})
     assert summed["counted"] == {"findings": 7, "loaded": True}
-    assert _page({"loads": [summed["counted"]]})["fromLoads"]["text"] == (
-        "1 evaluator reported 7 problems."
-    )
+    assert _page({"results": []})["counted"] == {"findings": 0, "loaded": False}
 
 
 def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
@@ -179,47 +127,46 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'id="runs-heading">Runs</h2>' in main
         assert '<h2 id="runs-heading">Runs</h2>\n      <div id="runs-status"' not in page
     for text in sources:
-        detail_at = text.index("function renderRunDetail")
-        detail = text[detail_at : text.index("function loadRun", detail_at)]
-        assert 'className = "card opening"' in detail
+        detail_at = text.index("async function renderRunDetail")
+        detail = text[detail_at : text.index("async function loadRun", detail_at)]
+        assert 'sectionCard("Summary")' in detail
+        assert 'className = "summary-head"' in detail
         assert 'id = "opening-title"' in detail
         assert 'className = "run-title"' in detail
         assert 'textContent = "Time not recorded"' in text
         assert 'className = "run-time is-missing"' in text
         assert "openingTimeLine(run && run.started_at)" in detail
-        assert detail.index("renderEvaluators") < detail.index('sectionCard("Summary")')
+        # The evaluator row is inside Summary, not a card of its own.
+        assert detail.index('sectionCard("Summary")') < detail.index("renderEvaluators")
         assert 'sectionCard("Evaluators")' not in detail
+        assert 'className = "card opening"' not in text
         assert "switchEl.hidden = runs.length < 2" in text
         assert 'className = "evaluators-label"' in text
         assert 'textContent = "Evaluators"' in text
-        assert 'className = line.quiet ? "callout-ok" : "callout-headline"' in text
-        assert "satisfactionFromLoads" in text
+        assert "callout-ok" not in text
+        assert "callout-headline" not in text
+        assert "satisfactionFromLoads" not in text
+        assert "satisfactionLine" not in text
         assert "countedFindings" in text
-        assert "outcome.card.findings.length" in text
-        assert "chosen = -1" in text
         assert "panel.hidden = true" in text
-        assert "chosen === index ? -1 : index" in text
-        assert "select(chosen)" not in text
+        assert 'disclosure.setAttribute("name", "run-evaluators")' in text
         evaluators = text[
-            text.index("function renderEvaluators") : text.index("function trialsTable")
+            text.index("async function renderEvaluators") : text.index("function trialsTable")
         ]
-        assert evaluators.index("appendChild(panels)") < evaluators.index("appendChild(note)")
-        assert "insertBefore(note, panels)" not in evaluators
+        assert evaluators.index("appendChild(row)") < evaluators.index("appendChild(panels)")
         assert 'className = "eval-glyph"' in text
         assert "--mark-icon" in text
         assert "innerHTML" not in text
     for text in styles:
-        assert ".card > h2.run-title" in text
+        assert ".summary-head .run-title" in text
         assert "text-transform: none" in text
         assert ".run-time.is-missing" in text
         assert ".evaluators-label" in text
         assert "text-transform: uppercase" in text
-        assert ".callout-ok" in text
-        assert ".callout-headline" in text
-        assert "border: 1px solid color-mix(in srgb, var(--link) 70%, var(--border));" in text
-        assert "border: 1px solid transparent" not in text
-    assert "The evaluator is satisfied." in helper
-    assert "All " in helper
-    assert "evaluators are satisfied." in helper
-    assert "reported " in helper
+        assert ".callout-ok" not in text
+        assert ".callout-headline" not in text
+        assert ".verdict-banner" not in text
+    assert "satisfied" not in helper
+    assert "evaluators are" not in helper
+    assert "reported " not in helper
     assert "innerHTML" not in helper
