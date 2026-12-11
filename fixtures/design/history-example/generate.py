@@ -67,6 +67,28 @@ def _catalog_runs(catalog: dict) -> list[dict]:
     return runs
 
 
+# The fictional trial outcome each stored reason maps to. A run with no reason
+# reached its goal. Made up for the example, like everything else here.
+OUTCOMES = {
+    None: "goal_reached",
+    "drifted out of lane": "left_lane",
+    "exceeded time limit": "time_limit",
+    "fell at turnaround": "fell",
+}
+
+
+def _trial_file(path: Path, trial: str, label: str) -> str:
+    """A small fictional trial definition, so the run stores a trial record."""
+    return _write_json(
+        path,
+        {
+            "format": "example-trial/0",
+            "name": trial,
+            "note": f"{label}. A made-up trial definition. Nothing here was run.",
+        },
+    )
+
+
 def _write_run(
     folder: Path,
     spec: dict,
@@ -85,14 +107,27 @@ def _write_run(
 
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
+        trial_path = f"trials/{trial}/trial.json"
+        trial_sha = _trial_file(tmp / "trial.json", trial, label)
+        outcome = OUTCOMES[spec.get("reason")] if spec["verdict"] != "INCONCLUSIVE" else "stopped"
         manifest_sha = _write_json(
             tmp / "manifest.json",
-            {"format": manifest_template["format"], "id": trial},
+            {
+                "format": manifest_template["format"],
+                "id": trial,
+                "trial": {
+                    "name": trial,
+                    "path": trial_path,
+                    "outcome": outcome,
+                    "sha256": trial_sha,
+                },
+            },
         )
         artifacts = []
         evaluators = []
         writer = RunWriter(folder, run_id=spec["id"])
         artifacts.append(writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial))
+        artifacts.append(writer.add_file(tmp / "trial.json", "trial", trial=trial, dest=trial_path))
         artifacts.append(writer.add_file(observation, "observation", trial=trial))
         for evaluator in spec["evaluators"]:
             stored_id = evaluator["id"]

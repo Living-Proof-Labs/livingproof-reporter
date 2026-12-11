@@ -1,4 +1,10 @@
 {
   "format": "livingproof-hallway-evidence/2.0.0",
-  "id": "unitree-g1-stock-mujoco-out-and-back-20"
+  "id": "unitree-g1-stock-mujoco-out-and-back-20",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-out-and-back-20",
+    "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json",
+    "outcome": "goal_reached",
+    "sha256": "0897f438587a16f645673a6102c56df8a246866ec4d6f1f5efbcf8768bfdd715"
+  }
 }
