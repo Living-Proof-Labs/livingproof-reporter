@@ -333,6 +333,86 @@
 		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
 		return rows;
 	}
+	// src/time.ts
+	function storedTimeText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const formatted = formatInstant(value);
+		if (formatted === null) return {
+			text: value,
+			datetime: null
+		};
+		return {
+			text: formatted,
+			datetime: value
+		};
+	}
+	function originPieces(origin) {
+		const graded = "Graded ";
+		const splitAt = origin.lastIndexOf(" · Graded ");
+		let before = "";
+		let raw = null;
+		if (splitAt >= 0) {
+			before = origin.slice(0, splitAt + 3);
+			raw = origin.slice(splitAt + 10);
+		} else if (origin.startsWith(graded)) raw = origin.slice(7);
+		if (raw === null) return [{
+			kind: "text",
+			text: origin
+		}];
+		const shown = storedTimeText(raw);
+		const pieces = [];
+		if (before !== "") pieces.push({
+			kind: "text",
+			text: before
+		});
+		if (shown !== null && shown.datetime !== null) pieces.push({
+			kind: "time",
+			prefix: graded,
+			text: shown.text,
+			datetime: shown.datetime
+		});
+		else pieces.push({
+			kind: "text",
+			text: graded + raw
+		});
+		return pieces;
+	}
+	function zoneName(date) {
+		try {
+			const zone = new Intl.DateTimeFormat(void 0, { timeZoneName: "short" }).formatToParts(date).find(function(part) {
+				return part.type === "timeZoneName";
+			});
+			if (zone && zone.value) return zone.value;
+		} catch {}
+		const minutesEast = -date.getTimezoneOffset();
+		if (minutesEast === 0) return "UTC";
+		const sign = minutesEast >= 0 ? "+" : "-";
+		const absolute = Math.abs(minutesEast);
+		const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
+		const minutes = String(absolute % 60).padStart(2, "0");
+		return minutes === "00" ? "UTC" + sign + hours : "UTC" + sign + hours + ":" + minutes;
+	}
+	function formatInstant(iso) {
+		const ms = Date.parse(iso);
+		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
+		try {
+			const date = new Date(ms);
+			const formatter = new Intl.DateTimeFormat("en-GB", {
+				day: "numeric",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23"
+			});
+			const parts = {};
+			for (const part of formatter.formatToParts(date)) parts[part.type] = part.value;
+			if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return null;
+			return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " " + zoneName(date);
+		} catch {
+			return null;
+		}
+	}
 	// src/trials.ts
 	function objectRecord(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -460,12 +540,26 @@
 		span.textContent = verdict || "UNKNOWN";
 		return span;
 	}
+	var TIME_LABELS = /* @__PURE__ */ new Set(["Started At", "Completed At"]);
+	function appendStoredTime(parent, text, datetime) {
+		if (datetime === null) {
+			parent.appendChild(document.createTextNode(text));
+			return;
+		}
+		const time = document.createElement("time");
+		time.dateTime = datetime;
+		time.title = datetime;
+		time.textContent = text;
+		parent.appendChild(time);
+	}
 	function addRow(table, label, value) {
 		const tr = document.createElement("tr");
 		const th = document.createElement("th");
 		th.textContent = label;
 		const td = document.createElement("td");
+		const shown = value instanceof Node || !TIME_LABELS.has(label) ? null : storedTimeText(value);
 		if (value instanceof Node) td.appendChild(value);
+		else if (shown !== null) appendStoredTime(td, shown.text, shown.datetime);
 		else td.textContent = value == null ? "—" : String(value);
 		tr.appendChild(th);
 		tr.appendChild(td);
@@ -624,7 +718,19 @@
 			return part !== null && part !== "";
 		});
 		if (identity.length > 0) addText(titles, "evaluator-id", identity.join(" · "));
-		if (card.origin) addText(titles, "evaluator-origin", card.origin);
+		if (card.origin) {
+			const origin = document.createElement("p");
+			origin.className = "evaluator-origin";
+			for (const piece of originPieces(card.origin)) {
+				if (piece.kind === "text") {
+					origin.appendChild(document.createTextNode(piece.text));
+					continue;
+				}
+				origin.appendChild(document.createTextNode(piece.prefix));
+				appendStoredTime(origin, piece.text, piece.datetime);
+			}
+			titles.appendChild(origin);
+		}
 		head.appendChild(titles);
 		head.appendChild(badge(card.verdict));
 		article.appendChild(head);
