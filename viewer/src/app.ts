@@ -7,7 +7,7 @@ import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
-import { countedFindings, openingTime, openingTitle, satisfactionFromLoads } from "./opening";
+import { countedFindings, openingTime, openingTitle } from "./opening";
 import { originPieces, storedClockText, storedDayText, storedTimeText } from "./time";
 import {
   compareHref,
@@ -534,9 +534,8 @@ async function fillEvaluatorPanel(
 
 // One circular mark per stored evaluator: the stored icon, the title, and a
 // pip for the stored verdict. Every panel starts closed. Choosing a mark
-// opens that evaluator's stored panel between the marks and the satisfaction
-// line. Choosing the open mark again closes it. The satisfaction line uses
-// stored finding counts. A result that failed to load is left off that line.
+// opens that evaluator's stored panel under the marks. Choosing the open mark
+// again closes it. The block adds no verdict wording of its own.
 async function renderEvaluators(entry: any, run: any, section: HTMLElement): Promise<void> {
   const evaluators = run.evaluators || [];
   if (evaluators.length === 0) {
@@ -559,7 +558,6 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
   section.appendChild(block);
   const tabs: HTMLButtonElement[] = [];
   const panelEls: HTMLElement[] = [];
-  const loads: { findings: number; loaded: boolean }[] = [];
   let chosen = -1;
 
   function select(index: number): void {
@@ -579,7 +577,6 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
     panel.setAttribute("role", "tabpanel");
     panel.hidden = true;
     const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-    loads.push({ findings: outcome.findings, loaded: outcome.loaded });
     const tab = evaluatorMark(outcome.card, index, panel.id);
     panel.setAttribute("aria-labelledby", tab.id);
     tab.setAttribute("aria-selected", "false");
@@ -594,13 +591,6 @@ async function renderEvaluators(entry: any, run: any, section: HTMLElement): Pro
     panelEls.push(panel);
     row.appendChild(tab);
     panels.appendChild(panel);
-  }
-  const line = satisfactionFromLoads(loads);
-  if (line) {
-    const note = document.createElement("p");
-    note.className = line.quiet ? "callout-ok" : "callout-headline";
-    note.textContent = line.text;
-    block.appendChild(note);
   }
 }
 

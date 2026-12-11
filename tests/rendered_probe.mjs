@@ -266,8 +266,32 @@ if (input.run) {
       focusIsEvidenceHeading: heading !== null && document.activeElement === heading,
     };
   })()`);
-  run = { card, before, after };
+  run = { card, before, after, evaluators: await evaluatorsBlock() };
 }
 
-process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run }));
+// What the Evaluators block of the open run page says besides its marks.
+async function evaluatorsBlock() {
+  return evaluate(`(() => {
+    const block = document.querySelector("#run-detail .evaluators");
+    if (block === null) return null;
+    return {
+      notes: [...block.children].filter((el) => el.tagName === "P").map((el) => el.textContent),
+      text: block.innerText,
+    };
+  })()`);
+}
+
+// A run whose only evaluator stored INCONCLUSIVE and no findings.
+let quiet = null;
+if (input.quiet) {
+  await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.quiet))}; true`);
+  await waitFor("#run-detail .eval-mark");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  quiet = {
+    marks: await evaluate(`[...document.querySelectorAll("#run-detail .eval-mark")].map((el) => el.getAttribute("aria-label"))`),
+    evaluators: await evaluatorsBlock(),
+  };
+}
+
+process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run, quiet }));
 await shutdown(0);

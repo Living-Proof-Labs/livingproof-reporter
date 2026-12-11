@@ -457,15 +457,6 @@ a:hover {
   color: var(--muted);
 }
 
-.callout-ok,
-.callout-headline {
-  margin: 0.15rem 0 0.85rem;
-}
-
-.callout-headline {
-  font-weight: 650;
-}
-
 .card-note,
 .report-cards > p.card {
   margin: 0;

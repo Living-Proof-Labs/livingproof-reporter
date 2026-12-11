@@ -21,6 +21,8 @@ HISTORY = ROOT / "fixtures" / "design" / "history-example"
 TWENTY = "unitree-g1-stock-mujoco-out-and-back-20"
 # The out-and-back-20 run that gets a 12.0.0-shaped trial record in the copy.
 RUN_ID = "01a257b4-5208-7ea2-9d26-934b484e73cf"
+# A stopped run: its one evaluator stored INCONCLUSIVE and no findings.
+QUIET_ID = "01a2644a-bb88-7c1c-8997-24caf4941d40"
 # Not the trial file the example stores, so it is not in the run's files.
 TRIAL_PATH = f"trials/{TWENTY}/trial-not-listed.json"
 
@@ -94,6 +96,7 @@ def rendered(tmp_path_factory) -> dict:
             "trial": TWENTY,
             "filter": "out-and-back-20",
             "run": RUN_ID,
+            "quiet": QUIET_ID,
         }
         probe = subprocess.Popen(
             ["node", str(PROBE)],
@@ -205,6 +208,18 @@ def test_run_details_shows_an_unlisted_trial_file_as_plain_text(rendered):
     row = rendered["run"]["card"]["rows"]["Trial file"]
     assert row["text"].startswith(TRIAL_PATH)
     assert row["links"] == 0
+
+
+def test_the_evaluators_block_adds_no_verdict_wording(rendered):
+    # The page once counted findings and wrote "The evaluator is satisfied."
+    # beside an INCONCLUSIVE evaluator. The block now holds only its label,
+    # the marks and the stored panels.
+    quiet = rendered["quiet"]
+    assert quiet["marks"] == ["Example Clearance Check, INCONCLUSIVE"]
+    for block in (quiet["evaluators"], rendered["run"]["evaluators"]):
+        assert block["notes"] == ["Evaluators"]
+        assert "satisfied" not in block["text"]
+        assert "reported" not in block["text"]
 
 
 def test_evidence_note_scrolls_in_place_without_changing_the_route(rendered):

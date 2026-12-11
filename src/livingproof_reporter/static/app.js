@@ -471,9 +471,6 @@
 			shown
 		};
 	}
-	function plural(count, singular, pluralWord) {
-		return String(count) + " " + (count === 1 ? singular : pluralWord);
-	}
 	function countedFindings(results) {
 		if (results.length === 0) return {
 			findings: 0,
@@ -486,31 +483,6 @@
 		return {
 			findings,
 			loaded
-		};
-	}
-	function satisfactionFromLoads(loads) {
-		const counts = [];
-		for (const load of loads) {
-			if (!load.loaded) return null;
-			counts.push(load.findings);
-		}
-		return satisfactionLine(counts);
-	}
-	function satisfactionLine(findingCounts) {
-		if (findingCounts.length === 0) return null;
-		let troubled = 0;
-		let problems = 0;
-		for (const count of findingCounts) if (count > 0) {
-			troubled += 1;
-			problems += count;
-		}
-		if (troubled === 0) return {
-			quiet: true,
-			text: findingCounts.length === 1 ? "The evaluator is satisfied." : "All " + String(findingCounts.length) + " evaluators are satisfied."
-		};
-		return {
-			quiet: false,
-			text: plural(troubled, "evaluator", "evaluators") + " reported " + plural(problems, "problem", "problems") + "."
 		};
 	}
 	// src/history.ts
@@ -1367,7 +1339,6 @@
 		section.appendChild(block);
 		const tabs = [];
 		const panelEls = [];
-		const loads = [];
 		let chosen = -1;
 		function select(index) {
 			chosen = chosen === index ? -1 : index;
@@ -1384,12 +1355,7 @@
 			panel.id = "evaluator-panel-" + String(index);
 			panel.setAttribute("role", "tabpanel");
 			panel.hidden = true;
-			const outcome = await fillEvaluatorPanel(entry, run, evaluators[index], panel);
-			loads.push({
-				findings: outcome.findings,
-				loaded: outcome.loaded
-			});
-			const tab = evaluatorMark(outcome.card, index, panel.id);
+			const tab = evaluatorMark((await fillEvaluatorPanel(entry, run, evaluators[index], panel)).card, index, panel.id);
 			panel.setAttribute("aria-labelledby", tab.id);
 			tab.setAttribute("aria-selected", "false");
 			tab.tabIndex = index === 0 ? 0 : -1;
@@ -1403,13 +1369,6 @@
 			panelEls.push(panel);
 			row.appendChild(tab);
 			panels.appendChild(panel);
-		}
-		const line = satisfactionFromLoads(loads);
-		if (line) {
-			const note = document.createElement("p");
-			note.className = line.quiet ? "callout-ok" : "callout-headline";
-			note.textContent = line.text;
-			block.appendChild(note);
 		}
 	}
 	function trialsTable(rows) {
