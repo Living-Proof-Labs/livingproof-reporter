@@ -1,0 +1,71 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-clearance-check",
+    "version": "0.9.2",
+    "execution": "deterministic",
+    "display_name": "Example Clearance Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "17a8eb77f1aa638e893431d283f19ee55ba623ab0e7f4270d1e144d72e08ccaf"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-06T22:07:57Z",
+    "completed_at": "2026-12-06T22:15:07Z"
+  },
+  "descriptor": {
+    "title": "Example Clearance Check",
+    "purpose": "Example data — fictional runs for design. Looks at whether the robot kept clear of the marker post and stayed on its feet.",
+    "version": "0.9.2",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "icon_accessible_name": "Example Clearance Check",
+    "findings": [
+      {
+        "text": "Example Clearance Check. Fictional finding 1 of 5: fell at turnaround.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Clearance Check. Fictional finding 2 of 5: fell at turnaround.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Clearance Check. Fictional finding 3 of 5: fell at turnaround.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Clearance Check. Fictional finding 4 of 5: fell at turnaround.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example Clearance Check. Fictional finding 5 of 5: fell at turnaround.",
+        "severity": "Needs attention"
+      }
+    ],
+    "facts": [
+      {
+        "state": "failed",
+        "label": "Keeps clear of the marker post",
+        "detail": "The fictional robot fell at the post. The findings say when."
+      },
+      {
+        "state": "passed",
+        "label": "Feet stay on the floor",
+        "detail": "The fictional feet stayed on the floor surface."
+      },
+      {
+        "state": "setting",
+        "label": "Minimum clearance",
+        "detail": "0.15 m"
+      }
+    ]
+  }
+}

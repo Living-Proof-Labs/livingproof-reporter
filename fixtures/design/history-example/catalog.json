@@ -12,12 +12,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -31,12 +36,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -50,14 +60,19 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
+              "verdict": "FAIL",
+              "findings": 2
+            },
+            {
+              "id": "example-timing-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
-              "verdict": "FAIL",
-              "findings": 2
+              "id": "example-clearance-check",
+              "verdict": "PASS",
+              "findings": 0
             }
           ],
           "reason": "drifted out of lane"
@@ -70,12 +85,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -89,14 +109,19 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
               "verdict": "FAIL",
               "findings": 1
+            },
+            {
+              "id": "example-clearance-check",
+              "verdict": "PASS",
+              "findings": 0
             }
           ],
           "reason": "exceeded time limit"
@@ -109,12 +134,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -128,12 +158,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -147,12 +182,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -171,12 +211,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -190,14 +235,19 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
               "verdict": "FAIL",
               "findings": 3
+            },
+            {
+              "id": "example-clearance-check",
+              "verdict": "PASS",
+              "findings": 0
             }
           ],
           "reason": "exceeded time limit"
@@ -210,12 +260,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -229,14 +284,19 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
+              "verdict": "FAIL",
+              "findings": 2
+            },
+            {
+              "id": "example-timing-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
-              "verdict": "FAIL",
-              "findings": 2
+              "id": "example-clearance-check",
+              "verdict": "PASS",
+              "findings": 0
             }
           ],
           "reason": "drifted out of lane"
@@ -249,12 +309,17 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "FAIL",
               "findings": 4
             }
@@ -269,12 +334,17 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "FAIL",
               "findings": 5
             }
@@ -289,12 +359,17 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "FAIL",
               "findings": 4
             }
@@ -309,14 +384,19 @@
           "verdict": "FAIL",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
+              "verdict": "FAIL",
+              "findings": 4
+            },
+            {
+              "id": "example-timing-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
-              "verdict": "FAIL",
-              "findings": 4
+              "id": "example-clearance-check",
+              "verdict": "PASS",
+              "findings": 0
             }
           ],
           "reason": "drifted out of lane"
@@ -329,12 +409,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -348,12 +433,17 @@
           "verdict": "PASS",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-path-check",
               "verdict": "PASS",
               "findings": 0
             },
             {
-              "id": "scenario",
+              "id": "example-timing-check",
+              "verdict": "PASS",
+              "findings": 0
+            },
+            {
+              "id": "example-clearance-check",
               "verdict": "PASS",
               "findings": 0
             }
@@ -372,7 +462,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }
@@ -386,7 +476,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }
@@ -400,7 +490,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }
@@ -414,7 +504,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }
@@ -428,7 +518,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }
@@ -442,7 +532,7 @@
           "verdict": "INCONCLUSIVE",
           "evaluators": [
             {
-              "id": "run-integrity",
+              "id": "example-clearance-check",
               "verdict": "INCONCLUSIVE",
               "findings": 0
             }

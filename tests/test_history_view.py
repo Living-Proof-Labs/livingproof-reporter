@@ -61,7 +61,11 @@ def test_rows_link_to_their_run_report_and_keep_stored_verdicts():
         assert row["verdict"] == stored[row["id"]]
         evaluators = runs[row["id"]]["evaluators"]
         assert row["marks"] == [{"id": e["id"], "verdict": e["verdict"]} for e in evaluators]
-    assert view["markOrder"] == ["livingproof-run-integrity", "scenario"]
+    assert view["markOrder"] == [
+        "example-clearance-check",
+        "example-path-check",
+        "example-timing-check",
+    ]
 
 
 def test_runs_group_by_the_readers_day():

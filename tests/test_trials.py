@@ -16,9 +16,16 @@ G1_RUN = DESIGN / "runs" / "01a25f2c-0fd3-7286-9922-c10e236e02be"
 G1_MANIFEST = (
     G1_RUN / "trials" / "unitree-g1-stock-mujoco-hallway" / "evidence-manifest" / "manifest.json"
 )
-G1_RESULT = (
-    G1_RUN / "evaluators" / "livingproof-run-integrity" / "unitree-g1-stock-mujoco-hallway.json"
-)
+# The saved hallway folder no longer holds a result with integrity.trials, because
+# fixtures use made-up evaluators. This is that stored shape, written out by hand.
+LEGACY_STATUS_RESULT = {
+    "integrity": {
+        "trials": [
+            {"id": f"trial-0{n}", "test_system_status": "ERROR", "success": False, "percentage": 0}
+            for n in (1, 2, 3)
+        ]
+    }
+}
 G1_INTEGRITY = [
     {"id": "trial-01", "testSystemStatus": "ERROR"},
     {"id": "trial-02", "testSystemStatus": "ERROR"},
@@ -81,9 +88,9 @@ def test_g1_hallway_manifest_reads_the_plan_and_shows_no_saved_results():
     assert view["integrity"] is None
 
 
-def test_g1_hallway_lists_stored_integrity_trials_and_keeps_the_manifest():
+def test_stored_integrity_trials_are_listed_and_the_manifest_is_kept():
     manifest = json.loads(G1_MANIFEST.read_text(encoding="utf-8"))
-    result = json.loads(G1_RESULT.read_text(encoding="utf-8"))
+    result = LEGACY_STATUS_RESULT
     view = _view(manifest, result=result, send_result=True)
     assert view["summary"] == [
         {"label": "Trial results", "value": "No trial results were saved."},

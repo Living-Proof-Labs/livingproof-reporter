@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "opening_probe.mjs"
 STATIC = ROOT / "src" / "livingproof_reporter" / "static"
 G1 = ROOT / "fixtures" / "design" / "g1-hallway"
+HISTORY = ROOT / "fixtures" / "design" / "history-example"
 PASS = ROOT / "fixtures" / "system-test" / "pass"
+# An out-and-back-20 run whose example path check stores four findings.
+FAILED_RUN = "01a257b4-5208-7ea2-9d26-934b484e73cf"
 
 pytestmark = pytest.mark.usefixtures("node")
 
@@ -30,6 +33,15 @@ def _page(payload: dict) -> dict:
 
 def _open(run: dict | None, started_at: object, finding_counts: list[int]) -> dict:
     return _page({"run": run, "time": started_at, "findingCounts": finding_counts})
+
+
+def _failed_card() -> tuple[dict, dict, dict]:
+    run = json.loads((HISTORY / "runs" / FAILED_RUN / "run.json").read_text(encoding="utf-8"))
+    evaluator = next(item for item in run["evaluators"] if item["verdict"] == "FAIL")
+    result = json.loads(
+        (HISTORY / "runs" / FAILED_RUN / evaluator["artifacts"][0]).read_text(encoding="utf-8")
+    )
+    return run, evaluator, result
 
 
 def _run(store: Path) -> dict:
@@ -80,20 +92,18 @@ def test_the_satisfaction_line_counts_stored_findings():
     }
     mixed = _open(None, None, [2, 1])
     assert mixed["line"]["text"] == "2 evaluators reported 3 problems."
-    hallway = _run(G1)
-    result_path = G1 / "runs" / hallway["id"] / hallway["evaluators"][0]["artifacts"][0]
-    result = json.loads(result_path.read_text(encoding="utf-8"))
-    counted = _page({"card": {"evaluator": hallway["evaluators"][0], "result": result}})
-    assert counted["cardFindings"] == 7
+    hallway, evaluator, result = _failed_card()
+    counted = _page({"card": {"evaluator": evaluator, "result": result}})
+    assert counted["cardFindings"] == 4
     page_count = _page({"results": [{"findings": counted["cardFindings"], "loaded": True}]})
-    assert page_count["counted"] == {"findings": 7, "loaded": True}
+    assert page_count["counted"] == {"findings": 4, "loaded": True}
     problems = _page(
         {"loads": [page_count["counted"]], "run": hallway, "time": hallway["started_at"]}
     )
     assert problems["line"] is None
     assert problems["fromLoads"] == {
         "quiet": False,
-        "text": "1 evaluator reported 7 problems.",
+        "text": "1 evaluator reported 4 problems.",
     }
     passed = _run(PASS)
     passed_result = json.loads(
@@ -109,14 +119,9 @@ def test_the_satisfaction_line_counts_stored_findings():
 
 
 def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
-    hallway = _run(G1)
-    result = json.loads(
-        (G1 / "runs" / hallway["id"] / hallway["evaluators"][0]["artifacts"][0]).read_text(
-            encoding="utf-8"
-        )
-    )
-    stored = _page({"card": {"evaluator": hallway["evaluators"][0], "result": result}})
-    assert stored["cardFindings"] == 7
+    _, evaluator, result = _failed_card()
+    stored = _page({"card": {"evaluator": evaluator, "result": result}})
+    assert stored["cardFindings"] == 4
     missed = _page({"loads": [{"findings": stored["cardFindings"], "loaded": False}]})
     assert missed["fromLoads"] is None
     quiet_missed = _page({"loads": [{"findings": 0, "loaded": False}]})
@@ -135,7 +140,7 @@ def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
             ]
         }
     )
-    assert partial["counted"]["findings"] == 7
+    assert partial["counted"]["findings"] == 4
     assert partial["counted"]["loaded"] is False
     assert _page({"loads": [partial["counted"]]})["fromLoads"] is None
     summed = _page(
@@ -146,9 +151,9 @@ def test_a_failed_evaluator_load_leaves_the_satisfaction_line_out():
             ]
         }
     )
-    assert summed["counted"] == {"findings": 10, "loaded": True}
+    assert summed["counted"] == {"findings": 7, "loaded": True}
     assert _page({"loads": [summed["counted"]]})["fromLoads"]["text"] == (
-        "1 evaluator reported 10 problems."
+        "1 evaluator reported 7 problems."
     )
 
 

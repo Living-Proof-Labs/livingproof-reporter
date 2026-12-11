@@ -23,7 +23,7 @@ SYSTEM_CASES = (
 )
 # slug, link text, whether the published report is labelled example data
 GALLERY = (
-    ("g1-hallway", "G1 hallway report", False),
+    ("g1-hallway", "G1 hallway report", True),
     ("history-example", "History example report", True),
 )
 

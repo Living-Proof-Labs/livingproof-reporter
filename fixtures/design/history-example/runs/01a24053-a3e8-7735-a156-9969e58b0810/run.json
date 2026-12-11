@@ -16,13 +16,13 @@
   },
   "evaluators": [
     {
-      "id": "livingproof-run-integrity",
-      "version": "1.16.5",
+      "id": "example-clearance-check",
+      "version": "0.9.2",
       "grading": "none",
       "verdict": "INCONCLUSIVE",
-      "result_format": "livingproof-evaluator-result/1.2.0",
+      "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json"
+        "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json"
       ]
     }
   ],
@@ -32,7 +32,15 @@
       "role": "evidence-manifest",
       "trial": "unitree-g1-stock-mujoco-hallway",
       "path": "trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json",
-      "sha256": "3b099b3c39324bc23eec21516e485c3cfbb0ef99ee1239c300b922bb83d4b216",
+      "sha256": "c5d0811f16a0a4209862a62c30dc9bc2ec2e385ce5601ee7dcc506e7c22732c8",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "role": "trial",
+      "trial": "unitree-g1-stock-mujoco-hallway",
+      "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "sha256": "f759f29a5afb1387a1b83b4d5ca2c804e9631b13f3c39fe9807cf0b7a5aabf42",
       "media_type": "application/json"
     },
     {
@@ -44,12 +52,12 @@
       "media_type": "application/x-mcap"
     },
     {
-      "id": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json",
+      "id": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json",
       "role": "evaluator-result",
-      "evaluator": "livingproof-run-integrity",
+      "evaluator": "example-clearance-check",
       "trial": "unitree-g1-stock-mujoco-hallway",
-      "path": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-hallway.json",
-      "sha256": "7bc2b0b5cd0af91430e368cd0e683fac621f1775dd6fdbf6bf9fc80c1b8100d3",
+      "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json",
+      "sha256": "e3667bf064fb03c8af308c0537e2605b010492900ec93d1518cf74aa937201e6",
       "media_type": "application/json"
     }
   ]

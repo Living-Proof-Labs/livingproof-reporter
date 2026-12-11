@@ -16,23 +16,33 @@
   },
   "evaluators": [
     {
-      "id": "livingproof-run-integrity",
-      "version": "1.16.5",
+      "id": "example-path-check",
+      "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/1.2.0",
+      "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json"
+        "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json"
       ]
     },
     {
-      "id": "scenario",
-      "version": "0.0.0",
+      "id": "example-timing-check",
+      "version": "1.1.0",
       "grading": "none",
       "verdict": "FAIL",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json"
+        "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json"
+      ]
+    },
+    {
+      "id": "example-clearance-check",
+      "version": "0.9.2",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json"
       ]
     }
   ],
@@ -42,7 +52,15 @@
       "role": "evidence-manifest",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/evidence-manifest/manifest.json",
-      "sha256": "2af1e8f81e321858b782d6840089e7a102f7078c5278ece7e80c0a5b285dfeb4",
+      "sha256": "866ca808674cc7d16694ff9e791d11307de69493760d91e35060f8d3ad01cece",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "role": "trial",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-10",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "sha256": "7ba09b1a023d2bb78f6920d77e52e8fcb1375dad5321c60aa528a19058b07306",
       "media_type": "application/json"
     },
     {
@@ -54,21 +72,30 @@
       "media_type": "application/x-mcap"
     },
     {
-      "id": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "id": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json",
       "role": "evaluator-result",
-      "evaluator": "livingproof-run-integrity",
+      "evaluator": "example-path-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
-      "path": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "4e8ecd0e559b8f3dfc6d6cbb4567b53746d3791d705b598ba7c44e871d094d06",
+      "path": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "0ff356c9452c447a7f1cf52c567f5b05507ffd95142fc017e8bd9a1f54f49c55",
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "id": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json",
       "role": "evaluator-result",
-      "evaluator": "scenario",
+      "evaluator": "example-timing-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
-      "path": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "4e74ef0175f08cfe6d99973a583afdba7605e5c55d202e9f8293c17c4c19ef41",
+      "path": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "fae3b2477d72e6ccd7dc27343abf1ced3e30acb915567a833ca277b0a99e4de9",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "role": "evaluator-result",
+      "evaluator": "example-clearance-check",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-10",
+      "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "1105fff8e77940bc0284ddc1ae39c5d18eb40a3fc614fa643ddf0162ac225be6",
       "media_type": "application/json"
     }
   ]

@@ -12,19 +12,39 @@ are not evidence from a robot. `catalog.json` is the compact list.
 ## How a run is built
 
 Each run adapts the saved G1 hallway run in `../g1-hallway/`. The generator
-keeps that run's `run.json` shape, Run Integrity result, evidence-manifest
-format, and observation file, and changes the run id, the times, the trial
-name, the verdicts, and the findings. The observation bytes are the hallway
-recording, reused as a stand-in file.
+keeps that run's `run.json` shape, evidence-manifest format, and observation
+file, and changes the run id, the times, the trial name, the verdicts, and the
+evaluator results. The observation bytes are the hallway recording, reused as
+a stand-in file.
 
-Scenario is a second evaluator on the out-and-back runs. The hallway run has
-no Scenario result, so that file adapts the system-test evaluator-result
-shape. The hallway example runs store Run Integrity only, matching the
-example list.
+Each run also stores a small made-up trial file, `trials/<name>/trial.json`,
+and its evidence manifest carries a `trial` record (name, path, outcome and
+digest), so the run page shows its Run details card. The outcome follows the
+run's stored reason: `goal_reached` for a pass, `left_lane`, `time_limit` or
+`fell` for a failure, and `stopped` for the inconclusive hallway runs. These
+outcomes are fictional too.
 
-Run Integrity keeps the id `livingproof-run-integrity` from the copied run.
-Its title is Run Integrity. Scenario's id and title are `scenario` and
-Scenario.
+## Example evaluators
+
+The evaluators are made up. None of them is a real evaluator, and their
+results do not speak for one. They are defined in `example_evaluators.py`, and
+each result is a `livingproof-evaluator-result/2.0.0` result with a
+descriptor and no payload. Each has its own checks, settings, findings and
+icon.
+
+| Id | Title | Looks at |
+| --- | --- | --- |
+| `example-path-check` | Example Path Check | Whether the robot stayed in its lane |
+| `example-timing-check` | Example Timing Check | Whether the walk finished in its allowance |
+| `example-clearance-check` | Example Clearance Check | Whether the robot kept clear of the post |
+
+An out-and-back run stores all three. A failing run's reason decides which
+one reports the findings: "drifted out of lane" is the path check, "exceeded
+time limit" is the timing check, and "fell at turnaround" is the clearance
+check. The other two are satisfied with no findings. A hallway run stores the
+clearance check only, with an inconclusive outcome and checks it could not
+make, because that run ended after a second or two. So every outcome
+appears: satisfied, not satisfied, and inconclusive.
 
 `index.json` is rebuilt from `runs/<id>/` with Results' `rebuild_index`.
 The run ids are UUIDv7, so that order is time order.
@@ -49,11 +69,11 @@ the fictional short commit id from the example list in `provenance.commit`.
 The example duration is `provenance.completed_at` minus `started_at`.
 
 A failure reason from the example list is the text of that run's fictional
-findings and the Scenario summary. There is no separate reason field.
+findings. There is no separate reason field.
 
 ## Label
 
 The phrase "Example data — fictional runs for design" is this folder's
 label. It is the start of every evaluator purpose, and it is repeated on
-fictional findings and Scenario summaries. The publisher stored on those
+fictional findings. The publisher stored on those
 results is "Living Proof Labs (example data)".

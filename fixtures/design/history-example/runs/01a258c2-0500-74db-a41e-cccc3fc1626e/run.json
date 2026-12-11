@@ -16,23 +16,33 @@
   },
   "evaluators": [
     {
-      "id": "livingproof-run-integrity",
-      "version": "1.16.5",
-      "grading": "none",
-      "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/1.2.0",
-      "artifacts": [
-        "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json"
-      ]
-    },
-    {
-      "id": "scenario",
-      "version": "0.0.0",
+      "id": "example-path-check",
+      "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json"
+        "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json"
+      ]
+    },
+    {
+      "id": "example-timing-check",
+      "version": "1.1.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json"
+      ]
+    },
+    {
+      "id": "example-clearance-check",
+      "version": "0.9.2",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json"
       ]
     }
   ],
@@ -42,7 +52,15 @@
       "role": "evidence-manifest",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
       "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/evidence-manifest/manifest.json",
-      "sha256": "2af1e8f81e321858b782d6840089e7a102f7078c5278ece7e80c0a5b285dfeb4",
+      "sha256": "c2b377cec33d9c866a2373b68743f5896e6ee2dfda8843c2678b5437a721738b",
+      "media_type": "application/json"
+    },
+    {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "role": "trial",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-10",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-10/trial.json",
+      "sha256": "7ba09b1a023d2bb78f6920d77e52e8fcb1375dad5321c60aa528a19058b07306",
       "media_type": "application/json"
     },
     {
@@ -54,21 +72,30 @@
       "media_type": "application/x-mcap"
     },
     {
-      "id": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "id": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json",
       "role": "evaluator-result",
-      "evaluator": "livingproof-run-integrity",
+      "evaluator": "example-path-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
-      "path": "evaluators/livingproof-run-integrity/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "eba65315128fa1903d8e772bf1aba625557766b83ca8bdbea778b5f67c98bff0",
+      "path": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "0a2ed4587e62ae992797f9518d40f7838f3fd9238e9070184002cf2b6241f805",
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "id": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json",
       "role": "evaluator-result",
-      "evaluator": "scenario",
+      "evaluator": "example-timing-check",
       "trial": "unitree-g1-stock-mujoco-out-and-back-10",
-      "path": "evaluators/scenario/unitree-g1-stock-mujoco-out-and-back-10.json",
-      "sha256": "895003826d3e17dfdd0ab4b61df8fe56099721eda795c47ac58ddde18b1886bf",
+      "path": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "a5a988be9a59e8d4b5eb0ef12bff807d8a47ae7feb390dbecfc5a20afcc84d81",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "role": "evaluator-result",
+      "evaluator": "example-clearance-check",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-10",
+      "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-10.json",
+      "sha256": "76ddf7fabfd8e7a62434476fc2df523b78d4a32afd389232006b20a20af72cbd",
       "media_type": "application/json"
     }
   ]

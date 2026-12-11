@@ -1,0 +1,51 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-clearance-check",
+    "version": "0.9.2",
+    "execution": "deterministic",
+    "display_name": "Example Clearance Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "5532bab5dda13e12e7e84775a271dc333fadc36de9c1d03b8d3305dcf453b4bc"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-04T22:08:50Z",
+    "completed_at": "2026-12-04T22:15:28Z"
+  },
+  "descriptor": {
+    "title": "Example Clearance Check",
+    "purpose": "Example data — fictional runs for design. Looks at whether the robot kept clear of the marker post and stayed on its feet.",
+    "version": "0.9.2",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M6 18V8m12 10V8M6 13h12\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "icon_accessible_name": "Example Clearance Check",
+    "success_copy": "Example data — fictional runs for design. Example Clearance Check records a pass and stores no findings.",
+    "findings": [],
+    "facts": [
+      {
+        "state": "passed",
+        "label": "Keeps clear of the marker post",
+        "detail": "The fictional robot kept clear of the post and stayed upright."
+      },
+      {
+        "state": "passed",
+        "label": "Feet stay on the floor",
+        "detail": "The fictional feet stayed on the floor surface."
+      },
+      {
+        "state": "setting",
+        "label": "Minimum clearance",
+        "detail": "0.15 m"
+      }
+    ]
+  }
+}
