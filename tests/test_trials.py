@@ -56,15 +56,13 @@ def _manifest(case: str) -> dict:
     return json.loads((store / "runs" / run["id"] / artifact["path"]).read_text(encoding="utf-8"))
 
 
-def test_g1_hallway_manifest_shows_the_plan_and_no_saved_results():
+def test_g1_hallway_manifest_reads_the_plan_and_shows_no_saved_results():
     view = _view(json.loads(G1_MANIFEST.read_text(encoding="utf-8")))
     assert view["section"]["plannedCount"] == 3
     assert view["section"]["storedCount"] == 3
     assert view["section"]["results"] == []
     assert view["section"]["resultEntryCount"] == 0
     assert view["summary"] == [
-        {"label": "Planned trials", "value": "3"},
-        {"label": "Stored trial count", "value": "3"},
         {"label": "Trial results", "value": "No trial results were saved."},
     ]
     assert view["omitted"] is None
@@ -76,8 +74,6 @@ def test_g1_hallway_lists_stored_integrity_trials_and_keeps_the_manifest():
     result = json.loads(G1_RESULT.read_text(encoding="utf-8"))
     view = _view(manifest, result=result, send_result=True)
     assert view["summary"] == [
-        {"label": "Planned trials", "value": "3"},
-        {"label": "Stored trial count", "value": "3"},
         {"label": "Trial results", "value": "No trial results were saved."},
     ]
     assert view["section"]["results"] == []
@@ -251,10 +247,7 @@ def test_stored_trial_results_keep_their_order_and_only_their_fields():
             "digest": None,
         },
     ]
-    assert view["summary"] == [
-        {"label": "Planned trials", "value": "2"},
-        {"label": "Stored trial count", "value": "2"},
-    ]
+    assert view["summary"] == []
     assert view["omitted"] == (
         "2 trial results do not store a trial, a status, an evidence path, or a digest."
     )
@@ -263,13 +256,54 @@ def test_stored_trial_results_keep_their_order_and_only_their_fields():
     assert "unrelated" not in rendered
 
 
+COUNT_LABELS = ("Planned trials", "Stored trial count")
+
+
+def test_trial_count_labels_stay_off_the_report():
+    manifests = [
+        json.loads(G1_MANIFEST.read_text(encoding="utf-8")),
+        {"plan": {"trials": {"count": 1}}},
+        {
+            "plan": {"trials": {"count": 2}},
+            "trials": {
+                "count": 2,
+                "results": [
+                    {"id": "unitree-g1-stock-mujoco-hallway", "status": "PASS"},
+                ],
+            },
+        },
+    ]
+    for manifest in manifests:
+        summary = json.dumps(_view(manifest)["summary"])
+        for label in COUNT_LABELS:
+            assert label not in summary
+    page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
+    helper = (ROOT / "viewer" / "src" / "trials.ts").read_text(encoding="utf-8")
+    shipped = (STATIC / "app.js").read_text(encoding="utf-8")
+    for text in (page, helper, shipped):
+        for label in COUNT_LABELS:
+            assert label not in text
+    shown = 'addText(block, "trials-name", trialName)'
+    copied = (
+        'const trialName = typeof artifact.trial === "string" && '
+        'artifact.trial !== "" ? artifact.trial : null;'
+    )
+    assert shown in page
+    assert copied in page
+    assert "trialName.slice" not in page
+    assert "trialName.substring" not in page
+    assert 'if (trialName) addText(block, "trials-name", trialName);' in shipped
+    run = json.loads((G1_RUN / "run.json").read_text(encoding="utf-8"))
+    (artifact,) = [item for item in run["artifacts"] if item["role"] == "evidence-manifest"]
+    assert artifact["trial"] == run["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+
+
 def test_a_plan_without_a_results_list_does_not_invent_rows():
     view = _view({"plan": {"trials": {"count": 1}}})
     assert view["section"]["plannedCount"] == 1
     assert view["section"]["storedCount"] is None
     assert view["section"]["results"] is None
     assert view["summary"] == [
-        {"label": "Planned trials", "value": "1"},
         {"label": "Trial results", "value": "This manifest does not store a trial results list."},
     ]
 
