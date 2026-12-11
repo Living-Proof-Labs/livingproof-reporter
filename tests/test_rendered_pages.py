@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 
@@ -36,9 +37,13 @@ def rendered() -> dict:
     chrome = _chrome()
     server = create_server(HISTORY, host="127.0.0.1", port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    # The probe removes this folder itself; the finally below covers a probe
+    # that was killed before it could.
+    profile = tempfile.mkdtemp(prefix="reporter-chrome-")
     try:
         payload = {
             "chrome": chrome,
+            "profile": profile,
             "base": f"http://127.0.0.1:{server.server_address[1]}/",
             "trial": TWENTY,
             "filter": "out-and-back-20",
@@ -54,6 +59,7 @@ def rendered() -> dict:
     finally:
         server.shutdown()
         server.server_close()
+        shutil.rmtree(profile, ignore_errors=True)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 

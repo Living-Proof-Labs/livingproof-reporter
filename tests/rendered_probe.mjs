@@ -2,7 +2,7 @@
 // Opens the assembled viewer in headless Chrome and reports what the rendered
 // history and compare pages show. Uses Node's built-in WebSocket and the
 // Chrome DevTools protocol, so it needs no npm packages.
-// stdin: {"chrome": path, "base": "http://127.0.0.1:<port>/", "trial": name, "filter": text}
+// stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/", "trial": name, "filter": text}
 // stdout: JSON facts read from the rendered page.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -15,7 +15,9 @@ const input = JSON.parse(await new Promise((resolve) => {
   process.stdin.on("end", () => resolve(text));
 }));
 
-const profile = mkdtempSync(join(tmpdir(), "reporter-chrome-"));
+// The test passes its own profile folder so it can remove it even if this
+// process is killed. Run by hand, the probe makes its own.
+const profile = input.profile || mkdtempSync(join(tmpdir(), "reporter-chrome-"));
 const chrome = spawn(input.chrome, [
   "--headless=new",
   "--no-sandbox",
@@ -27,15 +29,71 @@ const chrome = spawn(input.chrome, [
   "--user-data-dir=" + profile,
   "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
+let chromeRunning = true;
+const chromeExited = new Promise((resolve) => chrome.once("exit", () => {
+  chromeRunning = false;
+  resolve();
+}));
+let socket = null;
+let shuttingDown = false;
+let timer = null;
 
-function fail(message) {
-  chrome.kill();
-  rmSync(profile, { recursive: true, force: true });
-  process.stderr.write(message + "\n");
-  process.exit(1);
+// Chrome keeps writing to its profile for a moment after it is told to stop,
+// so remove the folder only after Chrome has exited, and retry while it empties.
+function removeProfile() {
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    process.stderr.write("could not remove " + profile + ": " + error.message + "\n");
+  }
 }
 
-const timer = setTimeout(() => fail("timed out"), 45000);
+function waitForChrome(ms) {
+  return Promise.race([chromeExited, new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+// Every way out goes through here: close the socket, stop Chrome, wait for it
+// to exit, then remove the profile folder.
+async function shutdown(code, message) {
+  if (shuttingDown) return new Promise(() => {});
+  shuttingDown = true;
+  clearTimeout(timer);
+  try {
+    socket?.close();
+  } catch {
+    // The socket may never have opened.
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGTERM");
+    await waitForChrome(5000);
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGKILL");
+    await waitForChrome(2000);
+  }
+  removeProfile();
+  if (message) process.stderr.write(message + "\n");
+  process.exit(code);
+}
+
+// Stops the probe with a message. Await it: it never resolves.
+function fail(message) {
+  shutdown(1, message);
+  return new Promise(() => {});
+}
+
+// Last-chance cleanup if the process ends some other way.
+process.on("exit", () => {
+  if (chromeRunning) chrome.kill("SIGKILL");
+  removeProfile();
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => shutdown(1, "stopped by " + signal));
+}
+process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+
+timer = setTimeout(() => fail("timed out"), 45000);
 
 const browserUrl = await new Promise((resolve) => {
   let text = "";
@@ -44,11 +102,13 @@ const browserUrl = await new Promise((resolve) => {
     const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
     if (match) resolve(match[1]);
   });
-  chrome.on("exit", () => fail("chrome exited: " + text));
+  chrome.on("exit", () => {
+    if (!shuttingDown) fail("chrome exited: " + text);
+  });
 });
 const port = new URL(browserUrl).port;
 const target = await (await fetch("http://127.0.0.1:" + port + "/json/new?about:blank", { method: "PUT" })).json();
-const socket = new WebSocket(target.webSocketDebuggerUrl);
+socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
   socket.onopen = resolve;
   socket.onerror = reject;
@@ -70,7 +130,7 @@ function send(method, params = {}) {
 async function evaluate(expression) {
   const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
   if (reply.error || reply.result.exceptionDetails) {
-    fail("evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
+    return await fail("evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
   }
   return reply.result.result.value;
 }
@@ -79,7 +139,7 @@ async function waitFor(selector) {
     if (await evaluate("document.querySelectorAll(" + JSON.stringify(selector) + ").length > 0")) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  fail("never rendered " + selector);
+  await fail("never rendered " + selector);
 }
 
 const crumbs = `[...document.querySelectorAll(".site-nav > *")].filter((n) => !n.classList.contains("site-nav-sep"))
@@ -143,9 +203,5 @@ await evaluate(`location.hash = "#history"; true`);
 await waitFor(".history-row");
 const back = await evaluate(`({ title: document.querySelector(".page-header h1").textContent, rows: document.querySelectorAll(".history-row").length })`);
 
-clearTimeout(timer);
 process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back }));
-socket.close();
-chrome.kill();
-rmSync(profile, { recursive: true, force: true });
-process.exit(0);
+await shutdown(0);
