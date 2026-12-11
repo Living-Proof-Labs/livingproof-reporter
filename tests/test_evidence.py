@@ -2,7 +2,6 @@
 """The Evidence section links observation files the open run already stores."""
 
 import json
-import re
 import subprocess
 from pathlib import Path
 
@@ -158,7 +157,7 @@ def test_a_non_list_does_not_invent_an_observation():
     assert _view("observations.mcap")["rows"] == []
 
 
-def test_the_shipped_page_draws_evidence_after_trials_and_before_files():
+def test_the_shipped_page_draws_evidence_from_the_observation_files():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     helper = (ROOT / "viewer" / "src" / "evidence.ts").read_text(encoding="utf-8")
@@ -171,12 +170,6 @@ def test_the_shipped_page_draws_evidence_after_trials_and_before_files():
         assert "textContent" in text
         assert "innerHTML" not in text
         assert 'createElement("video")' not in text
-        assert re.search(
-            r"await renderTrials\(entry, run\);\s*"
-            r"renderEvidence\(entry, run\);\s*"
-            r"const filesCard = sectionCard\(\"Files\"\);",
-            text,
-        )
         body = text[
             text.index("function renderEvidence") : text.index("function renderStoredReport")
         ]

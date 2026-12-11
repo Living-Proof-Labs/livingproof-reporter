@@ -796,7 +796,7 @@
 		if (index !== null) return "trial " + index;
 		return textOrNull(record.id);
 	}
-	function trialRow(item) {
+	function trialRow$1(item) {
 		const record = objectRecord(item);
 		if (record === null) return null;
 		const trial = trialLabel(record);
@@ -823,7 +823,7 @@
 		if (plannedCount === null && rawResults === null) return null;
 		const results = rawResults === null ? null : [];
 		if (rawResults !== null && results !== null) for (const item of rawResults) {
-			const row = trialRow(item);
+			const row = trialRow$1(item);
 			if (row !== null) results.push(row);
 		}
 		return {
@@ -880,6 +880,91 @@
 			});
 		}
 		return rows;
+	}
+	function runRelative(base, path) {
+		if (path === "" || path.startsWith("/") || path.includes("\\")) return null;
+		const parts = base === "" ? [] : base.split("/");
+		for (const part of path.split("/")) {
+			if (part === "" || part === ".") continue;
+			if (part === "..") {
+				if (parts.length === 0) return null;
+				parts.pop();
+			} else parts.push(part);
+		}
+		return parts.length === 0 ? null : parts.join("/");
+	}
+	function trialFilePath(manifestPath, trialPath, runFiles) {
+		const slash = manifestPath.lastIndexOf("/");
+		const candidates = [runRelative(slash < 0 ? "" : manifestPath.slice(0, slash), trialPath)];
+		candidates.push(runRelative("", trialPath));
+		for (const candidate of candidates) if (candidate !== null && runFiles.includes(candidate)) return candidate;
+		return null;
+	}
+	function trialCard(manifest, manifestPath, runFiles) {
+		const record = objectRecord(manifest);
+		const trial = record ? objectRecord(record.trial) : null;
+		if (trial === null) return null;
+		const name = textOrNull(trial.name);
+		const outcome = textOrNull(trial.outcome);
+		const path = textOrNull(trial.path);
+		const sha256 = textOrNull(trial.sha256);
+		if (name === null && outcome === null && path === null && sha256 === null) return null;
+		const parts = name === null ? null : trialNameParts(name);
+		return {
+			stem: parts === null ? null : parts.stem,
+			suffix: parts === null ? null : parts.suffix,
+			outcome,
+			path,
+			file: path === null ? null : trialFilePath(manifestPath, path, runFiles),
+			sha256
+		};
+	}
+	var RUN_DETAILS_HEADING = "Run details";
+	var UNLISTED_TRIAL_FILE_NOTE = "This file is not in this report’s files.";
+	function runDetailsRows(card) {
+		return [
+			{
+				label: "Name",
+				kind: "name",
+				value: card.stem === null ? null : card.stem + (card.suffix ?? ""),
+				note: null
+			},
+			{
+				label: "Outcome",
+				kind: "outcome",
+				value: card.outcome,
+				note: null
+			},
+			{
+				label: "Trial file",
+				kind: "file",
+				value: card.path,
+				note: card.path !== null && card.file === null ? UNLISTED_TRIAL_FILE_NOTE : null
+			},
+			{
+				label: "Digest (SHA-256)",
+				kind: "stored-id",
+				value: card.sha256,
+				note: null
+			}
+		];
+	}
+	var RUN_PAGE_ORDER = [
+		"summary",
+		"run-details",
+		"provenance",
+		"trials",
+		"evidence",
+		"files",
+		"stored-report"
+	];
+	function goToCardInPlace(event, card, heading) {
+		event.preventDefault();
+		if (card === null) return;
+		card.scrollIntoView({ block: "start" });
+		if (heading === null) return;
+		if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+		heading.focus({ preventScroll: true });
 	}
 	// src/app.ts
 	var statusEl = document.getElementById("runs-status");
@@ -1399,7 +1484,7 @@
 		if (omitted) addText(block, "trials-note", omitted);
 		return block;
 	}
-	async function loadTrialsBlock(entry, artifact) {
+	async function loadTrialsBlock(entry, run, artifact) {
 		let manifest = null;
 		let problem = null;
 		try {
@@ -1409,17 +1494,89 @@
 		} catch (err) {
 			problem = err.message;
 		}
+		const runFiles = files.findArtifacts(run).map(function(item) {
+			return item.path;
+		});
+		const card = problem === null ? trialCard(manifest, artifact.path, runFiles) : null;
 		const section = problem === null ? trialsSection(manifest) : null;
-		if (section === null && problem === null) return null;
+		if (section === null && problem === null) return {
+			block: null,
+			card
+		};
 		const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
 		if (section === null) {
 			const block = document.createElement("section");
 			block.className = "trials";
 			if (trialName) addText(block, "trials-name", trialName);
 			addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
-			return block;
+			return {
+				block,
+				card: null
+			};
 		}
-		return renderTrialsBlock(section, trialName);
+		return {
+			block: renderTrialsBlock(section, trialName),
+			card
+		};
+	}
+	function trialRow(table, label, value, note) {
+		const tr = document.createElement("tr");
+		const th = document.createElement("th");
+		th.scope = "row";
+		th.textContent = label;
+		const td = document.createElement("td");
+		if (value === null) {
+			const missing = document.createElement("span");
+			missing.className = "is-missing";
+			missing.textContent = "Not stored";
+			td.appendChild(missing);
+		} else td.appendChild(value);
+		if (note) {
+			const small = document.createElement("small");
+			small.className = "trial-note";
+			small.textContent = note;
+			td.appendChild(small);
+		}
+		tr.appendChild(th);
+		tr.appendChild(td);
+		table.appendChild(tr);
+	}
+	function renderTrialCard(entry, card, hasEvidence) {
+		const section = sectionCard(RUN_DETAILS_HEADING);
+		const table = document.createElement("table");
+		table.className = "meta-table";
+		for (const row of runDetailsRows(card)) {
+			let value = null;
+			if (row.value !== null) {
+				if (row.kind === "name") value = trialNameNode(row.value, row.value);
+				else if (row.kind === "outcome") {
+					const chip = document.createElement("span");
+					chip.className = "stored-id trial-outcome";
+					chip.textContent = row.value;
+					value = chip;
+				} else if (row.kind === "file" && card.file !== null) {
+					const link = artifactLink(entry, { path: card.file });
+					link.textContent = row.value;
+					value = link;
+				} else value = storedId(row.value);
+			}
+			trialRow(table, row.label, value, row.note ?? void 0);
+		}
+		section.appendChild(table);
+		if (hasEvidence) {
+			const note = document.createElement("p");
+			note.className = "card-note trial-note";
+			const link = document.createElement("a");
+			link.href = "#evidence";
+			link.textContent = "Recorded files for this trial are listed under Evidence.";
+			link.addEventListener("click", function(event) {
+				const evidence = document.getElementById("evidence");
+				goToCardInPlace(event, evidence, evidence === null ? null : evidence.querySelector("h2"));
+			});
+			note.appendChild(link);
+			section.appendChild(note);
+		}
+		return section;
 	}
 	function renderIntegrityTrials(rows) {
 		const block = document.createElement("section");
@@ -1474,26 +1631,36 @@
 		}
 	}
 	async function renderTrials(entry, run) {
+		const details = [];
 		const blocks = [];
+		const hasEvidence = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
 		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
-			const block = await loadTrialsBlock(entry, artifact);
-			if (block) blocks.push(block);
+			const loaded = await loadTrialsBlock(entry, run, artifact);
+			if (loaded.card) details.push(renderTrialCard(entry, loaded.card, hasEvidence));
+			if (loaded.block) blocks.push(loaded.block);
 		}
 		const integrity = [];
 		for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
 			const rows = await loadIntegrityTrials(entry, artifact);
 			if (rows !== null && rows.length > 0) integrity.push(renderIntegrityTrials(rows));
 		}
-		if (blocks.length === 0 && integrity.length === 0) return;
+		if (blocks.length === 0 && integrity.length === 0) return {
+			details,
+			trials: null
+		};
 		const section = sectionCard("Trials");
 		for (const block of blocks) section.appendChild(block);
 		for (const block of integrity) section.appendChild(block);
-		detailEl.appendChild(section);
+		return {
+			details,
+			trials: section
+		};
 	}
 	function renderEvidence(entry, run) {
 		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
-		if (rows.length === 0) return;
+		if (rows.length === 0) return null;
 		const section = sectionCard("Evidence");
+		section.id = "evidence";
 		const body = document.createElement("div");
 		body.className = "evidence";
 		for (const row of rows) {
@@ -1509,7 +1676,7 @@
 			body.appendChild(table);
 		}
 		section.appendChild(body);
-		detailEl.appendChild(section);
+		return section;
 	}
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
@@ -1570,15 +1737,13 @@
 		addRow(table, "Verdict", badge(run.verdict));
 		addRow(table, "Started At", run.started_at);
 		summary.appendChild(table);
-		detailEl.appendChild(summary);
 		const provenance = sectionCard("Provenance");
 		const provenanceTable = document.createElement("table");
 		provenanceTable.className = "meta-table";
 		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		provenance.appendChild(provenanceTable);
-		detailEl.appendChild(provenance);
-		await renderTrials(entry, run);
-		renderEvidence(entry, run);
+		const trials = await renderTrials(entry, run);
+		const evidence = renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");
 		const list = document.createElement("table");
 		list.className = "meta-table";
@@ -1587,9 +1752,17 @@
 			addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
 		}
 		filesCard.appendChild(list);
-		detailEl.appendChild(filesCard);
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
-		detailEl.appendChild(renderStoredReport(manifestPath, stored));
+		const cards = {
+			summary: [summary],
+			"run-details": trials.details,
+			provenance: [provenance],
+			trials: trials.trials === null ? [] : [trials.trials],
+			evidence: evidence === null ? [] : [evidence],
+			files: [filesCard],
+			"stored-report": [renderStoredReport(manifestPath, stored)]
+		};
+		for (const key of RUN_PAGE_ORDER) for (const card of cards[key]) detailEl.appendChild(card);
 	}
 	async function loadRun(entry, button) {
 		for (const btn of listEl.querySelectorAll(".run-button")) btn.removeAttribute("aria-current");

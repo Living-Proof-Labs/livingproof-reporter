@@ -1052,6 +1052,40 @@ a:hover {
   background: var(--bg-muted);
 }
 
+/* The Run details card: stored text only. The outcome is a neutral chip, never a verdict colour. */
+.meta-table .trial-name {
+  font-weight: 600;
+}
+
+.meta-table .trial-suffix {
+  padding: 0.05rem 0.4rem;
+  margin-left: 0.1rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--link) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--link) 55%, var(--border));
+  white-space: nowrap;
+}
+
+.trial-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+
+.trial-outcome {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-muted);
+}
+
+.meta-table .is-missing {
+  color: var(--muted);
+  font-style: italic;
+}
+
 /* Run history. Marks reuse the evaluator pip colours, set inline. */
 .site-nav-here {
   color: #f8fafc;
