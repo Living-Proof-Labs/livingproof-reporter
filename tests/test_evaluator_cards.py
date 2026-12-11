@@ -471,6 +471,31 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
         assert origin_wrap in text
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
+    page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
+    for text in (app, page):
+        assert 'className = "eval-row"' in text
+        assert 'className = "eval-mark"' in text
+        assert 'className = "eval-face"' in text
+        assert 'className = "eval-name"' in text
+        assert "eval-pip" in text
+        assert 'setAttribute("role", "tablist")' in text
+        assert 'setAttribute("role", "tab")' in text
+        assert 'const title = document.createElement("h3");' in text
+        assert 'document.createElement("h5")' not in text
+        assert "innerHTML" not in text
+    face = (
+        ".eval-face {\n"
+        "  position: relative;\n"
+        "  width: 2.35rem;\n"
+        "  height: 2.35rem;\n"
+        "  display: grid;\n"
+        "  place-items: center;\n"
+        "  border-radius: 999px;\n"
+    )
+    for text in (style, source):
+        assert face in text
+        assert ".eval-pip.pip-INCONCLUSIVE" in text
+        assert ".eval-panel[hidden]" in text
     wrap = ".meta-table td,\n.card a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
     column = ".report > .card,\n.report-cards,\n.report-cards > .card {\n  min-width: 0;\n}"
     for text in (style, source):
