@@ -216,7 +216,8 @@ a:hover {
 }
 
 .page-header-inner,
-.report {
+.report,
+.report-footer {
   width: min(76rem, calc(100% - 2.5rem));
   margin-inline: auto;
 }
@@ -360,6 +361,30 @@ a:hover {
   display: grid;
   gap: 1.35rem;
   padding: 2.25rem 0 4rem;
+}
+
+/* Earlier report footer, after the column. The paragraph is the earlier
+   .foot: muted, 0.85rem, and a wrapping row. The link keeps the page link
+   colour, which is 5.6:1 on the light page background (#0b6e6c on #f4f7fb)
+   and 11.6:1 in dark (#64dfc7 on #0d1117). */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.85rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.foot a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+.foot a:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
 }
 
 /* A long commit or file path must not set a card's minimum width. */
@@ -985,7 +1010,8 @@ a:hover {
   }
 
   .page-header-inner,
-  .report {
+  .report,
+  .report-footer {
     width: min(76rem, calc(100% - 1.5rem));
   }
 
