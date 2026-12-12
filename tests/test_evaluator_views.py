@@ -32,6 +32,8 @@ FIXTURE = ROOT / "fixtures" / "design" / "evaluator-views"
 HISTORY = ROOT / "fixtures" / "design" / "history-example"
 PROBE = ROOT / "tests" / "views_probe.mjs"
 LANTERN = "example-lantern-check"
+AI_AGENT = "ai-agent"
+ADVISORY = "01a26a00-0000-7000-8000-000000000003"
 REPLAY = "01a26a00-0000-7000-8000-000000000004"
 MEDIA = "01a26a00-0000-7000-8000-000000000005"
 
@@ -91,14 +93,14 @@ def test_assemble_copies_the_registered_view_with_checksums(tmp_path):
     out = assemble(FIXTURE, tmp_path / "report")
     record = json.loads((out / "evaluators" / "views.json").read_text(encoding="utf-8"))
     assert record["format"] == "livingproof-evaluator-views/0"
-    assert list(record["views"]) == [LANTERN]
-    view = record["views"][LANTERN]
-    assert view["entry"] == f"evaluators/{LANTERN}/view/index.html"
-    assert view["package"] == "example-lantern-check"
-    assert sorted(view["files"]) == ["index.html", "view.css", "view.js"]
-    for rel, digest in view["files"].items():
-        data = (out / "evaluators" / LANTERN / "view" / rel).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == digest
+    assert set(record["views"]) == {AI_AGENT, LANTERN}
+    for evaluator, view in record["views"].items():
+        assert view["entry"] == f"evaluators/{evaluator}/view/index.html"
+        assert view["package"] == "example-lantern-check"
+        assert sorted(view["files"]) == ["index.html", "view.css", "view.js"]
+        for rel, digest in view["files"].items():
+            data = (out / "evaluators" / evaluator / "view" / rel).read_bytes()
+            assert hashlib.sha256(data).hexdigest() == digest
     # The results are copied as before, and a repeat assemble replaces the output.
     assert (out / "runs" / REPLAY / "run.json").is_file()
     assemble(FIXTURE, tmp_path / "report")
@@ -280,6 +282,7 @@ def shown(tmp_path_factory) -> dict:
             "views": servers[0][1],
             "plain": servers[1][1],
             "broken": servers[2][1],
+            "advisory": ADVISORY,
             "single": servers[3][1],
             "replay": REPLAY,
             "media": MEDIA,
@@ -332,6 +335,64 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["origin"] == "null"
     assert inside["parentReachable"] is False
     assert inside["csp"] == views.CSP
+
+
+def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
+    panel = shown["aiAgent"]
+    assert panel["ready"] is True
+    assert panel["sandbox"] == "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+    assert panel["entry"] == "evaluators/ai-agent/view/index.html"
+    assert panel["content"]["title"] == "Evaluate with an AI assistant"
+    assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
+    assert panel["localPage"].startswith("http://127.0.0.1:")
+    local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
+    assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
+    assert panel["localLink"]["links"]["claude"]["prompt"] == local_prompt
+    assert panel["localLink"]["copyText"] == local_prompt
+    assert "cannot open its link" in panel["localNote"]
+    assert panel["privateChoices"] == {
+        "visible": True,
+        "choices": [
+            ["Evaluate with ChatGPT", "true", False],
+            ["Evaluate with Claude", "true", False],
+            ["Open Gemini", "true", False],
+            ["Open Grok", "true", False],
+        ],
+        "copyHidden": True,
+    }
+    prompt = (
+        "Help me evaluate this robot run: "
+        f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
+    )
+    assert panel["publicLink"]["copyText"] == prompt
+    links = panel["publicLink"]["links"]
+    assert set(links) == {"chatgpt", "claude", "gemini", "grok"}
+    for provider, origin, path in (
+        ("chatgpt", "https://chatgpt.com", "/"),
+        ("claude", "https://claude.ai", "/new"),
+        ("gemini", "https://gemini.google.com", "/app"),
+        ("grok", "https://grok.com", "/"),
+    ):
+        link = links[provider]
+        assert (link["origin"], link["path"]) == (origin, path)
+        assert link["target"] == "_blank"
+        assert link["rel"] == "noopener noreferrer"
+        if provider in {"chatgpt", "claude"}:
+            assert link["prompt"] == prompt
+        else:
+            assert link["search"] == ""
+    assert panel["copyFallback"]["selected"] == prompt
+    assert "Copy the selected text" in panel["copyFallback"]["status"]
+    assert panel["unsetChoices"] == panel["privateChoices"]
+    assert panel["guide"]["status"] == 200
+    relative = "evaluators/ai-agent/output/review-instructions-v1.md"
+    assert panel["guide"]["path"].endswith(f"/runs/{ADVISORY}/{relative}")
+    guide = (FIXTURE / "review-instructions-v1.md").read_bytes()
+    assert panel["guide"]["text"].encode() == guide
+    run = json.loads((FIXTURE / "runs" / ADVISORY / "run.json").read_text(encoding="utf-8"))
+    artifact = next(item for item in run["artifacts"] if item["path"] == relative)
+    assert artifact["evaluator"] == AI_AGENT
+    assert artifact["sha256"] == hashlib.sha256(guide).hexdigest()
 
 
 def test_a_view_can_open_a_new_tab_but_cannot_navigate_the_report(shown):

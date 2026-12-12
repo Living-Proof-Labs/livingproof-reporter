@@ -7,7 +7,7 @@
 // stdin: {"chrome": path, "profile": folder, "views": base URL of a report with
 //         views, "plain": base URL of the same results without views,
 //         "broken": base URL of a report whose view never starts,
-//         "replay": run id, "media": run id}
+//         "advisory": run id, "replay": run id, "media": run id}
 // stdout: JSON facts read from the pages.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -209,10 +209,10 @@ async function openLantern() {
 
 // Code that runs inside the view's frame, in an isolated world, so the test
 // reads the frame's own document without the view's help.
-async function inFrame(expression) {
+async function inFrame(expression, entry = "/view/index.html") {
   const tree = await send("Page.getFrameTree");
   const children = tree.result.frameTree.childFrames || [];
-  const child = children.find((c) => c.frame.url.includes("/view/index.html"));
+  const child = children.find((c) => c.frame.url.includes(entry));
   if (!child) return { missing: true };
   const world = await send("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "probe" });
   const reply = await send("Runtime.evaluate", {
@@ -403,6 +403,75 @@ const brokenEarly = await evaluate(lanternState);
 const fellBack = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="fallback"]') !== null`, 200);
 const broken = { early: brokenEarly, fellBack, after: await evaluate(lanternState) };
 
+// The AI Agent panel reads the parent-provided address without reaching into the parent.
+await openRun(input.views, input.advisory);
+const aiMark = '.eval-mark[aria-label^="AI Agent"]';
+await waitFor(aiMark);
+await evaluate(`document.querySelector(${JSON.stringify(aiMark)}).click(); true`);
+const aiFrame = '.eval-tabpanel:not([hidden]) .eval-panel[data-view="ready"] iframe';
+const aiAgent = {
+  ready: await waitForExpression(`document.querySelector(${JSON.stringify(aiFrame)}) !== null`),
+};
+if (aiAgent.ready) {
+  Object.assign(aiAgent, await evaluate(`(() => {
+    const frame = document.querySelector(${JSON.stringify(aiFrame)});
+    return { sandbox: frame.getAttribute("sandbox"), entry: frame.getAttribute("src") };
+  })()`));
+  aiAgent.content = await inFrame(`({
+    title: document.querySelector("h2").textContent,
+    text: document.querySelector("main").textContent,
+  })`, "/evaluators/ai-agent/view/index.html");
+  const readLaunch = () => inFrame(`(() => {
+    const panel = document.querySelector("#launch:not([hidden])");
+    if (!panel) return null;
+    const links = Object.fromEntries([...panel.querySelectorAll("a")].map((link) => {
+      const url = new URL(link.href);
+      return [link.id, { origin: url.origin, path: url.pathname, prompt: url.searchParams.get("q"),
+        search: url.search, target: link.target, rel: link.rel }];
+    }));
+    return { links, copyText: panel.querySelector("#prompt").value };
+  })()`, "/evaluators/ai-agent/view/index.html");
+  const publicPage = "https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/?tracking=discard#run=" + input.advisory;
+  async function sendPage(page_url) {
+    await evaluate(`document.querySelector(${JSON.stringify(aiFrame)}).contentWindow.postMessage(
+      ${JSON.stringify({ protocol: "livingproof-view/1", type: "page", page_url })}, "*"); true`);
+    await sleep(100);
+  }
+  const readDisabled = () => inFrame(`(() => {
+    const panel = document.querySelector("#launch");
+    return {
+      visible: panel.getBoundingClientRect().height > 0,
+      choices: [...panel.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("aria-disabled"), a.hasAttribute("href")]),
+      copyHidden: panel.querySelector("#copy-panel").hidden,
+    };
+  })()`, "/evaluators/ai-agent/view/index.html");
+  aiAgent.localLink = await readLaunch();
+  aiAgent.localPage = await evaluate("location.href");
+  aiAgent.localNote = await inFrame(`document.querySelector("#local-note:not([hidden])").textContent`, "/evaluators/ai-agent/view/index.html");
+  aiAgent.guide = await evaluate(`(async () => {
+    const link = document.querySelector("#run-detail .meta-table a[href$='review-instructions-v1.md']");
+    if (!link) return null;
+    const response = await fetch(link.href);
+    return { path: new URL(link.href).pathname, status: response.status, text: await response.text() };
+  })()`);
+  await sendPage(publicPage);
+  aiAgent.publicLink = await readLaunch();
+  aiAgent.copyFallback = await inFrame(`(async () => {
+    document.querySelector("#copy-panel").open = true;
+    document.querySelector("#copy").click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const field = document.querySelector("#prompt");
+    return {
+      selected: field.value.slice(field.selectionStart, field.selectionEnd),
+      status: document.querySelector("#copy-status").textContent,
+    };
+  })()`, "/evaluators/ai-agent/view/index.html");
+  await sendPage("http://private.example/internal/#run=" + input.advisory);
+  aiAgent.privateChoices = await readDisabled();
+  await sendPage(null);
+  aiAgent.unsetChoices = await readDisabled();
+}
+
 // 5. A report with one run does not redraw when the address anchor changes, so
 // the open view is told the new address instead.
 await openRun(input.single, input.replay);
@@ -417,5 +486,5 @@ const single = {
   sameFrame: await evaluate(`document.querySelectorAll("#run-detail iframe").length`),
 };
 
-process.stdout.write(JSON.stringify({ replay, media, plain, broken, single }));
+process.stdout.write(JSON.stringify({ replay, media, plain, broken, single, aiAgent }));
 await shutdown(0);

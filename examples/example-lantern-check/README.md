@@ -18,3 +18,13 @@ registration, the same way it would find a real evaluator's view.
 
 The view follows the reporter's view contract,
 [`docs/evaluator-views.md`](../../docs/evaluator-views.md).
+
+## AI Agent
+
+The same development-only distribution also registers `ai-agent`, with
+its own HTML in `src/example_lantern_check/ai_agent/view/`. Open **AI Agent**
+in the advisory run in the evaluator views gallery. ChatGPT and Claude
+open with a draft prompt linking to the selected run. Gemini and Grok open
+without a prompt; copy and paste it yourself. No link sends a prompt or
+submits an evaluation. The links also work on localhost so you can check the handoff; the assistant
+cannot open a report hosted on your computer.

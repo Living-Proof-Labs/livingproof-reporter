@@ -34,6 +34,17 @@
       "artifacts": [
         "evaluators/example-path-check/example-lantern-advisory.json"
       ]
+    },
+    {
+      "id": "ai-agent",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "INCONCLUSIVE",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/ai-agent/example-lantern-advisory.json",
+        "evaluators/ai-agent/output/review-instructions-v1.md"
+      ]
     }
   ],
   "artifacts": [
@@ -62,6 +73,24 @@
       "path": "evaluators/example-path-check/example-lantern-advisory.json",
       "sha256": "3497208e44482497edfdb38640112f9b3055dfb9190bfb9a5b6b58b46e39e3fe",
       "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/ai-agent/example-lantern-advisory.json",
+      "role": "evaluator-result",
+      "evaluator": "ai-agent",
+      "trial": "example-lantern-advisory",
+      "path": "evaluators/ai-agent/example-lantern-advisory.json",
+      "sha256": "373a5fa75605bbd13298cd54d918b9b95c0741c6bf0376a7cc2fbbe7344f6a46",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/ai-agent/output/review-instructions-v1.md",
+      "role": "evaluator-output",
+      "evaluator": "ai-agent",
+      "trial": "example-lantern-advisory",
+      "path": "evaluators/ai-agent/output/review-instructions-v1.md",
+      "sha256": "42aa01a16da076343f394b8f69b19763c15993bfd6377b642887169d114133cb",
+      "media_type": "text/markdown"
     }
   ]
 }
