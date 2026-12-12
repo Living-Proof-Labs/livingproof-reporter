@@ -1,0 +1,69 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-lantern-check",
+    "version": "0.1.0",
+    "execution": "deterministic",
+    "display_name": "Example Lantern Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "fa6dc2a68b290e93703994cb1392263a59e8a6ec63a9c7fc579dfd4d2054f05c"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-11T02:00:00Z",
+    "completed_at": "2026-12-11T02:00:16Z"
+  },
+  "descriptor": {
+    "title": "Example Lantern Check",
+    "purpose": "Example data — fictional runs for design. A made-up evaluator that ships its own report view. It checks nothing.",
+    "version": "0.1.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>",
+    "icon_accessible_name": "Example Lantern Check",
+    "findings": [
+      {
+        "text": "Example data. The East lamp was out.",
+        "severity": "Needs attention"
+      },
+      {
+        "text": "Example data. The Tower lamp was out.",
+        "severity": "Needs attention"
+      }
+    ],
+    "details_copy": "Example data — fictional runs for design. Two made-up lamps were out in this example."
+  },
+  "payload": {
+    "kind": "lamps",
+    "note": "Two made-up lamps were out in this example.",
+    "lamps": [
+      {
+        "label": "North lamp",
+        "state": "lit"
+      },
+      {
+        "label": "East lamp",
+        "state": "out"
+      },
+      {
+        "label": "South lamp",
+        "state": "lit"
+      },
+      {
+        "label": "West lamp",
+        "state": "lit"
+      },
+      {
+        "label": "Tower lamp",
+        "state": "out"
+      }
+    ]
+  }
+}

@@ -10,9 +10,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import livingproof_results
 from livingproof_results import schema_text
 
 from .viewer import SCHEMA_FILE, VIEWER_FILES
+from .views import ViewError, build_views, is_view_path, stored_evaluator_ids
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 SCHEMA_URL_PATH = SCHEMA_FILE
@@ -53,8 +55,10 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
         results_dir: Path,
         schema: bytes,
         static_dir: Path = STATIC_DIR,
+        view_files: dict[str, bytes] | None = None,
         **kwargs,
     ):
+        self.view_files = view_files or {}
         self.results_dir = results_dir
         self.static_dir = static_dir
         self.schema = schema
@@ -64,24 +68,44 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
         parts = [p for p in unquote(urlsplit(self.path).path).split("/") if p != ""]
         return parts == [SCHEMA_URL_PATH]
 
-    def _send_schema(self, include_body: bool) -> None:
+    def _view_request(self) -> tuple[bool, bytes | None]:
+        """Whether the path is one only installed views answer, and the bytes if it is served."""
+        parts = [p for p in unquote(urlsplit(self.path).path).split("/") if p != ""]
+        if not is_view_path(parts):
+            return False, None
+        return True, self.view_files.get("/".join(parts))
+
+    def _send_bytes(self, body: bytes, content_type: str, include_body: bool) -> None:
         self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(self.schema)))
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if include_body:
-            self.wfile.write(self.schema)
+            self.wfile.write(body)
+
+    def _serve_special(self, include_body: bool) -> bool:
+        if self._is_schema_request():
+            self._send_bytes(self.schema, "application/json", include_body)
+            return True
+        # Views come from installed packages only. A results folder's own
+        # evaluators/views.json or evaluators/<id>/view/ files are never served.
+        claimed, body = self._view_request()
+        if not claimed:
+            return False
+        if body is None:
+            self.send_error(HTTPStatus.NOT_FOUND)
+        else:
+            name = urlsplit(self.path).path
+            kind = self.guess_type(unquote(name))
+            self._send_bytes(body, kind, include_body)
+        return True
 
     def do_GET(self) -> None:
-        if self._is_schema_request():
-            self._send_schema(include_body=True)
-        else:
+        if not self._serve_special(include_body=True):
             super().do_GET()
 
     def do_HEAD(self) -> None:
-        if self._is_schema_request():
-            self._send_schema(include_body=False)
-        else:
+        if not self._serve_special(include_body=False):
             super().do_HEAD()
 
     def translate_path(self, path: str) -> str:
@@ -140,10 +164,23 @@ def create_server(
             f"The livingproof-results package does not ship its run schema: {exc}"
         ) from exc
 
+    # Views of installed evaluators that the runs store, read once at start.
+    try:
+        stored = stored_evaluator_ids(
+            resolved_results, livingproof_results.run_ids(resolved_results)
+        )
+    except (OSError, ValueError, KeyError):
+        stored = set()
+    try:
+        view_files = build_views(stored)
+    except ViewError as exc:
+        raise ReporterConfigError(f"Refusing an evaluator view: {exc}") from exc
+
     handler = partial(
         ReporterRequestHandler,
         results_dir=resolved_results,
         schema=schema,
         static_dir=resolved_static,
+        view_files=view_files,
     )
     return ThreadingHTTPServer((host, port), handler)

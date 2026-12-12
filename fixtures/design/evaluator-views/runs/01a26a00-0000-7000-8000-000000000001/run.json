@@ -1,0 +1,67 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000001",
+  "trial": {
+    "name": "example-lantern-pass"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-11T01:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T01:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-lantern-pass.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-lantern-pass.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-lantern-pass/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-lantern-pass",
+      "path": "trials/example-lantern-pass/evidence-manifest/manifest.json",
+      "sha256": "12ca8c8f1668714bd13b6f55f8f9de1822955ccd3fc4a0132cd777bba64c3760",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-lantern-pass.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-lantern-pass",
+      "path": "evaluators/example-lantern-check/example-lantern-pass.json",
+      "sha256": "7ca6c6743b6d9942fe851daa196cfe24c7be074e835d722c3dcaf9f4361d603c",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-lantern-pass.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-lantern-pass",
+      "path": "evaluators/example-path-check/example-lantern-pass.json",
+      "sha256": "c9164781aa97195eef1f38906f0ab595d9f163b7094a27058b34f1c580b6ff7f",
+      "media_type": "application/json"
+    }
+  ]
+}

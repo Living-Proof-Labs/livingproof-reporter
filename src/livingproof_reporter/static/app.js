@@ -908,6 +908,250 @@
 			failed: row.verdict === "FAIL"
 		}));
 	}
+	// src/views.ts
+	var VIEW_PROTOCOL = "livingproof-view/1";
+	var VIEW_SANDBOX = "allow-scripts";
+	var VIEW_TIMEOUT_MS = 5e3;
+	var VIEW_MAX_HEIGHT = 4e3;
+	var READ_LIMIT_BYTES = 5242880;
+	var ID = /^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9])?$/;
+	var THEME_TOKENS = [
+		"bg",
+		"surface",
+		"text",
+		"muted",
+		"border",
+		"link",
+		"pass",
+		"fail",
+		"inconclusive"
+	];
+	function viewEntry(views, evaluatorId) {
+		if (typeof evaluatorId !== "string" || !ID.test(evaluatorId)) return null;
+		const listed = views !== null && typeof views === "object" ? views[evaluatorId] : null;
+		if (listed === null || typeof listed !== "object") return null;
+		return "evaluators/" + evaluatorId + "/view/index.html";
+	}
+	function viewFiles(artifacts, evaluatorId, inputs, urlOf) {
+		const digests = new Set(inputs.map((input) => input.sha256).filter((sha) => sha !== null));
+		const chosen = [];
+		for (const artifact of artifacts) {
+			if (artifact === null || typeof artifact !== "object" || typeof artifact.path !== "string") continue;
+			const own = artifact.evaluator === evaluatorId;
+			const read = typeof artifact.sha256 === "string" && digests.has(artifact.sha256);
+			if (!own && !read) continue;
+			chosen.push({
+				path: artifact.path,
+				url: urlOf(artifact),
+				role: typeof artifact.role === "string" ? artifact.role : null,
+				mediaType: typeof artifact.media_type === "string" ? artifact.media_type : null,
+				sha256: typeof artifact.sha256 === "string" ? artifact.sha256 : null
+			});
+		}
+		return chosen;
+	}
+	function clampHeight(value) {
+		if (typeof value !== "number" || !Number.isFinite(value)) return null;
+		return Math.min(VIEW_MAX_HEIGHT, Math.max(80, Math.ceil(value)));
+	}
+	function viewMessage(data) {
+		if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
+		const message = data;
+		return message.protocol === "livingproof-view/1" && typeof message.type === "string" ? message : null;
+	}
+	function openableUrl(raw, page) {
+		if (typeof raw !== "string" || raw.length > 2048) return null;
+		let url;
+		try {
+			url = new URL(raw);
+		} catch {
+			return null;
+		}
+		if (url.username !== "" || url.password !== "") return null;
+		const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+		if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+		if (url.origin === page.origin && (url.pathname !== page.pathname || url.search !== page.search)) return null;
+		return url.href;
+	}
+	function currentTheme() {
+		const style = getComputedStyle(document.documentElement);
+		const tokens = {};
+		for (const name of THEME_TOKENS) {
+			const value = style.getPropertyValue("--" + name).trim();
+			if (value !== "") tokens[name] = value;
+		}
+		tokens.font = getComputedStyle(document.body).fontFamily;
+		const chosen = document.querySelector("input[name=\"theme\"]:checked");
+		const choice = chosen ? chosen.value : "system";
+		return {
+			scheme: choice === "dark" || choice !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+			tokens
+		};
+	}
+	function pageUrl(href = window.location.href) {
+		let url;
+		try {
+			url = new URL(href);
+		} catch {
+			return null;
+		}
+		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+		url.username = "";
+		url.password = "";
+		return url.href;
+	}
+	var liveFrames = /* @__PURE__ */ new Set();
+	var themeWatched = false;
+	function watchTheme() {
+		if (themeWatched) return;
+		themeWatched = true;
+		const post = function() {
+			const theme = currentTheme();
+			for (const frame of liveFrames) {
+				if (!frame.isConnected) {
+					liveFrames.delete(frame);
+					continue;
+				}
+				frame.contentWindow?.postMessage({
+					protocol: VIEW_PROTOCOL,
+					type: "theme",
+					theme
+				}, "*");
+			}
+		};
+		document.addEventListener("change", function(event) {
+			if (event.target?.name === "theme") post();
+		});
+		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", post);
+		window.addEventListener("hashchange", function() {
+			const url = pageUrl();
+			for (const frame of liveFrames) {
+				if (!frame.isConnected) {
+					liveFrames.delete(frame);
+					continue;
+				}
+				const message = {
+					protocol: VIEW_PROTOCOL,
+					type: "page"
+				};
+				if (url !== null) message.page_url = url;
+				frame.contentWindow?.postMessage(message, "*");
+			}
+		});
+	}
+	function mountView(options) {
+		const { body, fields } = options;
+		const frame = document.createElement("iframe");
+		frame.className = "eval-view";
+		frame.setAttribute("sandbox", VIEW_SANDBOX);
+		frame.setAttribute("referrerpolicy", "no-referrer");
+		frame.title = options.title;
+		frame.src = options.src;
+		body.dataset.view = "loading";
+		body.insertBefore(frame, fields);
+		watchTheme();
+		const send = function(message) {
+			frame.contentWindow?.postMessage({
+				protocol: VIEW_PROTOCOL,
+				...message
+			}, "*");
+		};
+		const fallBack = function() {
+			if (body.dataset.view === "fallback") return;
+			window.clearTimeout(timer);
+			window.removeEventListener("message", onMessage);
+			liveFrames.delete(frame);
+			frame.remove();
+			body.querySelector(".eval-view-link")?.remove();
+			fields.open = true;
+			body.dataset.view = "fallback";
+			const note = document.createElement("p");
+			note.className = "eval-view-note";
+			note.textContent = "The evaluator’s own view did not load, so its stored fields show here.";
+			body.insertBefore(note, fields);
+		};
+		const openLink = function(raw) {
+			const target = openableUrl(raw, window.location);
+			if (target === null) return;
+			const activation = navigator.userActivation;
+			if (activation === void 0 || activation.isActive) {
+				const opened = window.open(target, "_blank", "noopener,noreferrer");
+				if (opened !== null) opened.opener = null;
+				return;
+			}
+			body.querySelector(".eval-view-link")?.remove();
+			const line = document.createElement("p");
+			line.className = "eval-view-note eval-view-link";
+			const link = document.createElement("a");
+			link.href = target;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+			link.textContent = "Open link to " + new URL(target).host;
+			line.appendChild(link);
+			frame.after(line);
+		};
+		const timer = window.setTimeout(fallBack, VIEW_TIMEOUT_MS);
+		const onMessage = async function(event) {
+			if (event.source !== frame.contentWindow) return;
+			const message = viewMessage(event.data);
+			if (message === null) return;
+			if (message.type === "ready") {
+				liveFrames.add(frame);
+				const init = {
+					type: "init",
+					result: options.result,
+					files: options.files,
+					theme: currentTheme()
+				};
+				const url = pageUrl();
+				if (url !== null) init.page_url = url;
+				send(init);
+			} else if (message.type === "rendered" || message.type === "resize") {
+				const height = clampHeight(message.height);
+				if (height !== null) frame.style.height = String(height) + "px";
+				if (message.type === "rendered" && body.dataset.view === "loading") {
+					window.clearTimeout(timer);
+					body.dataset.view = "ready";
+					fields.open = false;
+				}
+			} else if (message.type === "read") {
+				const file = options.files.find((item) => item.path === message.path);
+				if (file === void 0) {
+					send({
+						type: "file",
+						id: message.id,
+						path: message.path,
+						ok: false,
+						error: "Not a file this view may read."
+					});
+					return;
+				}
+				try {
+					const response = await fetch(file.url, { cache: "no-store" });
+					if (!response.ok) throw new Error("HTTP " + response.status);
+					const text = await response.text();
+					if (text.length > READ_LIMIT_BYTES) throw new Error("The file is larger than the view may read.");
+					send({
+						type: "file",
+						id: message.id,
+						path: file.path,
+						ok: true,
+						text
+					});
+				} catch (err) {
+					send({
+						type: "file",
+						id: message.id,
+						path: file.path,
+						ok: false,
+						error: err.message
+					});
+				}
+			} else if (message.type === "open") openLink(message.url);
+			else if (message.type === "error") fallBack();
+		};
+		window.addEventListener("message", onMessage);
+	}
 	function similarView(rows, currentId) {
 		const ordered = newestFirst(rows);
 		const at = ordered.findIndex((row) => row.id.toLowerCase() === currentId.toLowerCase());
@@ -1557,7 +1801,10 @@
 			});
 			return listed ? artifactLabel(run, listed) : null;
 		};
+		const generic = document.createElement("div");
+		generic.className = "eval-generic";
 		let card = null;
+		let firstResult = null;
 		for (const id of evaluator.artifacts || []) {
 			const artifact = files.artifactById(run, id);
 			if (!artifact || artifact.role !== "evaluator-result") continue;
@@ -1571,15 +1818,46 @@
 				problem = err.message;
 			}
 			const shown = evaluatorCard(evaluator, result);
-			renderCard(shown, body, open, name);
-			if (problem) addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
-			if (card === null) card = shown;
+			renderCard(shown, generic, open, name);
+			if (problem) addText(generic, "evaluator-error", "Could not load the evaluator result: " + problem);
+			if (card === null) {
+				card = shown;
+				firstResult = result;
+			}
 		}
 		if (card === null) {
 			card = evaluatorCard(evaluator, null);
-			renderCard(card, body, open, name);
+			renderCard(card, generic, open, name);
 		}
+		const src = firstResult === null ? null : viewEntry(await loadViews(), evaluator.id);
+		if (src === null) {
+			body.appendChild(generic);
+			return card;
+		}
+		const fields = document.createElement("details");
+		fields.className = "eval-fields";
+		fields.open = true;
+		const label = document.createElement("summary");
+		label.textContent = "All stored fields";
+		fields.appendChild(label);
+		fields.appendChild(generic);
+		body.appendChild(fields);
+		mountView({
+			body,
+			fields,
+			src,
+			title: card.title + " view",
+			result: firstResult,
+			files: viewFiles(run.artifacts || [], evaluator.id, card.inputs, function(artifact) {
+				return new URL(files.artifactUrl(entry, artifact), window.location.href).href;
+			})
+		});
 		return card;
+	}
+	var viewsPromise = null;
+	function loadViews() {
+		if (viewsPromise === null) viewsPromise = fetch("evaluators/views.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((record) => record && typeof record === "object" ? record.views : null).catch(() => null);
+		return viewsPromise;
 	}
 	async function renderEvaluators(entry, run, host) {
 		const evaluators = run.evaluators || [];

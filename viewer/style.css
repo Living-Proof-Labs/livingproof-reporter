@@ -1822,6 +1822,44 @@ a.sim-tile:focus-visible {
   }
 }
 
+/* An evaluator's own view, in a sandboxed frame. Its height follows what the
+   view reports. The generic display of the stored fields stays below it. */
+.eval-view {
+  display: block;
+  width: 100%;
+  /* Until the view reports its height. Then the inline height the view asks
+     for wins, smaller or larger. */
+  height: 80px;
+  border: 0;
+  background: transparent;
+  /* Inherits the page's colour scheme. A frame whose scheme differs from the
+     view's own gets an opaque backdrop instead of the panel behind it. */
+}
+
+.eval-fields {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+
+.eval-fields > summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+[data-view="loading"] > .eval-fields > summary,
+[data-view="fallback"] > .eval-fields > summary {
+  display: none;
+}
+
+.eval-view-note {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
 /* Softer run report: short ids with copy, file lists in words. */
 .short-id {
   display: inline-flex;

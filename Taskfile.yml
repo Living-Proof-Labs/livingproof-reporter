@@ -50,7 +50,7 @@ tasks:
           cmp "$results/index.json" "$report/index.json"
           diff -r "$results/runs" "$report/runs"
         done
-        for example in g1-hallway history-example; do
+        for example in g1-hallway history-example evaluator-views; do
           results="fixtures/design/$example"
           report="artifacts/manual/html/gallery/$example"
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"

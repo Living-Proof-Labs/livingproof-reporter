@@ -1,0 +1,39 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-lantern-check",
+    "version": "0.1.0",
+    "execution": "deterministic",
+    "display_name": "Example Lantern Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "909a0ca2cc3e6b4334e7fa6bfec9a32f7df36b7c10b640a435912ef1821e5676"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-11T04:00:00Z",
+    "completed_at": "2026-12-11T04:00:16Z"
+  },
+  "descriptor": {
+    "title": "Example Lantern Check",
+    "purpose": "Example data — fictional runs for design. A made-up evaluator that ships its own report view. It checks nothing.",
+    "version": "0.1.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M9 3h6M10 3v3m4-3v3M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>",
+    "icon_accessible_name": "Example Lantern Check",
+    "findings": [],
+    "success_copy": "Example data — fictional runs for design. A made-up walk past the lamps, replayed from stored events."
+  },
+  "payload": {
+    "kind": "timeline",
+    "note": "A made-up walk past the lamps, replayed from stored events.",
+    "events_file": "evaluators/example-lantern-check/output/events.json"
+  }
+}

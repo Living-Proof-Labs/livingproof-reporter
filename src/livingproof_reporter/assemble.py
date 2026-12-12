@@ -5,9 +5,11 @@ The only input is a local results folder. Remote stores are pulled into one
 by their own adapter before this runs. This module does not import a store
 adapter, and it does not serve files or open a network connection.
 
-Custom evaluator views stay outside this agreement. The extension contract
-and how any such view would be delivered are left open. This command does
-not copy evaluator-supplied view files, and it has no flag for that.
+Evaluator views come only from installed evaluator packages that register
+one (see ``views.py``). For each evaluator the runs store that also has a
+registered view, the view is copied into ``evaluators/<id>/view/`` with its
+checksums in ``evaluators/views.json``. Nothing in the results is copied as a
+view, and a stored name is never used as a path.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from pathlib import Path
 import livingproof_results
 
 from .viewer import SCHEMA_FILE, VIEWER_FILES, read_static_file
+from .views import VIEWS_DIR, ViewError, collect_views, stored_evaluator_ids
 
 RUNS_DIR = "runs"
 INDEX_FILE = "index.json"
@@ -110,6 +113,12 @@ def _populate(staging: Path, results_dir: Path) -> None:
     # ``_is_viewer_filename``: both reject dotfiles on purpose.
     (staging / NOJEKYLL_FILE).write_bytes(b"")
     _copy_runs(staging, results_dir)
+    try:
+        collect_views(
+            staging, stored_evaluator_ids(results_dir, livingproof_results.run_ids(results_dir))
+        )
+    except ViewError as exc:
+        raise AssembleError("Refusing an evaluator view.", [str(exc)]) from exc
 
 
 def _is_viewer_filename(name: str) -> bool:
@@ -200,7 +209,7 @@ def _refuse_unreplaceable(output: Path) -> None:
     A previous assemble has every viewer file, ``run.schema.json``,
     ``index.json`` and ``runs/``, and ``check_conformance`` accepts it. A
     regular ``.nojekyll`` beside those names is optional, including when an
-    older assemble has none. A ``.nojekyll`` directory or symlink, a results
+    older assemble has none, and so is the ``evaluators/`` folder of views. A ``.nojekyll`` directory or symlink, a results
     folder, a partial copy, or extra files under ``runs/`` are refused.
     """
     if not _lexists(output):
@@ -256,7 +265,7 @@ def _root_set_problems(entries: list[Path]) -> list[str]:
         mode = entry.lstat().st_mode
         if name in ROOT_FILES and stat.S_ISREG(mode):
             continue
-        if name == RUNS_DIR and stat.S_ISDIR(mode):
+        if name in (RUNS_DIR, VIEWS_DIR) and stat.S_ISDIR(mode):
             continue
         if name == NOJEKYLL_FILE and stat.S_ISREG(mode):
             continue
