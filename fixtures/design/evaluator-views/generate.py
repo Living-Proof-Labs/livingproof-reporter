@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rebuild the evaluator-views example: five made-up runs for evaluator views.
+"""Rebuild the evaluator-views example: six made-up runs for evaluator views.
 
 Example data. Every run stores a result from Example Lantern Check, the
 made-up reference evaluator in examples/example-lantern-check, whose report
@@ -8,7 +8,7 @@ and advisory variants. Two are shaped differently: a timeline that the view
 replays with a slider, and a result that reports through images and a short
 clip stored as evaluator output files. Each run also stores Example Path
 Check, which ships no view, so the generic display shows beside the view.
-The advisory run also includes the AI Agent review panel.
+Two advisory runs include the AI Agent review panel for text and rich review.
 
 Run from the repository root:
 
@@ -141,6 +141,17 @@ RUNS = [
         "findings": [],
     },
 ]
+
+# A fresh fixture keeps the original submission's run and guide intact.
+RUNS.append(
+    copy.deepcopy(next(spec for spec in RUNS if spec["id"] == "01a26a00-0000-7000-8000-000000000006"))
+    | {
+        "id": "01a26a00-0000-7000-8000-000000000007",
+        "trial": "example-mcp-evaluator-rich-review",
+        "started_at": "2026-12-11T06:00:00Z",
+        "review_guide": "review-instructions-v3.md",
+    }
+)
 
 EVENTS = [
     (0.0, "Start at the gate", 8, 40),
@@ -285,13 +296,14 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             artifact = writer.add_file(source, "evaluator-result", evaluator=stored_id, trial=trial)
             artifacts = [artifact]
             if stored_id == AI_AGENT:
+                guide = spec.get("review_guide", REVIEW_GUIDE)
                 artifacts.append(
                     writer.add_file(
-                        HERE / REVIEW_GUIDE,
+                        HERE / guide,
                         "evaluator-output",
                         evaluator=AI_AGENT,
                         trial=trial,
-                        dest=f"evaluators/{AI_AGENT}/output/{REVIEW_GUIDE}",
+                        dest=f"evaluators/{AI_AGENT}/output/{guide}",
                     )
                 )
             evaluators.append(

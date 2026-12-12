@@ -1,0 +1,110 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a26a00-0000-7000-8000-000000000007",
+  "trial": {
+    "name": "example-mcp-evaluator-rich-review"
+  },
+  "verdict": "INCONCLUSIVE",
+  "started_at": "2026-12-11T06:00:00Z",
+  "provenance": {
+    "verifier_version": "11.3.4",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-11T06:00:16Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-lantern-check",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "INCONCLUSIVE",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-lantern-check/example-mcp-evaluator-rich-review.json"
+      ]
+    },
+    {
+      "id": "example-path-check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/example-path-check/example-mcp-evaluator-rich-review.json"
+      ]
+    },
+    {
+      "id": "ai-agent",
+      "version": "0.1.0",
+      "grading": "none",
+      "verdict": "INCONCLUSIVE",
+      "result_format": "livingproof-evaluator-result/2.0.0",
+      "artifacts": [
+        "evaluators/ai-agent/example-mcp-evaluator-rich-review.json",
+        "evaluators/ai-agent/output/review-instructions-v3.md"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "trials/example-mcp-evaluator-rich-review/evidence-manifest/manifest.json",
+      "role": "evidence-manifest",
+      "trial": "example-mcp-evaluator-rich-review",
+      "path": "trials/example-mcp-evaluator-rich-review/evidence-manifest/manifest.json",
+      "sha256": "7f1895fecd54f40b198ecf01ef53779097b3b58f38ec0fb8b6c32685375db53c",
+      "media_type": "application/json"
+    },
+    {
+      "id": "examples/example-g1-hallway.mcap",
+      "role": "borrowed-robot-observations",
+      "path": "examples/example-g1-hallway.mcap",
+      "sha256": "7c32e85d5020a0c16ab70c6e8a551bc35ac7c8e1c9b9b3b3caf8442b38a3eca6",
+      "media_type": "application/x-mcap"
+    },
+    {
+      "id": "examples/example-g1-hallway.mp4",
+      "role": "borrowed-screencast",
+      "path": "examples/example-g1-hallway.mp4",
+      "sha256": "fbe2f320810b5b0bc116a99b5e3edbf63f6d6a83a5d359c2eee0a6d98cb2c037",
+      "media_type": "video/mp4"
+    },
+    {
+      "id": "evaluators/example-lantern-check/example-mcp-evaluator-rich-review.json",
+      "role": "evaluator-result",
+      "evaluator": "example-lantern-check",
+      "trial": "example-mcp-evaluator-rich-review",
+      "path": "evaluators/example-lantern-check/example-mcp-evaluator-rich-review.json",
+      "sha256": "ba7d31336b508694ef58080156a28d289b47e742d6af633f21a400d1befe93f6",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/example-path-check/example-mcp-evaluator-rich-review.json",
+      "role": "evaluator-result",
+      "evaluator": "example-path-check",
+      "trial": "example-mcp-evaluator-rich-review",
+      "path": "evaluators/example-path-check/example-mcp-evaluator-rich-review.json",
+      "sha256": "0846fe963370ea2987ca8d929ffc03103e5da75814a5557a8c5b1f7e02bd9386",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/ai-agent/example-mcp-evaluator-rich-review.json",
+      "role": "evaluator-result",
+      "evaluator": "ai-agent",
+      "trial": "example-mcp-evaluator-rich-review",
+      "path": "evaluators/ai-agent/example-mcp-evaluator-rich-review.json",
+      "sha256": "f1a0b0679fe4876dbe7c87b689baf46282f34cf99d5f2c0ca7f49fabd064bd8a",
+      "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/ai-agent/output/review-instructions-v3.md",
+      "role": "evaluator-output",
+      "evaluator": "ai-agent",
+      "trial": "example-mcp-evaluator-rich-review",
+      "path": "evaluators/ai-agent/output/review-instructions-v3.md",
+      "sha256": "1bca869fa1ce2c1f186520b574075377485a1e1e915450115befcd5c4d822b45",
+      "media_type": "text/markdown"
+    }
+  ]
+}

@@ -550,7 +550,7 @@ if (aiAgent.ready) {
   aiAgent.localPage = await evaluate("location.href");
   aiAgent.localNote = await inFrame(`document.querySelector("#local-note:not([hidden])").textContent`, "/evaluators/ai-agent/view/index.html");
   aiAgent.guide = await evaluate(`(async () => {
-    const link = document.querySelector("#run-detail .file-list a[href$='review-instructions-v2.md']");
+    const link = document.querySelector("#run-detail .file-list a[href$='review-instructions-v3.md']");
     if (!link) return null;
     const response = await fetch(link.href);
     return { path: new URL(link.href).pathname, status: response.status, text: await response.text() };

@@ -247,7 +247,7 @@ def test_evaluator_views_fall_back_to_their_stored_fields_as_text(printable):
         # innerText follows text-transform, so compare labels case-blind.
         assert "all stored fields" in page["text"].lower()
         assert "Example Lantern Check" in page["text"]
-    assert seen == 5
+    assert seen == 6
 
 
 def test_the_page_title_names_the_scenario(printable):

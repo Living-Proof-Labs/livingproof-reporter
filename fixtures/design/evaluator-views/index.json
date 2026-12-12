@@ -44,6 +44,15 @@
       },
       "started_at": "2026-12-11T03:00:00Z",
       "manifest": "runs/01a26a00-0000-7000-8000-000000000006/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000007",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "example-mcp-evaluator-rich-review"
+      },
+      "started_at": "2026-12-11T06:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000007/run.json"
     }
   ]
 }
