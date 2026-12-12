@@ -76,7 +76,9 @@ Measured with one Chrome per report (Chrome 157, 8 cores):
 
 A run the viewer cannot show, for example one in a dropped format, gets no
 page and is left out of `print/index.json`, with a note on stderr. A load
-that stalls is retried twice before the step fails.
+that stalls is retried twice before the step fails. The step refuses an `index.json` whose
+run ids are not lowercase UUIDv7, the pattern `assemble` enforces, before it
+writes anything.
 
 ## Running it in your own CI
 

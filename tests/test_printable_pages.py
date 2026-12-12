@@ -262,3 +262,76 @@ def test_the_ci_step_lists_exactly_the_pages_it_wrote(printable):
         runs = sorted(run["id"] for run in json.loads((report / "index.json").read_text())["runs"])
         assert listed == runs
         assert sorted(p.parent.name for p in (report / "print").glob("*/index.html")) == runs
+
+
+def test_the_files_note_links_to_the_pages_own_files_card(printable):
+    # Vera's L1: "listed under Files" stays on the printable page.
+    for report, run, _, page in _runs(printable):
+        notes = [link for link in page["links"] if "listed under Files" in link["text"]]
+        for link in notes:
+            assert link["href"] == "#evidence", (run["id"], link["href"])
+        if notes:
+            html = (report / "print" / run["id"] / "index.html").read_text()
+            assert 'id="evidence"' in html
+
+
+def test_the_step_refuses_an_id_that_is_not_a_uuidv7(tmp_path):
+    # Vera's L2: a hand-edited "../" id must not write outside the report.
+    report = tmp_path / "deep" / "er" / "report"
+    assemble(ROOT / "fixtures" / "design" / "g1-hallway", report)
+    index_path = report / "index.json"
+    index = json.loads(index_path.read_text())
+    index["runs"].append({**index["runs"][0], "id": "../../../escape"})
+    index_path.write_text(json.dumps(index))
+    done = subprocess.run(
+        # A real Chrome, so without the check the step would run and write.
+        ["node", str(PRERENDER), "--report", str(report), "--chrome", _chrome()],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert not list(tmp_path.rglob("escape")), "a page was written outside the report"
+    assert done.returncode == 1, done.stderr
+    assert "not lowercase UUIDv7" in done.stderr
+    assert '"../../../escape"' in done.stderr
+    assert not (report / "print").exists()
+    assert not list(tmp_path.rglob("escape"))
+
+
+def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
+    # PR 98 draws a <video> with a caption; the saved page links the file.
+    chrome = _chrome()
+    run_dir = tmp_path / "runs" / SAMPLE
+    run_dir.mkdir(parents=True)
+    (run_dir / "clip.webm").write_bytes(b"\x1a\x45\xdf\xa3")
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><title>t</title></head><body><main id='run-detail'>"
+        f"<figure><video controls src='runs/{SAMPLE}/clip.webm'></video>"
+        "<figcaption>Screencast · 6 s · 640×480</figcaption></figure>"
+        "<figure><video controls><source src='runs/x/other.mp4'></video></figure>"
+        "<video controls></video></main></body></html>"
+    )
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(tmp_path))
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        html = _node(
+            PROBE.with_name("snapshot_probe.mjs"),
+            [],
+            {
+                "chrome": chrome,
+                "url": f"http://127.0.0.1:{server.server_address[1]}/index.html",
+                "id": SAMPLE,
+                "manifest": f"runs/{SAMPLE}/run.json",
+            },
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert "<video" not in html
+    assert f'<a href="../../runs/{SAMPLE}/clip.webm">Screencast video file</a>' in html
+    assert '<a href="../../runs/x/other.mp4">Screencast video file</a>' in html
+    assert "Screencast · 6 s · 640×480" in html
+    assert html.count("Screencast video file") == 2

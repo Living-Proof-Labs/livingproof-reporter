@@ -21,18 +21,17 @@ export function snapshot(runId, manifest, siteBase) {
   }
 
   // Evaluator views are sandboxed frames: nothing they draw is in this DOM.
-  // The panel already holds the evaluator's stored fields as text.
-  for (const frame of doc.querySelectorAll("iframe")) {
+  // The panel already holds the evaluator's stored fields as text. Whether
+  // the view had drawn, was still loading or had fallen back, every panel
+  // with a view gets the same one-line note above those fields.
+  doc.querySelectorAll("iframe, .eval-view-link, .eval-view-note").forEach((el) => el.remove());
+  for (const body of doc.querySelectorAll("[data-view]")) {
+    body.dataset.view = "printed";
     const note = doc.createElement("p");
     note.className = "eval-view-note";
     note.textContent = "This evaluator has its own interactive view; the printable page shows its stored fields.";
-    frame.replaceWith(note);
+    body.insertBefore(note, body.querySelector(".eval-fields"));
   }
-  doc.querySelectorAll(".eval-view-link").forEach((el) => el.remove());
-  // Whether the view had drawn, was loading or fell back, the page shows the
-  // same thing: the note, then the stored fields under their label.
-  doc.querySelectorAll("[data-view]").forEach((el) => { el.dataset.view = "printed"; });
-
   // A <video> becomes a link to its file; the caption beside it stays.
   for (const video of doc.querySelectorAll("video")) {
     const src = video.getAttribute("src") || video.querySelector("source")?.getAttribute("src");
@@ -81,6 +80,9 @@ export function snapshot(runId, manifest, siteBase) {
     const raw = a.getAttribute("href");
     const abs = new URL(raw, location.href);
     if (abs.origin !== root.origin || !abs.pathname.startsWith(root.pathname)) continue;
+    // An in-page link (such as "listed under Files" to #evidence) stays in
+    // the saved page when that id is in it; hash routes go to the live app.
+    if (raw.startsWith("#") && raw.length > 1 && doc.getElementById(raw.slice(1))) continue;
     let rel = abs.pathname.slice(root.pathname.length);
     if (raw.startsWith("#")) rel = "index.html";
     a.setAttribute("href", "../../" + rel + abs.hash);

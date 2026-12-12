@@ -89,6 +89,23 @@ const siteUrl = values["site-url"] ? values["site-url"].replace(/\/?$/, "/") : "
 const index = JSON.parse(readFileSync(join(values.report, "index.json"), "utf8"));
 const entries = values.run.length ? index.runs.filter((r) => values.run.includes(r.id)) : index.runs;
 
+// Every run id becomes a folder name under print/. Accept only what a run
+// may store: a lowercase UUIDv7, the run schema's own pattern, which assemble
+// enforces. A hand-edited index.json with "../" in an id is refused before
+// anything is written, and every page path is checked to stay in print/.
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const badIds = entries.filter((r) => typeof r.id !== "string" || !RUN_ID.test(r.id)).map((r) => JSON.stringify(r.id));
+if (badIds.length) {
+  process.stderr.write("prerender: refusing index.json ids that are not lowercase UUIDv7: " + badIds.join(", ") + "\n");
+  process.exit(1);
+}
+const printRoot = resolve(values.report, "print");
+function pageDir(id) {
+  const dir = resolve(printRoot, id);
+  if (!dir.startsWith(printRoot + sep)) throw new Error("page path leaves print/: " + id);
+  return dir;
+}
+
 const t0 = performance.now();
 const chrome = await openChrome(chromePath, { profile: values.profile });
 const times = [];
@@ -169,7 +186,7 @@ try {
       continue;
     }
     const html = await chrome.evaluate(`(${snapshot.toString()})(${JSON.stringify(entry.id)}, ${JSON.stringify(entry.manifest)}, ${JSON.stringify(siteUrl)})`);
-    const dir = join(values.report, "print", entry.id);
+    const dir = pageDir(entry.id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "index.html"), html.replaceAll(base, "../../"));
     times.push(performance.now() - t);
