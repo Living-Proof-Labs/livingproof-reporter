@@ -157,24 +157,28 @@ def test_a_non_list_does_not_invent_an_observation():
     assert _view("observations.mcap")["rows"] == []
 
 
-def test_the_shipped_page_draws_evidence_from_the_observation_files():
+def test_the_shipped_page_lists_observation_files_in_the_files_card():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     helper = (ROOT / "viewer" / "src" / "evidence.ts").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (app, source):
-        assert 'sectionCard("Evidence")' in text
+        # One Files card lists every saved file, observations included. The old
+        # Evidence card is gone; the helper still decides whether the Run details
+        # note points at the Files card.
+        assert 'sectionCard("Evidence")' not in text
+        assert 'sectionCard("Files")' in text
         assert 'findArtifacts(run, { role: "observation" })' in text
-        assert "files.artifactUrl(entry, { path: row.path })" in text
+        assert "observationRows(" in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        assert 'createElement("video")' not in text
-        body = text[
-            text.index("function renderEvidence") : text.index("function renderStoredReport")
-        ]
-        assert body.index("rows.length === 0") < body.index('sectionCard("Evidence")')
-        assert "return" in body[: body.index('sectionCard("Evidence")')]
+        files_card = text[text.index('sectionCard("Files")') : text.index("const manifestPath")]
+        assert "fileLabel(" in files_card
+        assert "sha256" not in files_card
+        assert "shortIdNode" not in files_card
+        assert "copyButton" not in files_card
+        assert 'createElement("video")' not in files_card
     assert 'record.role !== "observation"' in helper
     assert "sha256" in helper
     assert "media_type" in helper

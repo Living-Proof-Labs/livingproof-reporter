@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+import { storedClockPlain, storedDayShort, storedDayText } from "./time.ts";
+
+// Kind labels for the run report. Every function here is a pure display rule
+// over stored text: it never adds a fact the results did not store, and the
+// stored value stays one hover or one copy away. No DOM access, so tests can
+// load this file under Node.
+
+// The words a reader sees for a trial name's stem. The stored name is a slug;
+// this is the same words with capital letters where a name needs them. It is
+// a fallback until a results format stores a human title for the trial.
+const PROPER: Record<string, string> = { mujoco: "MuJoCo", unitree: "Unitree" };
+
+export function humanScenario(stem: string): string {
+  const words = stem.split("-").filter((word) => word !== "");
+  if (words.length === 0) {
+    return stem;
+  }
+  const shown = words.map(function (word, index) {
+    const lower = word.toLowerCase();
+    if (PROPER[lower] !== undefined) {
+      return PROPER[lower];
+    }
+    if (/^[a-z]{1,2}\d+$/i.test(word)) {
+      return word.toUpperCase();
+    }
+    return index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+  });
+  return shown.join(" ");
+}
+
+// "-20" reads as "×20". The stored suffix stays in the stored name.
+export function repeatChipText(suffix: string | null): string | null {
+  if (suffix === null) {
+    return null;
+  }
+  return "\u00d7" + suffix.replace(/^-/, "");
+}
+
+// A trial name split for display: its words, and the repeat chip.
+export interface ScenarioLabel {
+  words: string;
+  chip: string | null;
+}
+
+export function scenarioLabel(name: string): ScenarioLabel {
+  const match = /^(.*\S)(-\d+)$/.exec(name);
+  if (match === null) {
+    return { words: humanScenario(name), chip: null };
+  }
+  return { words: humanScenario(match[1]), chip: repeatChipText(match[2]) };
+}
+
+// "Unitree G1 stock MuJoCo out and back x20" as one string, for a tooltip or
+// an accessible name.
+export function scenarioText(name: string): string {
+  const label = scenarioLabel(name);
+  return label.chip === null ? label.words : label.words + " " + label.chip;
+}
+
+export interface DatedRun {
+  id: string;
+  startedAt: string | null;
+}
+
+export interface RunDate {
+  // "11 Dec" or "11 Dec, 09:06": the date, plus the time when another run of
+  // the same trial name shares the date.
+  short: string;
+  // "Run on 11 Dec" or "Run on 11 Dec, 09:06".
+  label: string;
+}
+
+// How to name each run of ONE trial name outside its own page: by date. The
+// year appears only when the runs span more than one year. Two runs on one
+// date get the clock time too. A run with no stored time says so.
+export function runDates(runs: readonly DatedRun[]): Map<string, RunDate> {
+  const days = runs.map((run) => storedDayText(run.startedAt));
+  const years = new Set<string>();
+  for (const day of days) {
+    const match = day === null ? null : /(\d{4})$/.exec(day);
+    if (match !== null) {
+      years.add(match[1]);
+    }
+  }
+  const withYear = years.size > 1;
+  const perDay = new Map<string, number>();
+  for (const day of days) {
+    if (day !== null) {
+      perDay.set(day, (perDay.get(day) ?? 0) + 1);
+    }
+  }
+  const out = new Map<string, RunDate>();
+  runs.forEach(function (run, index) {
+    const day = days[index];
+    if (day === null) {
+      out.set(run.id, { short: "time not recorded", label: "Run (time not recorded)" });
+      return;
+    }
+    let short = storedDayShort(run.startedAt, withYear) as string;
+    if ((perDay.get(day) ?? 0) > 1) {
+      const clock = storedClockPlain(run.startedAt);
+      if (clock !== null) {
+        short += ", " + clock;
+      }
+    }
+    out.set(run.id, { short: short, label: "Run on " + short });
+  });
+  return out;
+}
+
+// The first n characters of a hex id or digest. A value that is already short
+// is shown as stored.
+export function shortHex(value: string, n = 8): string {
+  return value.length <= n + 1 ? value : value.slice(0, n) + "\u2026";
+}
+
+// What a reader calls each kind of saved file. The stored path stays in the
+// tooltip and behind the copy button.
+const ROLE_LABELS: Record<string, string> = {
+  trial: "Trial setup",
+  observation: "Robot observations",
+  "evidence-manifest": "Evidence index",
+  video: "Screencast",
+};
+
+function titleWords(text: string): string {
+  return text
+    .split("-")
+    .filter((word) => word !== "")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+export function fileLabel(role: string | null, evaluator: string | null): string {
+  if (role === "evaluator-result") {
+    return evaluator === null ? "Evaluator result" : titleWords(evaluator) + " result";
+  }
+  if (role !== null && ROLE_LABELS[role] !== undefined) {
+    return ROLE_LABELS[role];
+  }
+  if (role === null || role === "") {
+    return "Saved file";
+  }
+  const plain = role.replace(/[-_]+/g, " ");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+// A short file-type word from the stored media type, or from the extension.
+export function fileKind(mediaType: string | null, path: string): string | null {
+  if (mediaType === "application/json") {
+    return "JSON";
+  }
+  if (mediaType === "application/x-mcap") {
+    return "MCAP";
+  }
+  const dot = path.lastIndexOf(".");
+  return dot < 0 ? null : path.slice(dot + 1).toUpperCase();
+}
+
+// Relative time for a stored instant, or null when it is too old to read as
+// "ago". The absolute time with its zone stays beside it.
+export function relativeTime(iso: string, now: number): string | null {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) {
+    return null;
+  }
+  const seconds = Math.round((now - then) / 1000);
+  if (seconds < 0) {
+    return null;
+  }
+  if (seconds < 60) {
+    return "just now";
+  }
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) {
+    return String(minutes) + " min ago";
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) {
+    return hours === 1 ? "1 hour ago" : String(hours) + " hours ago";
+  }
+  const days = Math.round(hours / 24);
+  if (days === 1) {
+    return "yesterday";
+  }
+  return days < 14 ? String(days) + " days ago" : null;
+}
