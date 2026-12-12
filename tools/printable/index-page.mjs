@@ -31,8 +31,8 @@ export function buildIndex(runs) {
 
   const card = el("section", "card printable-index");
   card.setAttribute("aria-labelledby", "printable-index-heading");
-  card.appendChild(el("h2", "", "Printable run pages")).id = "printable-index-heading";
-  card.appendChild(el("p", "card-note", "Each run as a static page that reads without JavaScript. Dates and times are in UTC."));
+  card.appendChild(el("h2", "", "Runs by scenario")).id = "printable-index-heading";
+  card.appendChild(el("p", "card-note", "Newest first. Each link opens that run's printable page. Dates and times are in UTC."));
   for (const [name, group] of ordered) {
     group.sort((a, b) => String(b.started_at || "").localeCompare(String(a.started_at || "")));
     const dates = labels.runDates(group.map((run) => ({ id: run.id, startedAt: run.started_at || null })));
