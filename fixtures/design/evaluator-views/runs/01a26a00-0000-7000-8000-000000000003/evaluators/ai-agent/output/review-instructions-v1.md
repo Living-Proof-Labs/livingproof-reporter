@@ -27,6 +27,10 @@ which checks ran and why the recorded verdict was reached.
   If a download or decoder is unavailable, explain that limitation and continue
   with the evidence you can reach. Do not treat a fixture as a real robot run.
 
+Files labeled **Borrowed** are examples from another run. You can inspect them
+to practice reading binary media, but do not use them to judge this run.
+The evidence manifest names their source.
+
 ## Connect if needed
 
 Public evidence can be discussed without a connection. If a GitHub artifact is

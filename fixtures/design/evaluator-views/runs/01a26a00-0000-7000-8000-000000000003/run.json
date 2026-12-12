@@ -53,8 +53,22 @@
       "role": "evidence-manifest",
       "trial": "example-mcp-evaluator",
       "path": "trials/example-mcp-evaluator/evidence-manifest/manifest.json",
-      "sha256": "b18b32385f90c62010333e43f023f3614785e0e83ba806852bbf58e41f1a4aea",
+      "sha256": "09abf95ce4d0c953f1a80fe855c762a9f61f0e9d06ca2e6ccb749ea41d8f1fb7",
       "media_type": "application/json"
+    },
+    {
+      "id": "examples/example-g1-hallway.mcap",
+      "role": "borrowed-robot-observations",
+      "path": "examples/example-g1-hallway.mcap",
+      "sha256": "7c32e85d5020a0c16ab70c6e8a551bc35ac7c8e1c9b9b3b3caf8442b38a3eca6",
+      "media_type": "application/x-mcap"
+    },
+    {
+      "id": "examples/example-g1-hallway.mp4",
+      "role": "borrowed-screencast",
+      "path": "examples/example-g1-hallway.mp4",
+      "sha256": "fbe2f320810b5b0bc116a99b5e3edbf63f6d6a83a5d359c2eee0a6d98cb2c037",
+      "media_type": "video/mp4"
     },
     {
       "id": "evaluators/example-lantern-check/example-mcp-evaluator.json",
@@ -62,7 +76,7 @@
       "evaluator": "example-lantern-check",
       "trial": "example-mcp-evaluator",
       "path": "evaluators/example-lantern-check/example-mcp-evaluator.json",
-      "sha256": "a21bf5b009114c425785e8b92e9853f873fb700133a63f421850d52f9cdadc55",
+      "sha256": "35c7928f1d1773b5af9b14486a75a45d987cc42e4f0adea92d0a826e89c559d6",
       "media_type": "application/json"
     },
     {
@@ -71,7 +85,7 @@
       "evaluator": "example-path-check",
       "trial": "example-mcp-evaluator",
       "path": "evaluators/example-path-check/example-mcp-evaluator.json",
-      "sha256": "37f9d6564529c0539ce6b631d00c15edcf48bb3f3f7566a083c7ada08288cbc9",
+      "sha256": "52e5d93fd1d3402f853520e6c016cb9f4f0f4d1df70137a06b80966ddeebc192",
       "media_type": "application/json"
     },
     {
@@ -89,7 +103,7 @@
       "evaluator": "ai-agent",
       "trial": "example-mcp-evaluator",
       "path": "evaluators/ai-agent/output/review-instructions-v1.md",
-      "sha256": "68eb1f6ba822866f0613060ed3688ebc44faca8d406d7cb1e80034a8f730b908",
+      "sha256": "3a9c79dc59d59f0c08cacfc71d74a59eb2e5274e998fcec5320afb79035011f6",
       "media_type": "text/markdown"
     }
   ]

@@ -36,6 +36,18 @@ LABEL = "Example data \u2014 fictional runs for design"
 LANTERN = "example-lantern-check"
 AI_AGENT = "ai-agent"
 REVIEW_GUIDE = "review-instructions-v1.md"
+EXAMPLE_MEDIA = {
+    "example-g1-hallway.mcap": "borrowed-robot-observations",
+    "example-g1-hallway.mp4": "borrowed-screencast",
+}
+EXAMPLE_MEDIA_SOURCE = (
+    "https://docs.livingprooflabs.com/verification-reports-action/reports/"
+    "g1/unitree-g1/stock-mujoco-hallway/runs/47691149652/"
+)
+EXAMPLE_MEDIA_NOTE = (
+    "Borrowed from a different G1 hallway run to practice reading media. "
+    "Neither file is evidence for this fixture or affects its verdict."
+)
 OUTPUT = f"evaluators/{LANTERN}/output"
 HALLWAY_RUN = (
     REPO / "fixtures" / "design" / "g1-hallway" / "runs" / "01a25f2c-0fd3-7286-9922-c10e236e02be"
@@ -215,11 +227,19 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
     completed_at = _completed(spec["started_at"])
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
-        manifest_sha = _write_json(
-            tmp / "manifest.json", {"format": "example-evidence/0", "id": trial, "note": LABEL}
-        )
+        manifest = {"format": "example-evidence/0", "id": trial, "note": LABEL}
+        if spec.get("ai_agent"):
+            manifest["borrowed_media"] = {
+                "source": EXAMPLE_MEDIA_SOURCE,
+                "note": EXAMPLE_MEDIA_NOTE,
+                "files": [f"examples/{name}" for name in EXAMPLE_MEDIA],
+            }
+        manifest_sha = _write_json(tmp / "manifest.json", manifest)
         writer = RunWriter(folder, run_id=spec["id"])
         writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial)
+        if spec.get("ai_agent"):
+            for name, role in EXAMPLE_MEDIA.items():
+                writer.add_file(HERE / "media" / name, role, dest=f"examples/{name}")
         for name, kind in spec.get("outputs", {}).items():
             if kind == "events":
                 source = tmp / name

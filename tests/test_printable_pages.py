@@ -7,6 +7,7 @@ the Provenance is in the page itself."""
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import os
 import re
@@ -145,6 +146,30 @@ def test_every_run_has_a_printable_page_on_disk(printable):
         page = report / "print" / run["id"] / "index.html"
         assert page.is_file(), page
         assert "<script" not in page.read_text()
+
+
+def test_mcp_example_links_to_borrowed_binary_media(printable):
+    report, run, manifest, _ = next(
+        entry for entry in _runs(printable) if entry[2]["trial"]["name"] == "example-mcp-evaluator"
+    )
+    folder = (report / run["manifest"]).parent
+    html = (report / "print" / run["id"] / "index.html").read_text()
+    evidence = next(item for item in manifest["artifacts"] if item["role"] == "evidence-manifest")
+    borrowed = json.loads((folder / evidence["path"]).read_text())["borrowed_media"]
+    assert borrowed["source"].endswith("/47691149652/")
+    assert "Neither file is evidence" in borrowed["note"]
+    assert manifest["verdict"] == "INCONCLUSIVE"
+    for role, signature, media_type in (
+        ("borrowed-robot-observations", b"\x89MCAP0\r\n", "application/x-mcap"),
+        ("borrowed-screencast", b"ftyp", "video/mp4"),
+    ):
+        artifact = next(item for item in manifest["artifacts"] if item["role"] == role)
+        assert artifact["path"] in borrowed["files"]
+        raw = (folder / artifact["path"]).read_bytes()
+        assert signature in raw[:16]
+        assert artifact["sha256"] == hashlib.sha256(raw).hexdigest()
+        assert artifact["media_type"] == media_type
+        assert role.replace("-", " ").capitalize() in html
 
 
 def test_the_interactive_page_with_scripts_off_is_the_empty_shell(printable):
