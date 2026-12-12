@@ -180,8 +180,8 @@
   let pageUrl = null;
 
   // The reporter tells the view the address of the page around it (`page_url`,
-  // only when it is a web address). The link opens in a new tab, which the
-  // sandbox allows, and keeps the run anchor of the address.
+  // only when it is a web address). The frame cannot open tabs itself, so a
+  // click on the link asks the reporter to open it: {type: "open", url}.
   function runLink() {
     let line = root.querySelector(".runlink");
     if (!line) {
@@ -192,8 +192,10 @@
     if (typeof pageUrl === "string" && /^https?:\/\//.test(pageUrl)) {
       const link = el("a", null, "Open this run in a new tab");
       link.href = pageUrl;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        send({ type: "open", url: pageUrl });
+      });
       line.appendChild(link);
       line.appendChild(el("span", "muted", " \u00b7 " + pageUrl));
     } else {

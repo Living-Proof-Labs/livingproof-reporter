@@ -91,13 +91,31 @@ def _walk(node: Traversable, prefix: str = "") -> Iterator[tuple[str, Traversabl
             yield f"{prefix}{name}", child
 
 
-def _check_entry(evaluator: str, data: bytes) -> None:
+# Documents the browser runs as a page when its address is opened directly. Any
+# page in view/ is served at the report's own origin, where the view's frame
+# policy does not apply, so every one has to carry the policy element. Types that
+# can run script but cannot carry the element are refused: draw SVG inline in the
+# view's script, or ship an image format.
+PAGE_SUFFIXES = (".html", ".htm")
+REFUSED_SUFFIXES = (".svg", ".svgz", ".xhtml", ".xht", ".xml", ".xsl", ".xslt")
+
+
+def _check_entry(evaluator: str, rel: str, data: bytes) -> None:
+    lowered = rel.lower()
+    if lowered.endswith(REFUSED_SUFFIXES):
+        raise ViewError(
+            f"The {evaluator} view ships {rel}, a document type that can run script but "
+            "cannot carry the reporter's Content-Security-Policy meta element. Use an image "
+            "format, or draw the SVG in the view's script."
+        )
+    if not lowered.endswith(PAGE_SUFFIXES):
+        return
     text = data.decode("utf-8", errors="replace")
     at = text.find(CSP_META)
     script = text.lower().find("<script")
     if at < 0 or (script >= 0 and script < at):
         raise ViewError(
-            f"The {evaluator} view's {ENTRY_FILE} does not carry the reporter's "
+            f"The {evaluator} view's {rel} does not carry the reporter's "
             "Content-Security-Policy meta element before its first script."
         )
 
@@ -125,8 +143,7 @@ def build_views(evaluator_ids: Iterable[str]) -> dict[str, bytes]:
             total += len(data)
             if total > MAX_VIEW_BYTES:
                 raise ViewError(f"The {evaluator} view is larger than {MAX_VIEW_BYTES} bytes.")
-            if rel == ENTRY_FILE:
-                _check_entry(evaluator, data)
+            _check_entry(evaluator, rel, data)
             out[f"{VIEWS_DIR}/{evaluator}/view/{rel}"] = data
             sums[rel] = hashlib.sha256(data).hexdigest()
         record["views"][evaluator] = {

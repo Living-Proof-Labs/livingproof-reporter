@@ -25,7 +25,7 @@ import pytest
 
 from livingproof_reporter import views
 from livingproof_reporter.assemble import AssembleError, assemble
-from livingproof_reporter.server import create_server
+from livingproof_reporter.server import ReporterConfigError, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "design" / "evaluator-views"
@@ -133,6 +133,33 @@ def test_a_view_without_the_policy_is_refused(tmp_path, monkeypatch):
 def test_a_policy_after_the_first_script_is_refused(tmp_path, monkeypatch):
     late = f"<!doctype html><head><script src='x.js'></script>{views.CSP_META}</head>"
     _fake_view(tmp_path, monkeypatch, LANTERN, {"index.html": late, "x.js": ""})
+    with pytest.raises(AssembleError):
+        assemble(FIXTURE, tmp_path / "report")
+
+
+def test_every_page_in_a_view_needs_the_policy(tmp_path, monkeypatch):
+    # Any page in view/ is served at the report's own origin, so a second page
+    # without the policy element would run there with no limits.
+    _fake_view(
+        tmp_path, monkeypatch, LANTERN, {"index.html": _page(), "escape.html": "<script>1</script>"}
+    )
+    with pytest.raises(AssembleError):
+        assemble(FIXTURE, tmp_path / "report")
+    with pytest.raises(ReporterConfigError):
+        create_server(FIXTURE, host="127.0.0.1", port=0)
+
+
+def test_another_page_with_the_policy_is_accepted(tmp_path, monkeypatch):
+    _fake_view(
+        tmp_path, monkeypatch, LANTERN, {"index.html": _page(), "more.HTM": _page("<p>x</p>")}
+    )
+    out = assemble(FIXTURE, tmp_path / "report")
+    assert (out / "evaluators" / LANTERN / "view" / "more.HTM").is_file()
+
+
+@pytest.mark.parametrize("name", ["logo.svg", "LOGO.SVG", "page.xhtml", "data.xml", "style.xsl"])
+def test_documents_that_cannot_carry_the_policy_are_refused(tmp_path, monkeypatch, name):
+    _fake_view(tmp_path, monkeypatch, LANTERN, {"index.html": _page(), name: "<svg onload='1'/>"})
     with pytest.raises(AssembleError):
         assemble(FIXTURE, tmp_path / "report")
 
@@ -293,7 +320,7 @@ def shown(tmp_path_factory) -> dict:
             process_group=0,
         )
         try:
-            stdout, stderr = probe.communicate(json.dumps(payload), timeout=90)
+            stdout, stderr = probe.communicate(json.dumps(payload), timeout=120)
         except subprocess.TimeoutExpired:
             pytest.fail("the evaluator-view probe timed out")
     finally:
@@ -315,7 +342,7 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     replay = shown["replay"]
     assert replay["readyInTime"]
     frame = replay["opened"]["frame"]
-    assert frame["sandbox"] == "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+    assert frame["sandbox"] == "allow-scripts"
     tokens = set(frame["sandbox"].split())
     assert not tokens & {
         "allow-same-origin",
@@ -334,14 +361,75 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["csp"] == views.CSP
 
 
-def test_a_view_can_open_a_new_tab_but_cannot_navigate_the_report(shown):
+def test_a_view_cannot_open_a_tab_or_reach_the_report_from_one(shown):
+    # The escape from the review of the first version: the view opens its own page
+    # (same origin as the report once out of the sandbox) and reaches the report
+    # through the popup's opener. The frame cannot open tabs at all now.
+    escape = shown["replay"]["popup"]["escape"]
+    assert escape["opened"] is False
+    assert escape["newPages"] == 0
+    assert escape["top"] == "SecurityError"
+    assert escape["parentDocument"] == "SecurityError"
+    assert escape["textChanged"] is False
+    assert escape["urlChanged"] is False
+
+
+def test_a_click_on_the_views_link_opens_the_tab_through_the_report(shown):
     popup = shown["replay"]["popup"]
-    assert popup["popup"] is True
-    assert popup["opened"] is True
-    # The new tab is outside the sandbox: a real origin, not "null".
-    assert popup["popupOrigin"].startswith("http://127.0.0.1:")
-    # Top navigation is refused, so the report stays where it was.
-    assert popup["reportUrlAfter"] == popup["reportUrl"]
+    click = popup["click"]
+    # A real click inside the frame reaches the report as user activation, so
+    # the report opens the tab itself: no fallback button.
+    assert click["pages"] == [click["expected"]]
+    assert click["facts"]["noOpener"] is True
+    assert click["button"] is None
+    assert popup["external"]["newPages"] == 1
+
+
+def test_the_report_opens_only_addresses_it_allows(shown):
+    popup = shown["replay"]["popup"]
+    assert [item["newPages"] for item in popup["refused"]] == [0] * len(popup["refused"])
+    assert len(popup["refused"]) == 9
+    # With no fresh click the report shows its own button instead of opening.
+    without = popup["withoutClick"]
+    assert without["newPages"] == 0
+    assert without["button"]["href"] == "https://example.com/review?x=1"
+    assert without["button"]["target"] == "_blank"
+    assert set(without["button"]["rel"].split()) == {"noopener", "noreferrer"}
+    # Refused addresses leave that button as it was.
+    assert popup["buttonAfterRefused"] == without["button"]
+
+
+def test_which_addresses_a_view_may_have_opened():
+    page = {"origin": "https://reports.example", "pathname": "/lab/", "search": ""}
+    cases = [
+        "https://chatgpt.com/?q=hello",
+        "https://reports.example/lab/#run=abc",
+        "https://reports.example/lab/evaluators/x/view/index.html",
+        "https://reports.example/lab/index.json",
+        "http://example.com/",
+        "http://localhost:8000/x",
+        "http://127.0.0.1:8000/x",
+        "javascript:alert(1)",
+        "https://u:p@example.com/",
+        "/relative",
+        "",
+        7,
+    ]
+    got = _helpers({"opens": cases, "page": page})["opens"]
+    assert got == [
+        "https://chatgpt.com/?q=hello",
+        "https://reports.example/lab/#run=abc",
+        None,
+        None,
+        None,
+        "http://localhost:8000/x",
+        "http://127.0.0.1:8000/x",
+        None,
+        None,
+        None,
+        None,
+        None,
+    ]
 
 
 def test_the_view_gets_its_data_and_replays_it_with_a_slider(shown):
@@ -521,10 +609,6 @@ def test_the_view_hears_when_the_address_changes_and_opens_it_in_a_new_tab(shown
     assert single["before"]["seen"]["href"] == single["before"]["expected"]
     assert single["after"]["expected"].endswith("&moved=1")
     assert single["after"]["seen"]["href"] == single["after"]["expected"]
-    # The link opens in a new tab that cannot reach back to the report.
-    link = single["after"]["seen"]
-    assert link["target"] == "_blank"
-    assert set(link["rel"].split()) == {"noopener", "noreferrer"}
 
 
 def test_the_page_address_is_given_only_for_web_addresses_without_credentials():

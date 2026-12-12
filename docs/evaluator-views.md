@@ -63,7 +63,7 @@ folder, and lists every copied file's SHA-256 in `evaluators/views.json`:
   the generic display.
 - Ids must be plain names (lower case letters, digits, `.`, `_` and `-`).
 - Dotfiles, `__pycache__` and `.py` files are left out. A symlink, a missing
-  `index.html`, a missing policy element or a view over 5 MB stops the
+  `index.html`, a page without the policy element, an SVG, XHTML or XML file, or a view over 5 MB stops the
   assembly with an error.
 
 ## Serve
@@ -80,22 +80,23 @@ stops `serve` at start, as it stops assembly.
 ## Sandbox
 
 The panel loads `evaluators/<id>/view/index.html` in an `<iframe>` with
-`sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` and
-`referrerpolicy="no-referrer"`. There is no `allow-same-origin`, so the view
-runs with an opaque origin and cannot reach the page around it, its storage
-or cookies. There is no `allow-top-navigation`, `allow-forms` or
-`allow-modals` either.
+`sandbox="allow-scripts"` and `referrerpolicy="no-referrer"`. There is no
+`allow-same-origin`, so the view runs with an opaque origin and cannot reach the
+page around it, its storage or cookies. There is no `allow-popups`,
+`allow-top-navigation`, `allow-forms` or `allow-modals` either, so the frame
+cannot open a tab, navigate the report or submit a form itself. (A tab a frame
+opens can run at the report's own origin with the report as its opener, and
+from there change the report. Links go through the reporter instead; see
+[Opening links](#opening-links).)
 
-A view can open a link in a new tab, from a click or tap in the view: an
-`<a href="https://..." target="_blank" rel="noopener noreferrer">` or
-`window.open`. `allow-popups-to-escape-sandbox` makes that tab an ordinary,
-unsandboxed page, which a link to another site needs to work, and it has no
-connection to the report: with `noopener`, and no `allow-same-origin` on the
-opener, it cannot reach back, and the view still cannot navigate or replace
-the report itself. The policy below does not limit links or `window.open`
-(`default-src` does not cover navigation), so a view decides what to link to.
-`form-action 'none'` still stops forms. Give such links `rel="noopener
-noreferrer"`, and keep to links the reader can see and expect. The view's `index.html` must carry this element before any script, exactly:
+Every page in the view is served at the report's origin, where this frame's
+policy does not apply if someone opens its address directly. So every `.html`
+and `.htm` file in `view/`, not only `index.html`, must carry the policy
+element before any script, and assembly refuses `.svg`, `.xhtml`, `.xml` and
+`.xsl` files, which can run script but cannot carry the element. Ship images
+as PNG, JPEG, WebP or GIF, or draw SVG in the view's script.
+
+Each page must carry this element before any script, exactly:
 
 ```html
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
@@ -103,9 +104,39 @@ noreferrer"`, and keep to links the reader can see and expect. The view's `index
 
 The view can load its own files and the run's images and video by URL, and
 nothing from anywhere else. It cannot use `fetch`; it asks the reporter for
-file text instead (see `read` below). The policy needs no change to open links:
-leave `connect-src`, `frame-src` and `form-action` as they are, and do not add
-`navigate-to` or relax `default-src`.
+file text instead (see `read` below). Do not loosen the policy to open links:
+leave `connect-src`, `frame-src` and `form-action` as they are, and do not
+relax `default-src`.
+
+## Opening links
+
+A view cannot open a tab itself. It posts `{protocol: "livingproof-view/1",
+type: "open", url: "https://..."}` to the reporter, normally from a click
+handler, and the reporter opens it. The reporter:
+
+- accepts the message only from that view's own frame;
+- accepts only an absolute `https:` address (`http:` only for `localhost`,
+  `127.0.0.1` and `[::1]`), with no user name or password, at most 2048
+  characters. It ignores anything else without a reply;
+- refuses addresses on the report's own origin, except the report page itself
+  (the `page_url` without the anchor), so a view cannot open its own files or
+  other pages at the report's origin;
+- opens the tab with `window.open(url, "_blank", "noopener,noreferrer")` and
+  clears its `opener`, so the new tab has no connection to the report.
+
+A click inside the frame gives the report page the user activation the browser
+needs, so the tab opens. If the reader's click is no longer fresh (the view asks
+later, from a timer or a loaded file), the reporter does not open a tab. It
+shows a link of its own under the view ("Open link to <host>") that the reader
+can click. Draw links as ordinary anchors, send `open` from their click
+handler, and call `preventDefault`:
+
+```js
+link.addEventListener("click", (event) => {
+  event.preventDefault();
+  parent.postMessage({ protocol: "livingproof-view/1", type: "open", url }, "*");
+});
+```
 
 ## Messages
 
@@ -121,9 +152,11 @@ From the view:
 | `rendered` | `height` | The view has drawn the result. The reporter closes the "All stored fields" section and sizes the frame. |
 | `resize` | `height` | The view's height changed. Heights are clamped to 80 to 4000 px. |
 
-Report the height of the content itself, such as the bottom of the view's main element, not the document or `window.innerHeight`: the frame is already that tall, so those values can only grow. Send `resize` whenever the content changes size, smaller or larger, and keep the view from scrolling.
 | `read` | `id`, `path` | Asks for the text of one run file by its run path. |
+| `open` | `url` | Asks the reporter to open a link in a new tab (see [Opening links](#opening-links)). |
 | `error` | `message` | The view cannot draw this result. The reporter falls back to the generic display. |
+
+Report the height of the content itself, such as the bottom of the view's main element, not the document or `window.innerHeight`: the frame is already that tall, so those values can only grow. Send `resize` whenever the content changes size, smaller or larger, and keep the view from scrolling.
 
 From the reporter:
 
@@ -186,10 +219,14 @@ Each open question from the first draft, and how it is settled.
   with URLs and digests; text comes by `read`. Inlining small files would
   need a size rule and duplicate what `read` does.
 - **Package data rule.** See [Shipping a view](#shipping-a-view).
-- **New tabs from a view.** The sandbox adds `allow-popups` and
-  `allow-popups-to-escape-sandbox`, because a link that opens in a sandboxed tab
-  would load its target sandboxed and mostly broken. Top navigation, same
-  origin, forms and modals stay off, so a view still cannot read or change the
-  report. A view can open any web address in a new tab, on a click.
+- **Links go through the reporter.** The sandbox is `allow-scripts` only. A
+  frame that could open its own tabs could open a page of the view at the
+  report's origin, with the report as its opener, and change the report, so the
+  frame has no `allow-popups`. A view asks with an `open` message instead, and
+  the reporter opens only the addresses listed under
+  [Opening links](#opening-links), with no opener.
+- **Every page in a view carries the policy.** Not only `index.html`. Types that
+  cannot carry it (`.svg`, `.xhtml`, `.xml`, `.xsl`) are refused, which is the
+  simpler of refusing them or serving them without the policy.
 - **Page address for the view.** `page_url` and the `page` message, as above,
   with web addresses only.

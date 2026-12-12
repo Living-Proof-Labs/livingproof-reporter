@@ -772,7 +772,7 @@
 	}
 	// src/views.ts
 	var VIEW_PROTOCOL = "livingproof-view/1";
-	var VIEW_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+	var VIEW_SANDBOX = "allow-scripts";
 	var VIEW_TIMEOUT_MS = 5e3;
 	var VIEW_MAX_HEIGHT = 4e3;
 	var READ_LIMIT_BYTES = 5242880;
@@ -820,6 +820,20 @@
 		if (data === null || typeof data !== "object" || Array.isArray(data)) return null;
 		const message = data;
 		return message.protocol === "livingproof-view/1" && typeof message.type === "string" ? message : null;
+	}
+	function openableUrl(raw, page) {
+		if (typeof raw !== "string" || raw.length > 2048) return null;
+		let url;
+		try {
+			url = new URL(raw);
+		} catch {
+			return null;
+		}
+		if (url.username !== "" || url.password !== "") return null;
+		const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+		if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+		if (url.origin === page.origin && (url.pathname !== page.pathname || url.search !== page.search)) return null;
+		return url.href;
 	}
 	function currentTheme() {
 		const style = getComputedStyle(document.documentElement);
@@ -910,12 +924,33 @@
 			window.removeEventListener("message", onMessage);
 			liveFrames.delete(frame);
 			frame.remove();
+			body.querySelector(".eval-view-link")?.remove();
 			fields.open = true;
 			body.dataset.view = "fallback";
 			const note = document.createElement("p");
 			note.className = "eval-view-note";
 			note.textContent = "The evaluator’s own view did not load, so its stored fields show here.";
 			body.insertBefore(note, fields);
+		};
+		const openLink = function(raw) {
+			const target = openableUrl(raw, window.location);
+			if (target === null) return;
+			const activation = navigator.userActivation;
+			if (activation === void 0 || activation.isActive) {
+				const opened = window.open(target, "_blank", "noopener,noreferrer");
+				if (opened !== null) opened.opener = null;
+				return;
+			}
+			body.querySelector(".eval-view-link")?.remove();
+			const line = document.createElement("p");
+			line.className = "eval-view-note eval-view-link";
+			const link = document.createElement("a");
+			link.href = target;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+			link.textContent = "Open link to " + new URL(target).host;
+			line.appendChild(link);
+			frame.after(line);
 		};
 		const timer = window.setTimeout(fallBack, VIEW_TIMEOUT_MS);
 		const onMessage = async function(event) {
@@ -974,7 +1009,8 @@
 						error: err.message
 					});
 				}
-			} else if (message.type === "error") fallBack();
+			} else if (message.type === "open") openLink(message.url);
+			else if (message.type === "error") fallBack();
 		};
 		window.addEventListener("message", onMessage);
 	}

@@ -102,7 +102,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 
-timer = setTimeout(() => fail("timed out"), 45000);
+timer = setTimeout(() => fail("timed out"), 70000);
 
 const browserUrl = await new Promise((resolve) => {
   let text = "";
@@ -209,14 +209,14 @@ async function openLantern() {
 
 // Code that runs inside the view's frame, in an isolated world, so the test
 // reads the frame's own document without the view's help.
-async function inFrame(expression) {
+async function inFrame(expression, gesture = true) {
   const tree = await send("Page.getFrameTree");
   const children = tree.result.frameTree.childFrames || [];
   const child = children.find((c) => c.frame.url.includes("/view/index.html"));
   if (!child) return { missing: true };
   const world = await send("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "probe" });
   const reply = await send("Runtime.evaluate", {
-    expression, contextId: world.result.executionContextId, awaitPromise: true, returnByValue: true, userGesture: true,
+    expression, contextId: world.result.executionContextId, awaitPromise: true, returnByValue: true, userGesture: gesture,
   });
   if (reply.error || reply.result.exceptionDetails) {
     return await fail("frame evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
@@ -313,42 +313,130 @@ await padView(600);
 replay.sizes.grown = await sizing();
 await padView(0);
 replay.sizes.shrunk = await sizing();
-// A link the view opens in a new tab works and escapes the sandbox, but the
-// view cannot send the report itself somewhere else.
+// New tabs. A view cannot open one itself (no allow-popups): that was the way
+// out of the sandbox, because a tab the frame opens can run at the report's
+// origin with the report as its opener. The view asks the reporter instead.
 const reportUrl = await evaluate("location.href.split('#')[0]");
-const popupUrl = reportUrl + "#popup-from-view";
-const opened = await inFrame(`(() => {
-  const w = window.open(${JSON.stringify(popupUrl)}, "_blank");
+const listPages = async () =>
+  (await (await fetch("http://127.0.0.1:" + port + "/json/list")).json()).filter((t) => t.type === "page");
+const baseline = new Set((await listPages()).map((t) => t.id));
+const newPages = async () => (await listPages()).filter((t) => !baseline.has(t.id));
+const closeNewPages = async () => {
+  for (const t of await newPages()) await fetch("http://127.0.0.1:" + port + "/json/close/" + t.id);
+  await sleep(200);
+};
+const reportText = () => evaluate(`document.querySelector("#run-detail").textContent`);
+const askToOpen = (url, gesture = true) =>
+  inFrame(`parent.postMessage({ protocol: "livingproof-view/1", type: "open", url: ${JSON.stringify(url)} }, "*")`, gesture);
+const fallbackLink = () =>
+  evaluate(`(() => { const a = document.querySelector("#run-detail .eval-view-link a"); return a ? { href: a.href, target: a.target, rel: a.rel } : null; })()`);
+const textBefore = await reportText();
+const urlBefore = await evaluate("location.href");
+
+// 1. The escape from the review: the view opens its own page, then reaches for
+// the report through the popup's opener. Nothing may open, and the report must
+// not change. Navigating the top page is refused as well.
+const escape = await inFrame(`(() => {
+  let opened = "threw";
+  try { const w = window.open(location.href.split("#")[0] + "#esc", "_blank"); opened = w !== null; } catch (error) { opened = "threw " + error.name; }
   let top = "no error";
   try { window.top.location.href = "about:blank#navigated-by-view"; } catch (error) { top = error.name; }
-  return { popup: w !== null, top };
+  let parentDocument = "readable";
+  try { void window.parent.document.title; } catch (error) { parentDocument = error.name; }
+  return { opened, top, parentDocument };
 })()`);
+await sleep(1000);
+const afterEscape = {
+  ...escape,
+  newPages: (await newPages()).length,
+  textChanged: (await reportText()) !== textBefore,
+  urlChanged: (await evaluate("location.href")) !== urlBefore,
+};
+await closeNewPages();
+
+// 2. Asking when the reader's click is no longer fresh: no tab opens, and the
+// panel offers the link as a button of its own. Activation lasts about five seconds.
+await sleep(5600);
+await askToOpen("https://example.com/review?x=1", false);
+await sleep(500);
+const withoutClick = { newPages: (await newPages()).length, button: await fallbackLink() };
+await closeNewPages();
+
+// 3. Addresses the reporter refuses, even with a fresh click.
+const own = reportUrl.replace(/[^/]*$/, "");
+const refused = [];
+for (const url of [
+  "javascript:alert(1)",
+  "data:text/html,x",
+  "http://example.com/",
+  "https://user:pw@example.com/",
+  "//example.com/",
+  "example.com",
+  own + "evaluators/example-lantern-check/view/index.html",
+  own + "index.json",
+  { href: "https://example.com/" },
+]) {
+  await askToOpen(url);
+  await sleep(200);
+  refused.push({ url: typeof url === "string" ? url : "object", newPages: (await newPages()).length });
+  await closeNewPages();
+}
+const buttonAfterRefused = await fallbackLink();
+
+// 4. An allowed address with a fresh click opens a tab.
+await askToOpen("https://example.com/ok");
+await sleep(800);
+const external = { newPages: (await newPages()).length };
+await closeNewPages();
+
+// 5. A real click on the view's link, which is the reader's own action: the
+// frame's click gives the report page the user activation it needs, so the
+// reporter opens the run in a new tab with no opener. No button is needed.
+await evaluate(`document.querySelector("#run-detail .eval-view-link")?.remove()`);
+const linkPoint = async () => {
+  const inside = await inFrame(`(() => { const r = document.querySelector(".runlink a").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const at = await evaluate(`(() => { const f = document.querySelector("#run-detail iframe"); const r = f.getBoundingClientRect(); return { x: r.x + f.clientLeft, y: r.y + f.clientTop }; })()`);
+  return { x: at.x + inside.x, y: at.y + inside.y };
+};
+let point = await linkPoint();
+const viewport = await evaluate("innerHeight");
+await evaluate(`window.scrollBy(0, ${point.y} - ${viewport} / 2)`);
+await sleep(200);
+point = await linkPoint();
+await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+await send("Input.dispatchMouseEvent", { type: "mousePressed", x: point.x, y: point.y, button: "left", clickCount: 1 });
+await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: point.x, y: point.y, button: "left", clickCount: 1 });
 await sleep(1200);
-const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
-const popupTarget = targets.find((t) => t.type === "page" && t.url.endsWith("#popup-from-view"));
-let popupFacts = null;
-if (popupTarget) {
-  const ws = new WebSocket(popupTarget.webSocketDebuggerUrl);
+const clicked = await newPages();
+let clickedFacts = null;
+if (clicked.length === 1) {
+  const ws = new WebSocket(clicked[0].webSocketDebuggerUrl);
   await new Promise((resolve) => ws.addEventListener("open", resolve));
-  popupFacts = await new Promise((resolve) => {
+  clickedFacts = await new Promise((resolve) => {
     ws.addEventListener("message", (event) => {
       const reply = JSON.parse(event.data);
       if (reply.id === 1) resolve(reply.result.result.value);
     });
-    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, expression: "({ origin: self.origin, title: document.title })" } }));
+    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, expression: "({ origin: self.origin, noOpener: window.opener === null })" } }));
   });
   ws.close();
-  await fetch("http://127.0.0.1:" + port + "/json/close/" + popupTarget.id);
 }
 replay.popup = {
-  ...opened,
-  opened: popupTarget !== undefined,
-  popupOrigin: popupFacts?.origin ?? null,
-  reportUrlAfter: await evaluate("location.href"),
-  reportUrl: reportUrl + (await evaluate("location.hash")),
+  escape: afterEscape,
+  withoutClick,
+  refused,
+  buttonAfterRefused,
+  external,
+  click: {
+    pages: clicked.map((t) => t.url),
+    facts: clickedFacts,
+    button: await fallbackLink(),
+    expected: await evaluate("location.href"),
+  },
 };
+await closeNewPages();
 // The view is told the page's own address, and hears when the run changes.
-const runLinkText = `(() => { const p = document.querySelector(".runlink"); const a = p && p.querySelector("a"); return { text: p ? p.textContent : null, href: a ? a.href : null, target: a ? a.target : null, rel: a ? a.rel : null }; })()`;
+const runLinkText = `(() => { const p = document.querySelector(".runlink"); const a = p && p.querySelector("a"); return { text: p ? p.textContent : null, href: a ? a.href : null }; })()`;
 replay.pageUrl = {
   expected: await evaluate("location.href"),
   seen: await inFrame(runLinkText),
