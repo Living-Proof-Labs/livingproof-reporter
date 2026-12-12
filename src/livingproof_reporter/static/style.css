@@ -1821,3 +1821,153 @@ a.sim-tile:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Softer run report: short ids with copy, file lists in words. */
+.short-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  white-space: nowrap;
+}
+
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.copy-btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.copy-btn:hover {
+  border-color: var(--border);
+  background: var(--bg-muted);
+  color: var(--text);
+}
+
+.copy-btn:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+.copy-btn.is-copied {
+  color: var(--pass);
+  border-color: currentColor;
+}
+
+.name-with-copy,
+.file-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.6rem;
+}
+
+.run-label {
+  color: var(--text);
+}
+
+.repeat-chip,
+.type-chip {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35rem;
+  font-weight: 600;
+}
+
+.file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.file-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.file-item .file-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.evidence-list .short-id {
+  display: inline-flex;
+  margin-left: 0.5rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.evidence-list .short-id .stored-id {
+  display: inline;
+}
+
+.lossless-path {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.name-with-copy {
+  display: inline;
+}
+
+.name-tail {
+  white-space: nowrap;
+}
+
+.name-tail .copy-btn {
+  margin-left: 0.3rem;
+}
+
+.scenario-name .repeat-chip {
+  vertical-align: baseline;
+}
+
+.file-item .type-chip,
+.evidence-list .type-chip {
+  flex: none;
+}
+
+.evidence-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}

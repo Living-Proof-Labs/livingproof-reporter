@@ -5,6 +5,8 @@
 // time. Only stored values are used: the index entry and each run's stored
 // evaluator verdicts. No DOM access, so tests can load this file under Node.
 
+import { scenarioText } from "./friendly.ts";
+
 export interface EvaluatorMark {
   id: string;
   verdict: string | null;
@@ -197,7 +199,8 @@ export function dayGroups(
   return groups;
 }
 
-// "Find a run": a case-insensitive match on the trial name or the run id.
+// "Find a run": a case-insensitive match on the trial name, the scenario in
+// words, or the run id.
 export function filterRuns(runs: readonly HistoryRun[], query: string): HistoryRun[] {
   const wanted = query.trim().toLowerCase();
   if (wanted === "") {
@@ -205,7 +208,8 @@ export function filterRuns(runs: readonly HistoryRun[], query: string): HistoryR
   }
   return runs.filter(function (run) {
     return (
-      (run.trial !== null && run.trial.toLowerCase().includes(wanted)) ||
+      (run.trial !== null &&
+        (run.trial.toLowerCase().includes(wanted) || scenarioText(run.trial).toLowerCase().includes(wanted))) ||
       run.id.toLowerCase().includes(wanted)
     );
   });

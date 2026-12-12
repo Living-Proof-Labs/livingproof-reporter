@@ -227,6 +227,279 @@
 		if (!referencesStayLocal(decoded)) return null;
 		return svg;
 	}
+	// src/time.ts
+	function storedTimeText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const formatted = formatInstant(value);
+		if (formatted === null) return {
+			text: value,
+			datetime: null
+		};
+		return {
+			text: formatted,
+			datetime: value
+		};
+	}
+	function originPieces(origin) {
+		const graded = "Graded ";
+		const splitAt = origin.lastIndexOf(" · Graded ");
+		let before = "";
+		let raw = null;
+		if (splitAt >= 0) {
+			before = origin.slice(0, splitAt + 3);
+			raw = origin.slice(splitAt + 10);
+		} else if (origin.startsWith(graded)) raw = origin.slice(7);
+		if (raw === null) return [{
+			kind: "text",
+			text: origin
+		}];
+		const shown = storedTimeText(raw);
+		const pieces = [];
+		if (before !== "") pieces.push({
+			kind: "text",
+			text: before
+		});
+		if (shown !== null && shown.datetime !== null) pieces.push({
+			kind: "time",
+			prefix: graded,
+			text: shown.text,
+			datetime: shown.datetime
+		});
+		else pieces.push({
+			kind: "text",
+			text: graded + raw
+		});
+		return pieces;
+	}
+	function zoneName(date) {
+		try {
+			const zone = new Intl.DateTimeFormat(void 0, { timeZoneName: "short" }).formatToParts(date).find(function(part) {
+				return part.type === "timeZoneName";
+			});
+			if (zone && zone.value) return zone.value;
+		} catch {}
+		const minutesEast = -date.getTimezoneOffset();
+		if (minutesEast === 0) return "UTC";
+		const sign = minutesEast >= 0 ? "+" : "-";
+		const absolute = Math.abs(minutesEast);
+		const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
+		const minutes = String(absolute % 60).padStart(2, "0");
+		return minutes === "00" ? "UTC" + sign + hours : "UTC" + sign + hours + ":" + minutes;
+	}
+	function formatInstant(iso) {
+		const ms = Date.parse(iso);
+		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
+		try {
+			const date = new Date(ms);
+			const formatter = new Intl.DateTimeFormat("en-GB", {
+				day: "numeric",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23"
+			});
+			const parts = {};
+			for (const part of formatter.formatToParts(date)) parts[part.type] = part.value;
+			if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return null;
+			return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " " + zoneName(date);
+		} catch {
+			return null;
+		}
+	}
+	function localParts(iso, options) {
+		const ms = Date.parse(iso);
+		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
+		try {
+			const parts = {};
+			for (const part of new Intl.DateTimeFormat("en-GB", options).formatToParts(new Date(ms))) parts[part.type] = part.value;
+			return parts;
+		} catch {
+			return null;
+		}
+	}
+	function storedDayText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const parts = localParts(value, {
+			day: "numeric",
+			month: "short",
+			year: "numeric"
+		});
+		if (parts === null || !parts.day || !parts.month || !parts.year) return null;
+		return parts.day + " " + parts.month + " " + parts.year;
+	}
+	function storedClockText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const parts = localParts(value, {
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23"
+		});
+		if (parts === null || !parts.hour || !parts.minute) return null;
+		return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
+	}
+	function storedDayShort(value, withYear) {
+		const day = storedDayText(value);
+		return day === null || withYear ? day : day.replace(/\s+\d{4}$/, "");
+	}
+	function storedClockPlain(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const parts = localParts(value, {
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23"
+		});
+		if (parts === null || !parts.hour || !parts.minute) return null;
+		return parts.hour + ":" + parts.minute;
+	}
+	// src/friendly.ts
+	var PROPER = {
+		mujoco: "MuJoCo",
+		unitree: "Unitree"
+	};
+	function humanScenario(stem) {
+		const words = stem.split("-").filter((word) => word !== "");
+		if (words.length === 0) return stem;
+		return words.map(function(word, index) {
+			const lower = word.toLowerCase();
+			if (PROPER[lower] !== void 0) return PROPER[lower];
+			if (/^[a-z]{1,2}\d+$/i.test(word)) return word.toUpperCase();
+			return index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+		}).join(" ");
+	}
+	function repeatChipText(suffix) {
+		if (suffix === null) return null;
+		return "×" + suffix.replace(/^-/, "");
+	}
+	function scenarioLabel(name) {
+		const match = /^(.*\S)(-\d+)$/.exec(name);
+		if (match === null) return {
+			words: humanScenario(name),
+			chip: null
+		};
+		return {
+			words: humanScenario(match[1]),
+			chip: repeatChipText(match[2])
+		};
+	}
+	function scenarioText(name) {
+		const label = scenarioLabel(name);
+		return label.chip === null ? label.words : label.words + " " + label.chip;
+	}
+	function runDates(runs) {
+		const days = runs.map((run) => storedDayText(run.startedAt));
+		const years = /* @__PURE__ */ new Set();
+		for (const day of days) {
+			const match = day === null ? null : /(\d{4})$/.exec(day);
+			if (match !== null) years.add(match[1]);
+		}
+		const withYear = years.size > 1;
+		const perDay = /* @__PURE__ */ new Map();
+		for (const day of days) if (day !== null) perDay.set(day, (perDay.get(day) ?? 0) + 1);
+		const out = /* @__PURE__ */ new Map();
+		runs.forEach(function(run, index) {
+			const day = days[index];
+			if (day === null) {
+				out.set(run.id, {
+					short: "time not recorded",
+					label: "Run (time not recorded)"
+				});
+				return;
+			}
+			let short = storedDayShort(run.startedAt, withYear);
+			if ((perDay.get(day) ?? 0) > 1) {
+				const clock = storedClockPlain(run.startedAt);
+				if (clock !== null) short += ", " + clock;
+			}
+			out.set(run.id, {
+				short,
+				label: "Run on " + short
+			});
+		});
+		return out;
+	}
+	function shortHex(value, n = 8) {
+		return value.length <= n + 1 ? value : value.slice(0, n) + "…";
+	}
+	var ROLE_LABELS = {
+		trial: "Trial setup",
+		observation: "Robot observations",
+		"evidence-manifest": "Evidence index",
+		video: "Screencast"
+	};
+	function titleWords(text) {
+		return text.split("-").filter((word) => word !== "").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+	}
+	function fileLabel(role, evaluator) {
+		if (role === "evaluator-result") return evaluator === null ? "Evaluator result" : titleWords(evaluator) + " result";
+		if (role !== null && ROLE_LABELS[role] !== void 0) return ROLE_LABELS[role];
+		if (role === null || role === "") return "Saved file";
+		const plain = role.replace(/[-_]+/g, " ");
+		return plain.charAt(0).toUpperCase() + plain.slice(1);
+	}
+	function fileKind(mediaType, path) {
+		if (mediaType === "application/json") return "JSON";
+		if (mediaType === "application/x-mcap") return "MCAP";
+		const dot = path.lastIndexOf(".");
+		return dot < 0 ? null : path.slice(dot + 1).toUpperCase();
+	}
+	function relativeTime(iso, now) {
+		const then = Date.parse(iso);
+		if (Number.isNaN(then)) return null;
+		const seconds = Math.round((now - then) / 1e3);
+		if (seconds < 0) return null;
+		if (seconds < 60) return "just now";
+		const minutes = Math.round(seconds / 60);
+		if (minutes < 60) return String(minutes) + " min ago";
+		const hours = Math.round(minutes / 60);
+		if (hours < 24) return hours === 1 ? "1 hour ago" : String(hours) + " hours ago";
+		const days = Math.round(hours / 24);
+		if (days === 1) return "yesterday";
+		return days < 14 ? String(days) + " days ago" : null;
+	}
+	var PLAIN_WORDS = /* @__PURE__ */ new Set([
+		"observation",
+		"observations",
+		"manifest",
+		"result",
+		"results",
+		"trial",
+		"file",
+		"data"
+	]);
+	function stemWords(path) {
+		const base = path.slice(path.lastIndexOf("/") + 1);
+		const dot = base.lastIndexOf(".");
+		return (dot > 0 ? base.slice(0, dot) : base).toLowerCase().split(/[-_.\s]+/).filter((word) => word !== "" && !PLAIN_WORDS.has(word));
+	}
+	function uniqueFileLabels(items) {
+		const base = items.map((item) => fileLabel(item.role, item.evaluator));
+		const out = [...base];
+		const groups = /* @__PURE__ */ new Map();
+		base.forEach((label, index) => groups.set(label, [...groups.get(label) ?? [], index]));
+		for (const [label, indexes] of groups) {
+			if (indexes.length < 2) continue;
+			const words = indexes.map((index) => stemWords(items[index].path));
+			const shared = words.reduce((common, list) => common.filter((word) => list.includes(word)));
+			const tried = words.map((list) => list.filter((word) => !shared.includes(word)).join(" ")).map((word) => word === "" ? label : label + " (" + word + ")");
+			const unique = new Set(tried).size === tried.length;
+			indexes.forEach((index, at) => {
+				out[index] = unique ? tried[at] : label + " " + String(at + 1);
+			});
+		}
+		return out;
+	}
+	function numberRepeats(labels) {
+		const counts = /* @__PURE__ */ new Map();
+		for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+		const seen = /* @__PURE__ */ new Map();
+		return labels.map((label) => {
+			if ((counts.get(label) ?? 0) < 2) return label;
+			const at = (seen.get(label) ?? 0) + 1;
+			seen.set(label, at);
+			return label + " " + String(at);
+		});
+	}
 	// src/evidence.ts
 	function objectRecord$3(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -352,117 +625,6 @@
 		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
 		return rows;
 	}
-	// src/time.ts
-	function storedTimeText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const formatted = formatInstant(value);
-		if (formatted === null) return {
-			text: value,
-			datetime: null
-		};
-		return {
-			text: formatted,
-			datetime: value
-		};
-	}
-	function originPieces(origin) {
-		const graded = "Graded ";
-		const splitAt = origin.lastIndexOf(" · Graded ");
-		let before = "";
-		let raw = null;
-		if (splitAt >= 0) {
-			before = origin.slice(0, splitAt + 3);
-			raw = origin.slice(splitAt + 10);
-		} else if (origin.startsWith(graded)) raw = origin.slice(7);
-		if (raw === null) return [{
-			kind: "text",
-			text: origin
-		}];
-		const shown = storedTimeText(raw);
-		const pieces = [];
-		if (before !== "") pieces.push({
-			kind: "text",
-			text: before
-		});
-		if (shown !== null && shown.datetime !== null) pieces.push({
-			kind: "time",
-			prefix: graded,
-			text: shown.text,
-			datetime: shown.datetime
-		});
-		else pieces.push({
-			kind: "text",
-			text: graded + raw
-		});
-		return pieces;
-	}
-	function zoneName(date) {
-		try {
-			const zone = new Intl.DateTimeFormat(void 0, { timeZoneName: "short" }).formatToParts(date).find(function(part) {
-				return part.type === "timeZoneName";
-			});
-			if (zone && zone.value) return zone.value;
-		} catch {}
-		const minutesEast = -date.getTimezoneOffset();
-		if (minutesEast === 0) return "UTC";
-		const sign = minutesEast >= 0 ? "+" : "-";
-		const absolute = Math.abs(minutesEast);
-		const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
-		const minutes = String(absolute % 60).padStart(2, "0");
-		return minutes === "00" ? "UTC" + sign + hours : "UTC" + sign + hours + ":" + minutes;
-	}
-	function formatInstant(iso) {
-		const ms = Date.parse(iso);
-		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
-		try {
-			const date = new Date(ms);
-			const formatter = new Intl.DateTimeFormat("en-GB", {
-				day: "numeric",
-				month: "short",
-				year: "numeric",
-				hour: "2-digit",
-				minute: "2-digit",
-				hourCycle: "h23"
-			});
-			const parts = {};
-			for (const part of formatter.formatToParts(date)) parts[part.type] = part.value;
-			if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return null;
-			return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " " + zoneName(date);
-		} catch {
-			return null;
-		}
-	}
-	function localParts(iso, options) {
-		const ms = Date.parse(iso);
-		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
-		try {
-			const parts = {};
-			for (const part of new Intl.DateTimeFormat("en-GB", options).formatToParts(new Date(ms))) parts[part.type] = part.value;
-			return parts;
-		} catch {
-			return null;
-		}
-	}
-	function storedDayText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const parts = localParts(value, {
-			day: "numeric",
-			month: "short",
-			year: "numeric"
-		});
-		if (parts === null || !parts.day || !parts.month || !parts.year) return null;
-		return parts.day + " " + parts.month + " " + parts.year;
-	}
-	function storedClockText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const parts = localParts(value, {
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23"
-		});
-		if (parts === null || !parts.hour || !parts.minute) return null;
-		return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
-	}
 	// src/opening.ts
 	function textOrNull$1(value) {
 		return typeof value === "string" && value !== "" ? value : null;
@@ -581,27 +743,6 @@
 			};
 		});
 	}
-	function shortTrialNames(names) {
-		const shown = /* @__PURE__ */ new Map();
-		if (names.length < 2) {
-			for (const name of names) shown.set(name, name);
-			return shown;
-		}
-		const split = names.map(function(name) {
-			return name.split("-");
-		});
-		let shared = 0;
-		const shortest = Math.min(...split.map((words) => words.length));
-		while (shared < shortest - 1) {
-			const word = split[0][shared];
-			if (!split.every((words) => words[shared] === word)) break;
-			shared += 1;
-		}
-		names.forEach(function(name, index) {
-			shown.set(name, split[index].slice(shared).join("-"));
-		});
-		return shown;
-	}
 	function dayGroups(runs, dayOf) {
 		const groups = [];
 		for (const run of runs) {
@@ -619,7 +760,7 @@
 		const wanted = query.trim().toLowerCase();
 		if (wanted === "") return [...runs];
 		return runs.filter(function(run) {
-			return run.trial !== null && run.trial.toLowerCase().includes(wanted) || run.id.toLowerCase().includes(wanted);
+			return run.trial !== null && (run.trial.toLowerCase().includes(wanted) || scenarioText(run.trial).toLowerCase().includes(wanted)) || run.id.toLowerCase().includes(wanted);
 		});
 	}
 	function markOrder(runs) {
@@ -718,9 +859,6 @@
 		parts.push(String(rest) + " s");
 		return parts.join(" ");
 	}
-	function shortRunId(id) {
-		return id.length <= 14 ? id : id.slice(0, 8) + "…" + id.slice(-4);
-	}
 	function repeatVariants(name, names) {
 		const own = trialNameParts(name);
 		return names.filter((other) => other !== name).filter((other) => {
@@ -818,18 +956,6 @@
 	function deltaText(delta) {
 		if (delta === 0) return "no change";
 		return (delta > 0 ? "+" : "−") + String(Math.abs(delta));
-	}
-	function tileDay(day, sameYear) {
-		if (day === null) return null;
-		return sameYear ? day.replace(/\s+\d{4}$/, "") : day;
-	}
-	function sameYear(days) {
-		const years = /* @__PURE__ */ new Set();
-		for (const day of days) {
-			const match = day === null ? null : /(\d{4})$/.exec(day);
-			if (match !== null) years.add(match[1]);
-		}
-		return years.size <= 1;
 	}
 	// src/trials.ts
 	function objectRecord(value) {
@@ -972,35 +1098,6 @@
 		};
 	}
 	var RUN_DETAILS_HEADING = "Run details";
-	var UNLISTED_TRIAL_FILE_NOTE = "This file is not in this report’s files.";
-	function runDetailsRows(card) {
-		return [
-			{
-				label: "Name",
-				kind: "name",
-				value: card.stem === null ? null : card.stem + (card.suffix ?? ""),
-				note: null
-			},
-			{
-				label: "Outcome",
-				kind: "outcome",
-				value: card.outcome,
-				note: null
-			},
-			{
-				label: "Trial file",
-				kind: "file",
-				value: card.path,
-				note: card.path !== null && card.file === null ? UNLISTED_TRIAL_FILE_NOTE : null
-			},
-			{
-				label: "Digest (SHA-256)",
-				kind: "stored-id",
-				value: card.sha256,
-				note: null
-			}
-		];
-	}
 	var RUN_PAGE_ORDER = [
 		"summary",
 		"run-details",
@@ -1075,6 +1172,65 @@
 		span.className = "stored-id";
 		span.textContent = value;
 		return span;
+	}
+	function copyIcon() {
+		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.setAttribute("viewBox", "0 0 16 16");
+		svg.setAttribute("aria-hidden", "true");
+		svg.setAttribute("focusable", "false");
+		const front = document.createElementNS(SVG_NS, "rect");
+		front.setAttribute("x", "5.5");
+		front.setAttribute("y", "5.5");
+		front.setAttribute("width", "8");
+		front.setAttribute("height", "8");
+		front.setAttribute("rx", "1.6");
+		const back = document.createElementNS(SVG_NS, "path");
+		back.setAttribute("d", "M10.5 3.5v-.4a1.6 1.6 0 0 0-1.6-1.6H3.6A1.6 1.6 0 0 0 2 3.1v5.3a1.6 1.6 0 0 0 1.6 1.6h.4");
+		for (const part of [front, back]) {
+			part.setAttribute("fill", "none");
+			part.setAttribute("stroke", "currentColor");
+			part.setAttribute("stroke-width", "1.5");
+			svg.appendChild(part);
+		}
+		return svg;
+	}
+	function copyButton(value, what) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "copy-btn";
+		button.setAttribute("aria-label", "Copy " + what);
+		button.title = "Copy " + what;
+		button.appendChild(copyIcon());
+		button.addEventListener("click", async function() {
+			try {
+				await navigator.clipboard.writeText(value);
+			} catch {
+				const area = document.createElement("textarea");
+				area.value = value;
+				document.body.appendChild(area);
+				area.select();
+				document.execCommand("copy");
+				document.body.removeChild(area);
+			}
+			button.classList.add("is-copied");
+			button.title = "Copied";
+			window.setTimeout(function() {
+				button.classList.remove("is-copied");
+				button.title = "Copy " + what;
+			}, 1500);
+		});
+		return button;
+	}
+	function shortIdNode(value, what, n = 8) {
+		const wrap = document.createElement("span");
+		wrap.className = "short-id";
+		const text = document.createElement("span");
+		text.className = "stored-id";
+		text.textContent = shortHex(value, n);
+		text.title = value;
+		wrap.appendChild(text);
+		wrap.appendChild(copyButton(value, what));
+		return wrap;
 	}
 	function displayValue(label, value) {
 		if (typeof value === "string" && value !== "" && STORED_ID_LABELS.has(label)) return storedId(value);
@@ -1181,7 +1337,28 @@
 		section.appendChild(list);
 		article.appendChild(section);
 	}
-	function renderEvaluatorEvidence(inputs, open, article) {
+	var runLabelCache = /* @__PURE__ */ new WeakMap();
+	function runFileLabels(run) {
+		const known = run && typeof run === "object" ? runLabelCache.get(run) : void 0;
+		if (known !== void 0) return known;
+		const artifacts = files.findArtifacts(run);
+		const labels = uniqueFileLabels(artifacts.map((artifact) => ({
+			role: artifact.role || null,
+			evaluator: artifact.evaluator || null,
+			path: artifact.path
+		})));
+		const map = /* @__PURE__ */ new Map();
+		artifacts.forEach((artifact, index) => map.set(artifact.path, labels[index]));
+		if (run && typeof run === "object") runLabelCache.set(run, map);
+		return map;
+	}
+	function artifactLabel(run, artifact) {
+		return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+	}
+	function runTrialName(run) {
+		return run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
+	}
+	function renderEvaluatorEvidence(inputs, open, article, name = () => null) {
 		if (inputs.length === 0) return;
 		const section = document.createElement("section");
 		section.className = "evaluator-evidence";
@@ -1190,19 +1367,35 @@
 		section.appendChild(heading);
 		const list = document.createElement("ul");
 		list.className = "evidence-list";
-		for (const input of inputs) {
+		const labels = numberRepeats(inputs.map((input) => name(input) ?? fileLabel(input.role, null)));
+		inputs.forEach(function(input, index) {
 			const item = document.createElement("li");
 			const link = open(input);
-			if (link !== null) item.appendChild(link);
-			else item.appendChild(document.createTextNode(input.uri));
-			if (input.role !== null) item.appendChild(document.createTextNode(" (" + input.role + ")"));
-			if (input.sha256 !== null) item.appendChild(storedId(input.sha256));
+			const label = labels[index];
+			const tip = input.sha256 === null ? input.uri : input.uri + "\nSHA-256 " + input.sha256;
+			if (link !== null) {
+				link.title = tip;
+				link.textContent = label;
+				item.appendChild(link);
+			} else {
+				const plain = document.createElement("span");
+				plain.textContent = label;
+				plain.title = tip;
+				item.appendChild(plain);
+			}
+			const kind = fileKind(null, input.uri);
+			if (kind !== null) {
+				const chip = document.createElement("span");
+				chip.className = "type-chip";
+				chip.textContent = kind;
+				item.appendChild(chip);
+			}
 			list.appendChild(item);
-		}
+		});
 		section.appendChild(list);
 		article.appendChild(section);
 	}
-	function renderCard(card, container, open = () => null) {
+	function renderCard(card, container, open = () => null, name = () => null) {
 		const article = document.createElement("article");
 		article.className = "evaluator-card";
 		const head = document.createElement("header");
@@ -1212,10 +1405,13 @@
 		const title = document.createElement("h3");
 		title.textContent = card.title;
 		titles.appendChild(title);
-		const identity = [card.id, card.version].filter(function(part) {
-			return part !== null && part !== "";
-		});
-		if (identity.length > 0) addText(titles, "evaluator-id", identity.join(" · "));
+		if (card.version !== null && card.version !== "") {
+			const version = document.createElement("p");
+			version.className = "evaluator-id";
+			version.textContent = "Version " + card.version;
+			if (card.id !== null && card.id !== "") version.title = card.id;
+			titles.appendChild(version);
+		}
 		if (card.origin) {
 			const origin = document.createElement("p");
 			origin.className = "evaluator-origin";
@@ -1272,7 +1468,7 @@
 			if (card.scenarioSummary) addText(scenario, "scenario-summary", card.scenarioSummary);
 			article.appendChild(scenario);
 		}
-		renderEvaluatorEvidence(card.inputs, open, article);
+		renderEvaluatorEvidence(card.inputs, open, article, name);
 		container.appendChild(article);
 	}
 	var SVG_NS = "http://www.w3.org/2000/svg";
@@ -1355,6 +1551,12 @@
 			});
 			return listed ? artifactLink(entry, listed) : null;
 		};
+		const name = function(input) {
+			const listed = (run.artifacts || []).find(function(artifact) {
+				return artifact && (input.sha256 !== null && artifact.sha256 === input.sha256 || artifact.path === input.uri);
+			});
+			return listed ? artifactLabel(run, listed) : null;
+		};
 		let card = null;
 		for (const id of evaluator.artifacts || []) {
 			const artifact = files.artifactById(run, id);
@@ -1369,13 +1571,13 @@
 				problem = err.message;
 			}
 			const shown = evaluatorCard(evaluator, result);
-			renderCard(shown, body, open);
+			renderCard(shown, body, open, name);
 			if (problem) addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
 			if (card === null) card = shown;
 		}
 		if (card === null) {
 			card = evaluatorCard(evaluator, null);
-			renderCard(card, body, open);
+			renderCard(card, body, open, name);
 		}
 		return card;
 	}
@@ -1476,12 +1678,6 @@
 			key: "evidence",
 			label: "Evidence"
 		});
-		if (rows.some(function(row) {
-			return row.digest !== null;
-		})) columns.push({
-			key: "digest",
-			label: "Digest"
-		});
 		const table = document.createElement("table");
 		table.className = "trials-table";
 		const head = document.createElement("thead");
@@ -1497,6 +1693,7 @@
 		const body = document.createElement("tbody");
 		for (const row of rows) {
 			const tr = document.createElement("tr");
+			if (row.digest !== null) tr.title = "SHA-256 " + row.digest;
 			for (const column of columns) {
 				const cell = document.createElement("td");
 				cell.dataset.label = column.label;
@@ -1506,7 +1703,6 @@
 					"FAIL",
 					"INCONCLUSIVE"
 				].includes(value)) cell.appendChild(badge(value));
-				else if (column.key === "digest" && typeof value === "string" && value !== "") cell.appendChild(storedId(value));
 				else cell.textContent = value === null ? "—" : value;
 				tr.appendChild(cell);
 			}
@@ -1528,7 +1724,7 @@
 		if (omitted) addText(block, "trials-note", omitted);
 		return block;
 	}
-	async function loadTrialsBlock(entry, run, artifact) {
+	async function loadTrialsBlock(entry, run, artifact, namedElsewhere) {
 		let manifest = null;
 		let problem = null;
 		try {
@@ -1551,7 +1747,7 @@
 		if (section === null) {
 			const block = document.createElement("section");
 			block.className = "trials";
-			if (trialName) addText(block, "trials-name", trialName);
+			if (trialName && !namedElsewhere) addText(block, "trials-name", trialName);
 			addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
 			return {
 				block,
@@ -1559,7 +1755,7 @@
 			};
 		}
 		return {
-			block: renderTrialsBlock(section, trialName),
+			block: renderTrialsBlock(section, namedElsewhere ? null : trialName),
 			card
 		};
 	}
@@ -1585,37 +1781,78 @@
 		tr.appendChild(td);
 		table.appendChild(tr);
 	}
-	function renderTrialCard(entry, card, hasEvidence) {
+	function emptyTrialCard() {
+		return {
+			stem: null,
+			suffix: null,
+			outcome: null,
+			path: null,
+			file: null,
+			sha256: null
+		};
+	}
+	function renderTrialCard(entry, card, hasFiles, runName) {
+		const recorded = card.stem !== null || card.outcome !== null || card.path !== null || card.sha256 !== null;
 		const section = sectionCard(RUN_DETAILS_HEADING);
 		const table = document.createElement("table");
 		table.className = "meta-table";
-		for (const row of runDetailsRows(card)) {
-			let value = null;
-			if (row.value !== null) {
-				if (row.kind === "name") value = trialNameNode(row.value, row.value);
-				else if (row.kind === "outcome") {
-					const chip = document.createElement("span");
-					chip.className = "stored-id trial-outcome";
-					chip.textContent = row.value;
-					value = chip;
-				} else if (row.kind === "file" && card.file !== null) {
-					const link = artifactLink(entry, { path: card.file });
-					link.textContent = row.value;
-					value = link;
-				} else value = storedId(row.value);
+		const name = card.stem === null ? runName : card.stem + (card.suffix ?? "");
+		let nameNode = null;
+		if (name !== null) {
+			const wrap = document.createElement("span");
+			wrap.className = "trial-name name-with-copy";
+			const parts = trialNameParts(name);
+			wrap.appendChild(document.createTextNode(parts.stem));
+			const tail = document.createElement("span");
+			tail.className = "name-tail";
+			if (parts.suffix !== null) {
+				const suffix = document.createElement("span");
+				suffix.className = "trial-suffix";
+				suffix.textContent = parts.suffix;
+				tail.appendChild(suffix);
 			}
-			trialRow(table, row.label, value, row.note ?? void 0);
+			tail.appendChild(copyButton(name, "trial name"));
+			wrap.appendChild(tail);
+			nameNode = wrap;
 		}
+		trialRow(table, "Trial name", nameNode);
+		if (!recorded) {
+			section.appendChild(table);
+			return section;
+		}
+		let outcome = null;
+		if (card.outcome !== null) {
+			const chip = document.createElement("span");
+			chip.className = "stored-id trial-outcome";
+			chip.textContent = card.outcome;
+			outcome = chip;
+		}
+		trialRow(table, "Outcome", outcome);
+		let setup = null;
+		if (card.path !== null) {
+			if (card.file !== null) {
+				const link = artifactLink(entry, { path: card.file });
+				link.textContent = fileLabel("trial", null);
+				link.title = card.path;
+				setup = link;
+			} else {
+				const plain = document.createElement("span");
+				plain.textContent = fileLabel("trial", null);
+				plain.title = card.path;
+				setup = plain;
+			}
+		}
+		trialRow(table, "Trial setup", setup, card.path !== null && card.file === null ? "This file is not in this report’s files." : void 0);
 		section.appendChild(table);
-		if (hasEvidence) {
+		if (hasFiles) {
 			const note = document.createElement("p");
 			note.className = "card-note trial-note";
 			const link = document.createElement("a");
 			link.href = "#evidence";
-			link.textContent = "Recorded files for this trial are listed under Evidence.";
+			link.textContent = "Recorded files for this trial are listed under Files.";
 			link.addEventListener("click", function(event) {
-				const evidence = document.getElementById("evidence");
-				goToCardInPlace(event, evidence, evidence === null ? null : evidence.querySelector("h2"));
+				const target = document.getElementById("evidence");
+				goToCardInPlace(event, target, target === null ? null : target.querySelector("h2"));
 			});
 			note.appendChild(link);
 			section.appendChild(note);
@@ -1677,12 +1914,21 @@
 	async function renderTrials(entry, run) {
 		const details = [];
 		const blocks = [];
-		const hasEvidence = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+		const digests = [];
+		const hasFiles = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+		const name = runTrialName(run);
 		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
-			const loaded = await loadTrialsBlock(entry, run, artifact);
-			if (loaded.card) details.push(renderTrialCard(entry, loaded.card, hasEvidence));
+			const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
+			if (loaded.card) {
+				details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
+				if (loaded.card.sha256 !== null) digests.push({
+					label: fileLabel("trial", null),
+					value: loaded.card.sha256
+				});
+			}
 			if (loaded.block) blocks.push(loaded.block);
 		}
+		if (details.length === 0 && name !== null) details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
 		const integrity = [];
 		for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
 			const rows = await loadIntegrityTrials(entry, artifact);
@@ -1690,37 +1936,17 @@
 		}
 		if (blocks.length === 0 && integrity.length === 0) return {
 			details,
-			trials: null
+			trials: null,
+			digests
 		};
 		const section = sectionCard("Trials");
 		for (const block of blocks) section.appendChild(block);
 		for (const block of integrity) section.appendChild(block);
 		return {
 			details,
-			trials: section
+			trials: section,
+			digests
 		};
-	}
-	function renderEvidence(entry, run) {
-		const rows = observationRows(files.findArtifacts(run, { role: "observation" }));
-		if (rows.length === 0) return null;
-		const section = sectionCard("Evidence");
-		section.id = "evidence";
-		const body = document.createElement("div");
-		body.className = "evidence";
-		for (const row of rows) {
-			const table = document.createElement("table");
-			table.className = "meta-table";
-			const link = document.createElement("a");
-			link.href = files.artifactUrl(entry, { path: row.path });
-			link.textContent = row.path;
-			addRow(table, "File", link);
-			if (row.trial !== null) addRow(table, "Trial", row.trial);
-			if (row.mediaType !== null) addRow(table, "Media type", row.mediaType);
-			if (row.digest !== null) addRow(table, "Digest", displayValue("Digest", row.digest));
-			body.appendChild(table);
-		}
-		section.appendChild(body);
-		return section;
 	}
 	function renderStoredReport(manifestPath, stored) {
 		const details = document.createElement("details");
@@ -1730,7 +1956,8 @@
 		details.appendChild(summary);
 		const path = document.createElement("p");
 		path.className = "lossless-path";
-		path.textContent = manifestPath;
+		path.textContent = "Saved as run.json";
+		path.title = manifestPath;
 		details.appendChild(path);
 		const pre = document.createElement("pre");
 		pre.className = "lossless-json";
@@ -1744,18 +1971,6 @@
 		if (typeof entry.id === "string" && entry.id !== "") return entry.id;
 		if (typeof entry.trial === "string" && entry.trial !== "") return entry.trial;
 		return "Run";
-	}
-	function openingTimeLine(value) {
-		const line = document.createElement("p");
-		const shown = openingTime(value);
-		if (shown.missing || shown.shown === null) {
-			line.className = "run-time is-missing";
-			line.textContent = "Time not recorded";
-			return line;
-		}
-		line.className = "run-time";
-		appendStoredTime(line, shown.shown.text, shown.shown.datetime);
-		return line;
 	}
 	function collapsedCard(title, className) {
 		const details = document.createElement("details");
@@ -1771,6 +1986,35 @@
 			body
 		};
 	}
+	function openingMeta(startedAt, chipText, suffix) {
+		const line = document.createElement("p");
+		line.className = "run-time run-meta";
+		const parts = [];
+		if (chipText !== null) {
+			const chip = document.createElement("span");
+			chip.className = "repeat-chip";
+			chip.textContent = chipText;
+			chip.title = "Repeat suffix " + (suffix || "") + " in the trial name";
+			parts.push(chip);
+		}
+		const shown = openingTime(startedAt);
+		if (shown.missing || shown.shown === null) {
+			line.className = "run-time is-missing";
+			const none = document.createElement("span");
+			none.textContent = "Time not recorded";
+			parts.push(none);
+		} else {
+			const holder = document.createElement("span");
+			const rel = shown.shown.datetime === null ? null : relativeTime(shown.shown.datetime, Date.now());
+			if (rel !== null) holder.appendChild(document.createTextNode(rel + " · "));
+			appendStoredTime(holder, shown.shown.text, shown.shown.datetime);
+			parts.push(holder);
+		}
+		parts.forEach(function(node) {
+			line.appendChild(node);
+		});
+		return line;
+	}
 	async function renderRunDetail(entry, run, stored) {
 		clear(detailEl);
 		const summary = sectionCard("Summary");
@@ -1782,9 +2026,12 @@
 		const title = document.createElement("h3");
 		title.id = "opening-title";
 		title.className = "run-title";
-		title.textContent = shownOpeningTitle(run, entry);
+		const trialName = run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
+		const scenario = trialName === null ? null : scenarioLabel(trialName);
+		title.textContent = scenario === null ? shownOpeningTitle(run, entry) : scenario.words;
+		if (trialName !== null) title.title = trialName;
 		who.appendChild(title);
-		who.appendChild(openingTimeLine(run && run.started_at));
+		who.appendChild(openingMeta(run && run.started_at, scenario === null ? null : scenario.chip, trialName === null ? null : trialNameParts(trialName).suffix));
 		head.appendChild(who);
 		const verdict = document.createElement("div");
 		verdict.className = "summary-verdict";
@@ -1796,19 +2043,58 @@
 		const provenance = collapsedCard("Provenance", "provenance");
 		const provenanceTable = document.createElement("table");
 		provenanceTable.className = "meta-table";
-		addRow(provenanceTable, "Run ID", displayValue("Run ID", run.id));
+		addRow(provenanceTable, "Run ID", typeof run.id === "string" ? shortIdNode(run.id, "run id") : run.id);
 		addRow(provenanceTable, "Format", run.format);
-		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
-		provenance.body.appendChild(provenanceTable);
+		for (const row of provenanceRows(run && run.provenance)) if (row.label === "Config Digest" && typeof row.value === "string" && row.value !== "") addRow(provenanceTable, row.label, shortIdNode(row.value, "config digest"));
+		else addRow(provenanceTable, row.label, displayValue(row.label, row.value));
+		for (const evaluator of run.evaluators || []) if (evaluator && typeof evaluator.id === "string") addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
 		const trials = await renderTrials(entry, run);
+		const seenDigests = /* @__PURE__ */ new Set();
+		const digestRows = [];
+		for (const artifact of files.findArtifacts(run)) if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
+			seenDigests.add(artifact.sha256);
+			digestRows.push({
+				label: artifactLabel(run, artifact),
+				value: artifact.sha256,
+				path: artifact.path
+			});
+		}
+		for (const extra of trials.digests) if (!seenDigests.has(extra.value)) {
+			seenDigests.add(extra.value);
+			digestRows.push({
+				label: extra.label,
+				value: extra.value,
+				path: null
+			});
+		}
+		const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+		digestRows.forEach(function(row, index) {
+			const node = shortIdNode(row.value, digestLabels[index]);
+			if (row.path !== null) node.title = row.path;
+			addRow(provenanceTable, digestLabels[index], node);
+		});
+		provenance.body.appendChild(provenanceTable);
 		const similar = await renderSimilarRuns(entry, run);
-		const evidence = renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");
-		const list = document.createElement("table");
-		list.className = "meta-table";
+		filesCard.id = "evidence";
+		const list = document.createElement("ul");
+		list.className = "file-list";
 		for (const artifact of files.findArtifacts(run)) {
-			const scope = [artifact.evaluator, artifact.trial].filter(Boolean).join(" / ");
-			addRow(list, artifact.role + (scope ? " (" + scope + ")" : ""), artifactLink(entry, artifact));
+			const item = document.createElement("li");
+			item.className = "file-item";
+			const link = artifactLink(entry, artifact);
+			link.textContent = artifactLabel(run, artifact);
+			link.title = artifact.path;
+			item.appendChild(link);
+			const kind = fileKind(typeof artifact.media_type === "string" ? artifact.media_type : null, artifact.path);
+			if (kind !== null) {
+				const chip = document.createElement("span");
+				chip.className = "type-chip";
+				chip.textContent = kind;
+				if (typeof artifact.media_type === "string") chip.title = artifact.media_type;
+				item.appendChild(chip);
+			}
+			list.appendChild(item);
 		}
 		filesCard.appendChild(list);
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
@@ -1817,7 +2103,7 @@
 			"run-details": trials.details,
 			trials: trials.trials === null ? [] : [trials.trials],
 			similar: similar === null ? [] : [similar],
-			evidence: evidence === null ? [] : [evidence],
+			evidence: [],
 			files: [filesCard],
 			"stored-report": [renderStoredReport(manifestPath, stored)],
 			provenance: [provenance.card]
@@ -1854,9 +2140,9 @@
 	var reportTitle = headerTitleEl ? headerTitleEl.textContent || "" : "";
 	var reportSubtitle = headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
 	var HISTORY_TITLE = "Run history";
-	var HISTORY_SUBTITLE = "Every run these results hold, newest first, across trial names. Find a run here, or pick a trial name to compare its runs.";
+	var HISTORY_SUBTITLE = "Every run these results hold, newest first, across scenarios. Find a run here, or pick a scenario to compare its runs.";
 	var COMPARE_TITLE = "Compare runs";
-	var COMPARE_SUBTITLE = "Past runs of one trial name, side by side. Runs that share a trial name are similar runs; a repeat suffix such as -10 or -20 tells variants apart.";
+	var COMPARE_SUBTITLE = "Past runs of one scenario, side by side. Runs of the same scenario are similar runs; a ×10 or ×20 chip tells repeat variants apart.";
 	var historyEntries = [];
 	var historyItems = [];
 	var historyPromise = null;
@@ -1965,6 +2251,21 @@
 		}
 		return span;
 	}
+	function scenarioNode(name) {
+		const label = scenarioLabel(name);
+		const span = document.createElement("span");
+		span.className = "trial-name scenario-name";
+		span.title = name;
+		span.appendChild(document.createTextNode(label.words));
+		if (label.chip !== null) {
+			const chip = document.createElement("span");
+			chip.className = "repeat-chip";
+			chip.textContent = label.chip;
+			span.appendChild(document.createTextNode(" "));
+			span.appendChild(chip);
+		}
+		return span;
+	}
 	function historyMark(verdict, label) {
 		const mark = document.createElement("span");
 		mark.className = "history-mark eval-pip " + verdictPipClass(verdict);
@@ -2003,7 +2304,7 @@
 		return time;
 	}
 	function renderTrialNames(data) {
-		const section = sectionCard("Trial names");
+		const section = sectionCard("Scenarios");
 		section.classList.add("history-names");
 		const names = trialNames(data.runs);
 		const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
@@ -2017,7 +2318,6 @@
 		}
 		span.textContent = spanText;
 		section.appendChild(span);
-		const shortNames = shortTrialNames(names.map((item) => item.name));
 		const list = document.createElement("ul");
 		list.className = "trial-names";
 		for (const item of names) {
@@ -2025,7 +2325,7 @@
 			row.className = "trial-name-row";
 			const cell = document.createElement("div");
 			cell.className = "trial-name-cell";
-			cell.appendChild(trialNameNode(item.name, item.name));
+			cell.appendChild(scenarioNode(item.name));
 			const meta = document.createElement("span");
 			meta.className = "trial-meta";
 			const latestDay = storedDayText(item.latest.startedAt);
@@ -2039,8 +2339,9 @@
 			const link = document.createElement("a");
 			link.className = "compare-link";
 			link.href = compareHref(item.name);
-			link.textContent = "Compare " + (shortNames.get(item.name) || item.name) + " runs";
-			link.setAttribute("aria-label", "Compare " + item.name + " runs");
+			link.textContent = "Compare runs";
+			link.title = item.name;
+			link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
 			row.appendChild(link);
 			list.appendChild(row);
 		}
@@ -2081,6 +2382,15 @@
 			addText(container, "history-empty", "No runs match “" + query.trim() + "”.");
 			return;
 		}
+		const datesCache = /* @__PURE__ */ new Map();
+		const datesFor = (name) => {
+			let found = datesCache.get(name);
+			if (found === void 0) {
+				found = runDates(data.runs.filter((item) => item.trial === name));
+				datesCache.set(name, found);
+			}
+			return found;
+		};
 		for (const group of dayGroups(runs, storedDayText)) {
 			const heading = document.createElement("h3");
 			heading.className = "history-day";
@@ -2092,7 +2402,7 @@
 				const row = document.createElement("li");
 				row.className = "history-row";
 				row.appendChild(storedTimeNode("history-time", run.startedAt, storedClockText(run.startedAt)));
-				row.appendChild(trialNameNode(run.trial, run.id));
+				row.appendChild(run.trial === null ? trialNameNode(null, run.id) : scenarioNode(run.trial));
 				row.appendChild(marksNode(run, data.titles));
 				const verdict = badge(run.verdict);
 				verdict.classList.add("history-verdict");
@@ -2101,8 +2411,8 @@
 				link.className = "view-report";
 				link.href = runHref(run.id);
 				link.textContent = "View report";
-				const when = [group.day, storedClockText(run.startedAt)].filter(Boolean).join(" ");
-				link.setAttribute("aria-label", "View report: " + (run.trial || run.id) + (when ? ", " + when : ""));
+				const dated = run.trial === null ? void 0 : datesFor(run.trial).get(run.id);
+				link.setAttribute("aria-label", "View report: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
 				row.appendChild(link);
 				list.appendChild(row);
 			}
@@ -2120,7 +2430,8 @@
 		const input = document.createElement("input");
 		input.type = "search";
 		input.id = "history-filter";
-		input.placeholder = "Trial name, e.g. " + (trialNames(data.runs).slice(-1)[0]?.name ?? "a trial name");
+		const sample = trialNames(data.runs).slice(-1)[0];
+		input.placeholder = "Scenario, e.g. " + (sample === void 0 ? "out and back" : scenarioLabel(sample.name).words.toLowerCase());
 		input.autocomplete = "off";
 		const count = document.createElement("output");
 		count.className = "history-count";
@@ -2308,7 +2619,7 @@
 		if (medianText !== null) parts.push("median " + medianText);
 		return parts.join(" · ");
 	}
-	function renderVariants(trial, allRows, shortNames) {
+	function renderVariants(trial, allRows) {
 		const variants = repeatVariants(trial, [...allRows.keys()]);
 		if (variants.length === 0) return null;
 		const row = document.createElement("div");
@@ -2319,17 +2630,19 @@
 		for (const name of [...variants, trial].sort()) {
 			const item = document.createElement("li");
 			const rows = allRows.get(name) || [];
-			const short = shortNames.get(name) || name;
+			const chip = scenarioLabel(name).chip || scenarioLabel(name).words;
 			if (name === trial) {
 				const here = document.createElement("strong");
-				here.textContent = short;
+				here.textContent = chip;
+				here.title = name;
 				item.appendChild(here);
 				item.appendChild(document.createTextNode(" · " + variantLine(rows) + " · this page"));
 			} else {
 				const link = document.createElement("a");
 				link.href = compareHref(name);
-				link.textContent = "Compare " + short + " runs";
-				link.setAttribute("aria-label", "Compare " + name + " runs");
+				link.textContent = "Compare " + chip + " runs";
+				link.title = name;
+				link.setAttribute("aria-label", "Compare runs of " + scenarioText(name));
 				item.appendChild(link);
 				item.appendChild(document.createTextNode(" · " + variantLine(rows)));
 			}
@@ -2338,15 +2651,15 @@
 		row.appendChild(list);
 		return row;
 	}
-	function renderCompareSummary(trial, rows, allRows, shortNames) {
+	function renderCompareSummary(trial, rows, allRows) {
 		const summary = compareSummary(rows, storedDayText);
 		const section = sectionCard("Summary of " + runCountText(summary.runs));
 		section.classList.add("compare-summary");
 		const name = document.createElement("p");
 		name.className = "compare-name";
-		name.appendChild(trialNameNode(trial, trial));
+		name.appendChild(scenarioNode(trial));
 		section.appendChild(name);
-		addText(section, "compare-span", (summary.firstDay === null ? "" : summary.firstDay === summary.lastDay ? summary.firstDay + " · " : summary.firstDay + " to " + summary.lastDay + " · ") + "runs ordered by run id, which sorts by start time");
+		addText(section, "compare-span", (summary.firstDay === null ? "" : summary.firstDay === summary.lastDay ? summary.firstDay + " · " : summary.firstDay + " to " + summary.lastDay + " · ") + "runs ordered by start time");
 		const stats = document.createElement("div");
 		stats.className = "compare-stats";
 		stats.appendChild(compareStat("Pass rate", summary.passPercent === null ? "—" : String(summary.passPercent) + "%", String(summary.passed) + " of " + runCountText(summary.runs) + " stored PASS"));
@@ -2363,7 +2676,7 @@
 			value.href = runHref(latest.id);
 			value.setAttribute("aria-label", "Latest run report, stored verdict " + (latest.verdict || "UNKNOWN"));
 			value.appendChild(badge(latest.verdict));
-			const bits = [storedDayText(latest.startedAt)];
+			const bits = [runDates(allRows.get(trial) || []).get(latest.id)?.label ?? null];
 			bits.push(latest.findings === null ? "findings not read" : findingsText(latest.findings));
 			stats.appendChild(compareStat("Latest run", value, bits.filter(Boolean).join(" · ")));
 		}
@@ -2376,11 +2689,12 @@
 		middle.appendChild(renderFailureReasons());
 		middle.appendChild(renderTrend(rows));
 		section.appendChild(middle);
-		const variants = renderVariants(trial, allRows, shortNames);
+		const variants = renderVariants(trial, allRows);
 		if (variants !== null) section.appendChild(variants);
 		return section;
 	}
 	function renderCompareTable(rows, titles) {
+		const dates = runDates(rows);
 		const section = sectionCard("Results, one row per run");
 		section.classList.add("compare-results");
 		const heading = section.querySelector("h2");
@@ -2457,9 +2771,9 @@
 				run.className = "col-run";
 				const link = document.createElement("a");
 				link.href = runHref(row.id);
+				const dated = dates.get(row.id);
 				link.title = row.id;
-				link.setAttribute("aria-label", "Run " + row.id);
-				link.appendChild(storedId(shortRunId(row.id)));
+				link.textContent = dated === void 0 ? "Run (time not recorded)" : dated.label;
 				run.appendChild(link);
 				tr.appendChild(run);
 				const started = document.createElement("td");
@@ -2504,8 +2818,8 @@
 				body.appendChild(tr);
 			}
 			const column = columns.find((item) => item.key === sortKey);
-			const order = sortKey === "run" ? direction === "descending" ? "Sorted by run id, newest first." : "Sorted by run id, oldest first." : "Sorted by " + (column ? column.label.toLowerCase() : sortKey) + ", " + direction + ".";
-			note.textContent = order + " Choose a heading to sort. Run ids are time-sortable UUIDv7s, shown shortened; hover for the full id. The results store no failure reason, so that column is empty.";
+			const order = sortKey === "run" ? direction === "descending" ? "Sorted by run, newest first." : "Sorted by run, oldest first." : "Sorted by " + (column ? column.label.toLowerCase() : sortKey) + ", " + direction + ".";
+			note.textContent = order + " Choose a heading to sort. Hover a run for its id. The results store no failure reason, so that column is empty.";
 		}
 		for (const column of columns) {
 			const th = document.createElement("th");
@@ -2542,7 +2856,7 @@
 		return section;
 	}
 	async function renderCompare(trial) {
-		showDetailMessage("Loading runs for " + trial + "…");
+		showDetailMessage("Loading runs…");
 		const data = await loadHistory();
 		const byName = /* @__PURE__ */ new Map();
 		for (const run of data.runs) {
@@ -2570,10 +2884,9 @@
 			const rows = await Promise.all(runs.map(async (run) => compareRow(run, await findingsFor(run.id))));
 			allRows.set(name, rows);
 		}
-		const shortNames = shortTrialNames([...byName.keys()].sort());
 		const rows = allRows.get(trial);
 		clear(detailEl);
-		detailEl.appendChild(renderCompareSummary(trial, rows, allRows, shortNames));
+		detailEl.appendChild(renderCompareSummary(trial, rows, allRows));
 		detailEl.appendChild(renderCompareTable(rows, data.titles));
 	}
 	async function renderSimilarRuns(entry, run) {
@@ -2593,32 +2906,57 @@
 				const group = byName.get(name) || [];
 				return Promise.all(group.map(async (item) => compareRow(item, await findingsFor(item.id))));
 			};
-			const rows = await rowsFor(trial);
-			const view = similarView(rows, id);
+			const view = similarView(await rowsFor(trial), id);
 			if (view === null) return null;
-			const shortNames = shortTrialNames([...byName.keys()].sort());
-			const yearless = sameYear(rows.map((row) => storedDayText(row.startedAt)));
-			const dayOf = (row) => tileDay(storedDayText(row.startedAt), yearless);
+			const datesByName = /* @__PURE__ */ new Map();
+			const datesOf = (name) => {
+				let found = datesByName.get(name);
+				if (found === void 0) {
+					found = runDates(byName.get(name) || []);
+					datesByName.set(name, found);
+				}
+				return found;
+			};
+			const dayOf = (row, name = trial) => {
+				const found = datesOf(name).get(row.id);
+				return found === void 0 || found.short === "time not recorded" ? null : found.short;
+			};
+			const labelOf = (row, name = trial) => {
+				const found = datesOf(name).get(row.id);
+				return found === void 0 ? "Run (time not recorded)" : found.label;
+			};
 			const markLabel = (row) => {
 				return (row.marks === null ? [] : row.marks).map((mark) => (data.titles.get(mark.id) || mark.id) + " " + (mark.verdict || "UNKNOWN")).join(", ");
 			};
-			const runLink = (row, text) => {
+			const runLink = (row, text, name = trial) => {
 				const link = document.createElement("a");
 				link.href = runHref(row.id);
 				link.textContent = text;
+				link.title = labelOf(row, name);
 				return link;
 			};
-			const dayText = (row) => dayOf(row) || "time not recorded";
+			const dayText = (row, name = trial) => dayOf(row, name) || "time not recorded";
+			const phrase = (row, name = trial) => {
+				const text = labelOf(row, name);
+				return text.charAt(0).toLowerCase() + text.slice(1);
+			};
 			const card = sectionCard("Similar runs");
 			card.classList.add("similar-runs");
 			const line = document.createElement("p");
 			line.className = "sim-line";
-			line.appendChild(document.createTextNode("Run " + String(view.position) + " of " + String(view.total) + " stored with the trial name "));
-			line.appendChild(trialNameNode(trial, id));
+			const ownLabel = scenarioLabel(trial);
+			line.appendChild(document.createTextNode((view.later === null ? "This is the latest of the " : "This is one of the ") + String(view.total) + " runs stored for this scenario "));
+			if (ownLabel.chip !== null) {
+				const chip = document.createElement("span");
+				chip.className = "repeat-chip";
+				chip.textContent = ownLabel.chip;
+				chip.title = "Repeat suffix " + trialNameParts(trial).suffix + " in the trial name";
+				line.appendChild(chip);
+			}
 			line.appendChild(document.createTextNode("."));
 			if (view.later !== null) {
-				line.appendChild(document.createTextNode(" " + (view.later.count === 1 ? "1 later run is stored: " : String(view.later.count) + " later runs are stored; the latest is ")));
-				line.appendChild(runLink(view.later.latest, dayText(view.later.latest)));
+				line.appendChild(document.createTextNode(" " + (view.later.count === 1 ? "1 later run is stored: the " : String(view.later.count) + " later runs are stored; the latest is the ")));
+				line.appendChild(runLink(view.later.latest, phrase(view.later.latest)));
 				line.appendChild(document.createTextNode(" "));
 				line.appendChild(badge(view.later.latest.verdict));
 				line.appendChild(document.createTextNode("."));
@@ -2662,14 +3000,15 @@
 				const sibling = document.createElement("span");
 				const link = document.createElement("a");
 				link.href = compareHref(name);
-				link.textContent = "Compare " + (shortNames.get(name) || name) + " runs";
-				link.setAttribute("aria-label", "Compare " + name + " runs");
+				link.textContent = "Compare the " + (scenarioLabel(name).chip || "other") + " variant";
+				link.title = name;
+				link.setAttribute("aria-label", "Compare runs of " + scenarioText(name));
 				sibling.appendChild(link);
 				const near = closestEarlier(await rowsFor(name), id);
 				if (near === null) sibling.appendChild(document.createTextNode(" · no earlier run"));
 				else {
-					sibling.appendChild(document.createTextNode(" · closest earlier run "));
-					sibling.appendChild(runLink(near, dayText(near)));
+					sibling.appendChild(document.createTextNode(" · closest earlier is the "));
+					sibling.appendChild(runLink(near, phrase(near, name), name));
 					sibling.appendChild(document.createTextNode(" "));
 					sibling.appendChild(badge(near.verdict));
 					sibling.appendChild(document.createTextNode(near.findings === null ? " findings not read" : " " + findingsText(near.findings)));
@@ -2679,7 +3018,7 @@
 			card.appendChild(table);
 			const label = document.createElement("p");
 			label.className = "sim-label";
-			label.textContent = "Runs of " + trial + ", latest first";
+			label.textContent = "All " + String(view.total) + " runs, latest first";
 			card.appendChild(label);
 			const strip = document.createElement("ul");
 			strip.className = "sim-strip";
@@ -2692,7 +3031,7 @@
 				const tag = here ? "This run" : index === 0 ? "Latest" : "";
 				if (tile instanceof HTMLAnchorElement) tile.href = runHref(row.id);
 				else tile.setAttribute("aria-current", "true");
-				const spoken = (tag !== "" ? tag + ", " : "") + dayText(row) + ", run " + (row.verdict || "UNKNOWN") + (markLabel(row) === "" ? "" : ", " + markLabel(row)) + (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
+				const spoken = (tag !== "" ? tag + ", " : "") + labelOf(row) + ", " + (row.verdict || "UNKNOWN") + (markLabel(row) === "" ? "" : ", " + markLabel(row)) + (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
 				tile.setAttribute("aria-label", spoken);
 				const tagEl = document.createElement("span");
 				tagEl.className = "sim-tag";
@@ -2728,7 +3067,8 @@
 			more.className = "sim-link";
 			const all = document.createElement("a");
 			all.href = compareHref(trial);
-			all.textContent = "Compare all " + trial + " runs";
+			all.textContent = "Compare all " + String(view.total) + " runs";
+			all.title = trial;
 			more.appendChild(all);
 			card.appendChild(more);
 			return card;
