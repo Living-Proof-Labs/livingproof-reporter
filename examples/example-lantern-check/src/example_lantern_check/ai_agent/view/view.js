@@ -48,13 +48,13 @@
     for (const [link, address] of [
       [chatgpt, "https://chatgpt.com/"],
       [claude, "https://claude.ai/new"],
+      [grok, "https://grok.com/"],
     ]) {
       const chat = new URL(address);
       chat.searchParams.set("q", prompt);
       link.href = chat.href;
     }
     gemini.href = "https://gemini.google.com/app";
-    grok.href = "https://grok.com/";
     for (const link of providers) link.removeAttribute("aria-disabled");
     copyPanel.hidden = false;
     unavailable.hidden = true;
@@ -66,7 +66,7 @@
     try {
       await navigator.clipboard.writeText(prompt);
       if (promptField.value === prompt && !copyPanel.hidden) {
-        copyStatus.textContent = "Copied. Paste it into Gemini or Grok.";
+        copyStatus.textContent = "Copied. Paste it into Gemini.";
       }
     } catch {
       if (promptField.value !== prompt || copyPanel.hidden) return;

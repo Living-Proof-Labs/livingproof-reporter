@@ -348,6 +348,7 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
     assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
     assert panel["localLink"]["links"]["claude"]["prompt"] == local_prompt
+    assert panel["localLink"]["links"]["grok"]["prompt"] == local_prompt
     assert panel["localLink"]["copyText"] == local_prompt
     assert "cannot open its link" in panel["localNote"]
     assert panel["privateChoices"] == {
@@ -356,7 +357,7 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
             ["Evaluate with ChatGPT", "true", False],
             ["Evaluate with Claude", "true", False],
             ["Open Gemini", "true", False],
-            ["Open Grok", "true", False],
+            ["Evaluate with Grok", "true", False],
         ],
         "copyHidden": True,
     }
@@ -377,7 +378,7 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
         assert (link["origin"], link["path"]) == (origin, path)
         assert link["target"] == "_blank"
         assert link["rel"] == "noopener noreferrer"
-        if provider in {"chatgpt", "claude"}:
+        if provider in {"chatgpt", "claude", "grok"}:
             assert link["prompt"] == prompt
         else:
             assert link["search"] == ""
