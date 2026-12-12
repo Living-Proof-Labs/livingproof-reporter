@@ -445,7 +445,9 @@ if (aiAgent.ready) {
       copyHidden: panel.querySelector("#copy-panel").hidden,
     };
   })()`, "/evaluators/ai-agent/view/index.html");
-  aiAgent.localChoices = await readDisabled();
+  aiAgent.localLink = await readLaunch();
+  aiAgent.localPage = await evaluate("location.href");
+  aiAgent.localNote = await inFrame(`document.querySelector("#local-note:not([hidden])").textContent`, "/evaluators/ai-agent/view/index.html");
   aiAgent.guide = await evaluate(`(async () => {
     const link = document.querySelector("#run-detail .meta-table a[href$='review-instructions-v1.md']");
     if (!link) return null;
@@ -464,6 +466,8 @@ if (aiAgent.ready) {
       status: document.querySelector("#copy-status").textContent,
     };
   })()`, "/evaluators/ai-agent/view/index.html");
+  await sendPage("http://private.example/internal/#run=" + input.advisory);
+  aiAgent.privateChoices = await readDisabled();
   await sendPage(null);
   aiAgent.unsetChoices = await readDisabled();
 }

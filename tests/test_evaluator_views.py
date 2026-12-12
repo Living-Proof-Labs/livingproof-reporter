@@ -344,7 +344,13 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
     assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
-    assert panel["localChoices"] == {
+    assert panel["localPage"].startswith("http://127.0.0.1:")
+    local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
+    assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
+    assert panel["localLink"]["links"]["claude"]["prompt"] == local_prompt
+    assert panel["localLink"]["copyText"] == local_prompt
+    assert "cannot open its link" in panel["localNote"]
+    assert panel["privateChoices"] == {
         "visible": True,
         "choices": [
             ["Evaluate with ChatGPT", "true", False],
@@ -377,7 +383,7 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
             assert link["search"] == ""
     assert panel["copyFallback"]["selected"] == prompt
     assert "Copy the selected text" in panel["copyFallback"]["status"]
-    assert panel["unsetChoices"] == panel["localChoices"]
+    assert panel["unsetChoices"] == panel["privateChoices"]
     assert panel["guide"]["status"] == 200
     relative = "evaluators/ai-agent/output/review-instructions-v1.md"
     assert panel["guide"]["path"].endswith(f"/runs/{ADVISORY}/{relative}")

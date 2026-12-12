@@ -11,6 +11,7 @@
   const providers = [chatgpt, claude, gemini, grok];
   const promptField = document.getElementById("prompt");
   const copyStatus = document.getElementById("copy-status");
+  const localNote = document.getElementById("local-note");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
 
@@ -23,6 +24,7 @@
     copyStatus.textContent = "";
     copyPanel.hidden = true;
     unavailable.hidden = false;
+    localNote.hidden = true;
     if (typeof pageUrl !== "string") return;
     let report;
     try {
@@ -30,11 +32,13 @@
     } catch {
       return;
     }
-    // This example is for the public gallery. Do not copy local or private
-    // addresses, credential fields, or query parameters into a chat prompt.
-    if (report.origin !== "https://docs.livingprooflabs.com"
-        || !report.pathname.startsWith("/livingproof-reporter/gallery/")
-        || report.username || report.password) return;
+    const publicGallery = report.origin === "https://docs.livingprooflabs.com"
+      && report.pathname.startsWith("/livingproof-reporter/gallery/");
+    // Loopback is an explicit local preview: the reviewer can exercise the
+    // chat handoff even though the assistant cannot open the report itself.
+    const loopback = ["http:", "https:"].includes(report.protocol)
+      && ["localhost", "127.0.0.1", "[::1]"].includes(report.hostname);
+    if ((!publicGallery && !loopback) || report.username || report.password) return;
     const run = new URLSearchParams(report.hash.slice(1)).get("run");
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run ?? "")) return;
     report.search = "";
@@ -54,6 +58,7 @@
     for (const link of providers) link.removeAttribute("aria-disabled");
     copyPanel.hidden = false;
     unavailable.hidden = true;
+    localNote.hidden = !loopback;
   }
 
   document.getElementById("copy").addEventListener("click", async () => {
