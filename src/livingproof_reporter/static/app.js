@@ -457,6 +457,49 @@
 		if (days === 1) return "yesterday";
 		return days < 14 ? String(days) + " days ago" : null;
 	}
+	var PLAIN_WORDS = /* @__PURE__ */ new Set([
+		"observation",
+		"observations",
+		"manifest",
+		"result",
+		"results",
+		"trial",
+		"file",
+		"data"
+	]);
+	function stemWords(path) {
+		const base = path.slice(path.lastIndexOf("/") + 1);
+		const dot = base.lastIndexOf(".");
+		return (dot > 0 ? base.slice(0, dot) : base).toLowerCase().split(/[-_.\s]+/).filter((word) => word !== "" && !PLAIN_WORDS.has(word));
+	}
+	function uniqueFileLabels(items) {
+		const base = items.map((item) => fileLabel(item.role, item.evaluator));
+		const out = [...base];
+		const groups = /* @__PURE__ */ new Map();
+		base.forEach((label, index) => groups.set(label, [...groups.get(label) ?? [], index]));
+		for (const [label, indexes] of groups) {
+			if (indexes.length < 2) continue;
+			const words = indexes.map((index) => stemWords(items[index].path));
+			const shared = words.reduce((common, list) => common.filter((word) => list.includes(word)));
+			const tried = words.map((list) => list.filter((word) => !shared.includes(word)).join(" ")).map((word) => word === "" ? label : label + " (" + word + ")");
+			const unique = new Set(tried).size === tried.length;
+			indexes.forEach((index, at) => {
+				out[index] = unique ? tried[at] : label + " " + String(at + 1);
+			});
+		}
+		return out;
+	}
+	function numberRepeats(labels) {
+		const counts = /* @__PURE__ */ new Map();
+		for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+		const seen = /* @__PURE__ */ new Map();
+		return labels.map((label) => {
+			if ((counts.get(label) ?? 0) < 2) return label;
+			const at = (seen.get(label) ?? 0) + 1;
+			seen.set(label, at);
+			return label + " " + String(at);
+		});
+	}
 	// src/evidence.ts
 	function objectRecord$3(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -1294,7 +1337,28 @@
 		section.appendChild(list);
 		article.appendChild(section);
 	}
-	function renderEvaluatorEvidence(inputs, open, article) {
+	var runLabelCache = /* @__PURE__ */ new WeakMap();
+	function runFileLabels(run) {
+		const known = run && typeof run === "object" ? runLabelCache.get(run) : void 0;
+		if (known !== void 0) return known;
+		const artifacts = files.findArtifacts(run);
+		const labels = uniqueFileLabels(artifacts.map((artifact) => ({
+			role: artifact.role || null,
+			evaluator: artifact.evaluator || null,
+			path: artifact.path
+		})));
+		const map = /* @__PURE__ */ new Map();
+		artifacts.forEach((artifact, index) => map.set(artifact.path, labels[index]));
+		if (run && typeof run === "object") runLabelCache.set(run, map);
+		return map;
+	}
+	function artifactLabel(run, artifact) {
+		return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+	}
+	function runTrialName(run) {
+		return run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
+	}
+	function renderEvaluatorEvidence(inputs, open, article, name = () => null) {
 		if (inputs.length === 0) return;
 		const section = document.createElement("section");
 		section.className = "evaluator-evidence";
@@ -1303,10 +1367,11 @@
 		section.appendChild(heading);
 		const list = document.createElement("ul");
 		list.className = "evidence-list";
-		for (const input of inputs) {
+		const labels = numberRepeats(inputs.map((input) => name(input) ?? fileLabel(input.role, null)));
+		inputs.forEach(function(input, index) {
 			const item = document.createElement("li");
 			const link = open(input);
-			const label = fileLabel(input.role, null);
+			const label = labels[index];
 			const tip = input.sha256 === null ? input.uri : input.uri + "\nSHA-256 " + input.sha256;
 			if (link !== null) {
 				link.title = tip;
@@ -1326,11 +1391,11 @@
 				item.appendChild(chip);
 			}
 			list.appendChild(item);
-		}
+		});
 		section.appendChild(list);
 		article.appendChild(section);
 	}
-	function renderCard(card, container, open = () => null) {
+	function renderCard(card, container, open = () => null, name = () => null) {
 		const article = document.createElement("article");
 		article.className = "evaluator-card";
 		const head = document.createElement("header");
@@ -1403,7 +1468,7 @@
 			if (card.scenarioSummary) addText(scenario, "scenario-summary", card.scenarioSummary);
 			article.appendChild(scenario);
 		}
-		renderEvaluatorEvidence(card.inputs, open, article);
+		renderEvaluatorEvidence(card.inputs, open, article, name);
 		container.appendChild(article);
 	}
 	var SVG_NS = "http://www.w3.org/2000/svg";
@@ -1486,6 +1551,12 @@
 			});
 			return listed ? artifactLink(entry, listed) : null;
 		};
+		const name = function(input) {
+			const listed = (run.artifacts || []).find(function(artifact) {
+				return artifact && (input.sha256 !== null && artifact.sha256 === input.sha256 || artifact.path === input.uri);
+			});
+			return listed ? artifactLabel(run, listed) : null;
+		};
 		let card = null;
 		for (const id of evaluator.artifacts || []) {
 			const artifact = files.artifactById(run, id);
@@ -1500,13 +1571,13 @@
 				problem = err.message;
 			}
 			const shown = evaluatorCard(evaluator, result);
-			renderCard(shown, body, open);
+			renderCard(shown, body, open, name);
 			if (problem) addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
 			if (card === null) card = shown;
 		}
 		if (card === null) {
 			card = evaluatorCard(evaluator, null);
-			renderCard(card, body, open);
+			renderCard(card, body, open, name);
 		}
 		return card;
 	}
@@ -1653,7 +1724,7 @@
 		if (omitted) addText(block, "trials-note", omitted);
 		return block;
 	}
-	async function loadTrialsBlock(entry, run, artifact) {
+	async function loadTrialsBlock(entry, run, artifact, namedElsewhere) {
 		let manifest = null;
 		let problem = null;
 		try {
@@ -1676,7 +1747,7 @@
 		if (section === null) {
 			const block = document.createElement("section");
 			block.className = "trials";
-			if (trialName) addText(block, "trials-name", trialName);
+			if (trialName && !namedElsewhere) addText(block, "trials-name", trialName);
 			addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
 			return {
 				block,
@@ -1684,7 +1755,7 @@
 			};
 		}
 		return {
-			block: renderTrialsBlock(section, card === null ? trialName : null),
+			block: renderTrialsBlock(section, namedElsewhere ? null : trialName),
 			card
 		};
 	}
@@ -1710,11 +1781,22 @@
 		tr.appendChild(td);
 		table.appendChild(tr);
 	}
-	function renderTrialCard(entry, card, hasFiles) {
+	function emptyTrialCard() {
+		return {
+			stem: null,
+			suffix: null,
+			outcome: null,
+			path: null,
+			file: null,
+			sha256: null
+		};
+	}
+	function renderTrialCard(entry, card, hasFiles, runName) {
+		const recorded = card.stem !== null || card.outcome !== null || card.path !== null || card.sha256 !== null;
 		const section = sectionCard(RUN_DETAILS_HEADING);
 		const table = document.createElement("table");
 		table.className = "meta-table";
-		const name = card.stem === null ? null : card.stem + (card.suffix ?? "");
+		const name = card.stem === null ? runName : card.stem + (card.suffix ?? "");
 		let nameNode = null;
 		if (name !== null) {
 			const wrap = document.createElement("span");
@@ -1734,6 +1816,10 @@
 			nameNode = wrap;
 		}
 		trialRow(table, "Trial name", nameNode);
+		if (!recorded) {
+			section.appendChild(table);
+			return section;
+		}
 		let outcome = null;
 		if (card.outcome !== null) {
 			const chip = document.createElement("span");
@@ -1830,10 +1916,11 @@
 		const blocks = [];
 		const digests = [];
 		const hasFiles = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+		const name = runTrialName(run);
 		for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
-			const loaded = await loadTrialsBlock(entry, run, artifact);
+			const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
 			if (loaded.card) {
-				details.push(renderTrialCard(entry, loaded.card, hasFiles));
+				details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
 				if (loaded.card.sha256 !== null) digests.push({
 					label: fileLabel("trial", null),
 					value: loaded.card.sha256
@@ -1841,6 +1928,7 @@
 			}
 			if (loaded.block) blocks.push(loaded.block);
 		}
+		if (details.length === 0 && name !== null) details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
 		const integrity = [];
 		for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
 			const rows = await loadIntegrityTrials(entry, artifact);
@@ -1941,6 +2029,7 @@
 		const trialName = run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
 		const scenario = trialName === null ? null : scenarioLabel(trialName);
 		title.textContent = scenario === null ? shownOpeningTitle(run, entry) : scenario.words;
+		if (trialName !== null) title.title = trialName;
 		who.appendChild(title);
 		who.appendChild(openingMeta(run && run.started_at, scenario === null ? null : scenario.chip, trialName === null ? null : trialNameParts(trialName).suffix));
 		head.appendChild(who);
@@ -1961,17 +2050,29 @@
 		for (const evaluator of run.evaluators || []) if (evaluator && typeof evaluator.id === "string") addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
 		const trials = await renderTrials(entry, run);
 		const seenDigests = /* @__PURE__ */ new Set();
+		const digestRows = [];
 		for (const artifact of files.findArtifacts(run)) if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
 			seenDigests.add(artifact.sha256);
-			const label = fileLabel(artifact.role || null, artifact.evaluator || null);
-			const row = shortIdNode(artifact.sha256, label + " digest");
-			row.title = artifact.path;
-			addRow(provenanceTable, label + " digest", row);
+			digestRows.push({
+				label: artifactLabel(run, artifact),
+				value: artifact.sha256,
+				path: artifact.path
+			});
 		}
 		for (const extra of trials.digests) if (!seenDigests.has(extra.value)) {
 			seenDigests.add(extra.value);
-			addRow(provenanceTable, extra.label + " digest", shortIdNode(extra.value, extra.label + " digest"));
+			digestRows.push({
+				label: extra.label,
+				value: extra.value,
+				path: null
+			});
 		}
+		const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+		digestRows.forEach(function(row, index) {
+			const node = shortIdNode(row.value, digestLabels[index]);
+			if (row.path !== null) node.title = row.path;
+			addRow(provenanceTable, digestLabels[index], node);
+		});
 		provenance.body.appendChild(provenanceTable);
 		const similar = await renderSimilarRuns(entry, run);
 		const filesCard = sectionCard("Files");
@@ -1982,7 +2083,7 @@
 			const item = document.createElement("li");
 			item.className = "file-item";
 			const link = artifactLink(entry, artifact);
-			link.textContent = fileLabel(artifact.role || null, artifact.evaluator || null);
+			link.textContent = artifactLabel(run, artifact);
 			link.title = artifact.path;
 			item.appendChild(link);
 			const kind = fileKind(typeof artifact.media_type === "string" ? artifact.media_type : null, artifact.path);

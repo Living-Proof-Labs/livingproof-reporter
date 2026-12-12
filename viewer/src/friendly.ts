@@ -186,3 +186,67 @@ export function relativeTime(iso: string, now: number): string | null {
   }
   return days < 14 ? String(days) + " days ago" : null;
 }
+
+export interface LabelledFile {
+  role: string | null;
+  evaluator: string | null;
+  path: string;
+}
+
+// Words in a stored file name that say nothing beyond the label itself.
+const PLAIN_WORDS = new Set(["observation", "observations", "manifest", "result", "results", "trial", "file", "data"]);
+
+function stemWords(path: string): string[] {
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  const dot = base.lastIndexOf(".");
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  return stem
+    .toLowerCase()
+    .split(/[-_.\s]+/)
+    .filter((word) => word !== "" && !PLAIN_WORDS.has(word));
+}
+
+// One label per file, unique within the list. A label that only one file has
+// stays as it is. Files that share a label get a word from their own stored
+// file name, such as "Robot observations (sim)", leaving words all of them
+// share aside; one of them may keep the plain label when its name adds no
+// word. If that still leaves two the same, they are numbered in list order:
+// "Robot observations 1", "Robot observations 2".
+export function uniqueFileLabels(items: readonly LabelledFile[]): string[] {
+  const base = items.map((item) => fileLabel(item.role, item.evaluator));
+  const out = [...base];
+  const groups = new Map<string, number[]>();
+  base.forEach((label, index) => groups.set(label, [...(groups.get(label) ?? []), index]));
+  for (const [label, indexes] of groups) {
+    if (indexes.length < 2) {
+      continue;
+    }
+    const words = indexes.map((index) => stemWords(items[index].path));
+    const shared = words.reduce((common, list) => common.filter((word) => list.includes(word)));
+    const extra = words.map((list) => list.filter((word) => !shared.includes(word)).join(" "));
+    const tried = extra.map((word) => (word === "" ? label : label + " (" + word + ")"));
+    const unique = new Set(tried).size === tried.length;
+    indexes.forEach((index, at) => {
+      out[index] = unique ? tried[at] : label + " " + String(at + 1);
+    });
+  }
+  return out;
+}
+
+// Number any repeats in a list of labels, keeping the first of each as it is
+// when it is the only one: ["A", "A", "B"] becomes ["A 1", "A 2", "B"].
+export function numberRepeats(labels: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const label of labels) {
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    if ((counts.get(label) ?? 0) < 2) {
+      return label;
+    }
+    const at = (seen.get(label) ?? 0) + 1;
+    seen.set(label, at);
+    return label + " " + String(at);
+  });
+}

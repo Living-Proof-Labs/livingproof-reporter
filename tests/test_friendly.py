@@ -127,3 +127,40 @@ def test_relative_time_is_only_offered_for_the_last_two_weeks():
     times = [[iso(now - day), now], [iso(now - 3 * day), now], [iso(now - 30 * day), now]]
     got = _run({"names": [], "times": times})["relative"]
     assert got == ["yesterday", "3 days ago", None]
+
+
+def _file(role: str, path: str, evaluator: str | None = None) -> dict:
+    return {"role": role, "evaluator": evaluator, "path": path}
+
+
+def test_two_files_of_one_kind_get_a_word_from_their_own_names():
+    files = [
+        _file("observation", "trials/t/observation/observations.mcap"),
+        _file("observation", "trials/t/observation/sim-observations.mcap"),
+        _file("evidence-manifest", "trials/t/evidence-manifest/manifest.json"),
+    ]
+    got = _run({"names": [], "unique": files})["unique"]
+    assert got == ["Robot observations", "Robot observations (sim)", "Evidence index"]
+
+
+def test_both_files_get_a_word_when_each_name_has_one():
+    files = [
+        _file("observation", "trials/t/observation/base-observations.mcap"),
+        _file("observation", "trials/t/observation/arm-observations.mcap"),
+    ]
+    got = _run({"names": [], "unique": files})["unique"]
+    assert got == ["Robot observations (base)", "Robot observations (arm)"]
+
+
+def test_files_whose_names_add_no_word_are_numbered():
+    files = [
+        _file("observation", "a/observations.mcap"),
+        _file("observation", "b/observations.mcap"),
+    ]
+    got = _run({"names": [], "unique": files})["unique"]
+    assert got == ["Robot observations 1", "Robot observations 2"]
+
+
+def test_repeated_labels_are_numbered_and_lone_ones_left_alone():
+    got = _run({"names": [], "numbered": ["A", "B", "A"]})["numbered"]
+    assert got == ["A 1", "B", "A 2"]

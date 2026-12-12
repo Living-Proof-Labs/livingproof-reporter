@@ -4,7 +4,18 @@
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact, type EvaluatorInput } from "./cards";
 import { safeMarkIcon } from "./icon";
-import { fileKind, fileLabel, relativeTime, runDates, scenarioLabel, scenarioText, shortHex, type RunDate } from "./friendly";
+import {
+  fileKind,
+  fileLabel,
+  numberRepeats,
+  relativeTime,
+  runDates,
+  scenarioLabel,
+  scenarioText,
+  shortHex,
+  uniqueFileLabels,
+  type RunDate,
+} from "./friendly";
 import { observationRows } from "./evidence";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
@@ -334,12 +345,48 @@ function renderFactGroup(heading: string, rows: EvaluatorFact[], article: HTMLEl
   article.appendChild(section);
 }
 
+// Each saved file's label in words, unique within the run. The Files list,
+// Provenance and the evaluator Evidence lists all use the same label for the
+// same file, so a reader can match them up.
+const runLabelCache = new WeakMap<object, Map<string, string>>();
+
+function runFileLabels(run: any): Map<string, string> {
+  const known = run && typeof run === "object" ? runLabelCache.get(run) : undefined;
+  if (known !== undefined) {
+    return known;
+  }
+  const artifacts = files.findArtifacts(run);
+  const labels = uniqueFileLabels(
+    artifacts.map((artifact: any) => ({
+      role: artifact.role || null,
+      evaluator: artifact.evaluator || null,
+      path: artifact.path,
+    })),
+  );
+  const map = new Map<string, string>();
+  artifacts.forEach((artifact: any, index: number) => map.set(artifact.path, labels[index]));
+  if (run && typeof run === "object") {
+    runLabelCache.set(run, map);
+  }
+  return map;
+}
+
+function artifactLabel(run: any, artifact: any): string {
+  return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+}
+
+// The run's stored trial name, or null.
+function runTrialName(run: any): string | null {
+  return run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
+}
+
 // What the evaluator read, as it names it. A file the run lists with the same
 // digest links to the run's own copy. Anything else stays as plain stored text.
 function renderEvaluatorEvidence(
   inputs: EvaluatorInput[],
   open: (input: EvaluatorInput) => HTMLAnchorElement | null,
   article: HTMLElement,
+  name: (input: EvaluatorInput) => string | null = () => null,
 ): void {
   if (inputs.length === 0) {
     return;
@@ -351,10 +398,15 @@ function renderEvaluatorEvidence(
   section.appendChild(heading);
   const list = document.createElement("ul");
   list.className = "evidence-list";
-  for (const input of inputs) {
+  // A file the run lists keeps its run label; any other input is named by its
+  // role, numbered when two share one.
+  const labels = numberRepeats(
+    inputs.map((input) => name(input) ?? fileLabel(input.role, null)),
+  );
+  inputs.forEach(function (input, index) {
     const item = document.createElement("li");
     const link = open(input);
-    const label = fileLabel(input.role, null);
+    const label = labels[index];
     const tip = input.sha256 === null ? input.uri : input.uri + "\nSHA-256 " + input.sha256;
     if (link !== null) {
       link.title = tip;
@@ -374,7 +426,7 @@ function renderEvaluatorEvidence(
       item.appendChild(chip);
     }
     list.appendChild(item);
-  }
+  });
   section.appendChild(list);
   article.appendChild(section);
 }
@@ -383,6 +435,7 @@ function renderCard(
   card: EvaluatorCard,
   container: HTMLElement,
   open: (input: EvaluatorInput) => HTMLAnchorElement | null = () => null,
+  name: (input: EvaluatorInput) => string | null = () => null,
 ): void {
   const article = document.createElement("article");
   article.className = "evaluator-card";
@@ -468,7 +521,7 @@ function renderCard(
     }
     article.appendChild(scenario);
   }
-  renderEvaluatorEvidence(card.inputs, open, article);
+  renderEvaluatorEvidence(card.inputs, open, article, name);
   container.appendChild(article);
 }
 
@@ -589,6 +642,14 @@ async function fillEvaluatorPanel(
     });
     return listed ? artifactLink(entry, listed) : null;
   };
+  // The same file under the same label as in Files: matched by digest, else
+  // by the stored path.
+  const name = function (input: EvaluatorInput): string | null {
+    const listed = (run.artifacts || []).find(function (artifact: any) {
+      return artifact && ((input.sha256 !== null && artifact.sha256 === input.sha256) || artifact.path === input.uri);
+    });
+    return listed ? artifactLabel(run, listed) : null;
+  };
   let card: EvaluatorCard | null = null;
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
@@ -607,7 +668,7 @@ async function fillEvaluatorPanel(
       problem = (err as Error).message;
     }
     const shown = evaluatorCard(evaluator, result);
-    renderCard(shown, body, open);
+    renderCard(shown, body, open, name);
     if (problem) {
       addText(body, "evaluator-error", "Could not load the evaluator result: " + problem);
     }
@@ -617,7 +678,7 @@ async function fillEvaluatorPanel(
   }
   if (card === null) {
     card = evaluatorCard(evaluator, null);
-    renderCard(card, body, open);
+    renderCard(card, body, open, name);
   }
   return card;
 }
@@ -815,7 +876,7 @@ interface TrialsLoad {
   card: TrialCard | null;
 }
 
-async function loadTrialsBlock(entry: any, run: any, artifact: any): Promise<TrialsLoad> {
+async function loadTrialsBlock(entry: any, run: any, artifact: any, namedElsewhere: boolean): Promise<TrialsLoad> {
   let manifest: unknown = null;
   let problem: string | null = null;
   try {
@@ -835,18 +896,20 @@ async function loadTrialsBlock(entry: any, run: any, artifact: any): Promise<Tri
   if (section === null && problem === null) {
     return { block: null, card: card };
   }
+  // The Run details card writes the run's trial name. The block repeats it
+  // only when the run itself stores no name.
   const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
   if (section === null) {
     const block = document.createElement("section");
     block.className = "trials";
-    if (trialName) {
+    if (trialName && !namedElsewhere) {
       addText(block, "trials-name", trialName);
     }
     addText(block, "evaluator-error", "Could not load the evidence manifest: " + problem);
     return { block: block, card: null };
   }
   // The run's Run details card already writes the trial name once.
-  return { block: renderTrialsBlock(section, card === null ? trialName : null), card: card };
+  return { block: renderTrialsBlock(section, namedElsewhere ? null : trialName), card: card };
 }
 
 function trialRow(table: HTMLTableElement, label: string, value: Node | null, note?: string): void {
@@ -879,11 +942,16 @@ function trialRow(table: HTMLTableElement, label: string, value: Node | null, no
 // neutral chip: no badge class, no pass/fail colour, no reading of it. A
 // missing key says "Not stored". The repeat suffix is the pill inside the
 // whole name, with no second line under it.
-function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean): HTMLElement {
+function emptyTrialCard(): TrialCard {
+  return { stem: null, suffix: null, outcome: null, path: null, file: null, sha256: null };
+}
+
+function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean, runName: string | null): HTMLElement {
+  const recorded = card.stem !== null || card.outcome !== null || card.path !== null || card.sha256 !== null;
   const section = sectionCard(RUN_DETAILS_HEADING);
   const table = document.createElement("table");
   table.className = "meta-table";
-  const name = card.stem === null ? null : card.stem + (card.suffix ?? "");
+  const name = card.stem === null ? runName : card.stem + (card.suffix ?? "");
   // The one place the whole trial name is written out. Everything else on
   // the page says the scenario in words. The suffix chip and the copy button
   // stay together so the button never wraps alone.
@@ -906,6 +974,12 @@ function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean): HTMLEl
     nameNode = wrap;
   }
   trialRow(table, "Trial name", nameNode);
+  // With no trial record there is nothing more to say than the name: no
+  // "Not stored" rows for a record the run never had.
+  if (!recorded) {
+    section.appendChild(table);
+    return section;
+  }
   let outcome: Node | null = null;
   if (card.outcome !== null) {
     const chip = document.createElement("span");
@@ -1027,10 +1101,11 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   const blocks: HTMLElement[] = [];
   const digests: { label: string; value: string }[] = [];
   const hasFiles = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+  const name = runTrialName(run);
   for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
-    const loaded = await loadTrialsBlock(entry, run, artifact);
+    const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
     if (loaded.card) {
-      details.push(renderTrialCard(entry, loaded.card, hasFiles));
+      details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
       if (loaded.card.sha256 !== null) {
         digests.push({ label: fileLabel("trial", null), value: loaded.card.sha256 });
       }
@@ -1038,6 +1113,11 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
     if (loaded.block) {
       blocks.push(loaded.block);
     }
+  }
+  // A run with no trial record still names its trial once, in the same place
+  // as every other run: a Run details card holding only the trial name.
+  if (details.length === 0 && name !== null) {
+    details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
   }
   const integrity: HTMLElement[] = [];
   for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
@@ -1157,6 +1237,9 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   const trialName = run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
   const scenario = trialName === null ? null : scenarioLabel(trialName);
   title.textContent = scenario === null ? shownOpeningTitle(run, entry) : scenario.words;
+  if (trialName !== null) {
+    title.title = trialName;
+  }
   who.appendChild(title);
   who.appendChild(
     openingMeta(run && run.started_at, scenario === null ? null : scenario.chip, trialName === null ? null : trialNameParts(trialName).suffix),
@@ -1190,22 +1273,30 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   const trials = await renderTrials(entry, run);
   // Every stored file digest lives here: eight characters, the whole value
   // behind the copy button and in the tooltip.
+  // Labels are unique within the run, and numbered again here in case a
+  // trial-record digest shares a label with a listed file.
   const seenDigests = new Set<string>();
+  const digestRows: { label: string; value: string; path: string | null }[] = [];
   for (const artifact of files.findArtifacts(run)) {
     if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
       seenDigests.add(artifact.sha256);
-      const label = fileLabel(artifact.role || null, artifact.evaluator || null);
-      const row = shortIdNode(artifact.sha256, label + " digest");
-      row.title = artifact.path;
-      addRow(provenanceTable, label + " digest", row);
+      digestRows.push({ label: artifactLabel(run, artifact), value: artifact.sha256, path: artifact.path });
     }
   }
   for (const extra of trials.digests) {
     if (!seenDigests.has(extra.value)) {
       seenDigests.add(extra.value);
-      addRow(provenanceTable, extra.label + " digest", shortIdNode(extra.value, extra.label + " digest"));
+      digestRows.push({ label: extra.label, value: extra.value, path: null });
     }
   }
+  const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+  digestRows.forEach(function (row, index) {
+    const node = shortIdNode(row.value, digestLabels[index]);
+    if (row.path !== null) {
+      node.title = row.path;
+    }
+    addRow(provenanceTable, digestLabels[index], node);
+  });
   provenance.body.appendChild(provenanceTable);
 
   const similar = await renderSimilarRuns(entry, run);
@@ -1220,7 +1311,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     const item = document.createElement("li");
     item.className = "file-item";
     const link = artifactLink(entry, artifact);
-    link.textContent = fileLabel(artifact.role || null, artifact.evaluator || null);
+    link.textContent = artifactLabel(run, artifact);
     link.title = artifact.path;
     item.appendChild(link);
     const kind = fileKind(typeof artifact.media_type === "string" ? artifact.media_type : null, artifact.path);
