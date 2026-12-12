@@ -292,7 +292,8 @@ export function mountView(options: {
       if (message.type === "rendered" && body.dataset.view === "loading") {
         window.clearTimeout(timer);
         body.dataset.view = "ready";
-        fields.open = false;
+        // Printing keeps every stored field open.
+        fields.open = document.documentElement.dataset.printExpanded === "true";
       }
     } else if (message.type === "read") {
       const file = options.files.find((item) => item.path === message.path);

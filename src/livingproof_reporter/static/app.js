@@ -1112,7 +1112,7 @@
 				if (message.type === "rendered" && body.dataset.view === "loading") {
 					window.clearTimeout(timer);
 					body.dataset.view = "ready";
-					fields.open = false;
+					fields.open = document.documentElement.dataset.printExpanded === "true";
 				}
 			} else if (message.type === "read") {
 				const file = options.files.find((item) => item.path === message.path);
@@ -2284,7 +2284,12 @@
 		} else {
 			const holder = document.createElement("span");
 			const rel = shown.shown.datetime === null ? null : relativeTime(shown.shown.datetime, Date.now());
-			if (rel !== null) holder.appendChild(document.createTextNode(rel + " · "));
+			if (rel !== null) {
+				const relNode = document.createElement("span");
+				relNode.className = "run-relative";
+				relNode.textContent = rel + " · ";
+				holder.appendChild(relNode);
+			}
 			appendStoredTime(holder, shown.shown.text, shown.shown.datetime);
 			parts.push(holder);
 		}
@@ -2316,6 +2321,13 @@
 		addText(verdict, "verdict-label", "Run verdict");
 		verdict.appendChild(badge(run && run.verdict));
 		head.appendChild(verdict);
+		if (typeof entry.id === "string" && entry.id !== "") {
+			const printable = document.createElement("a");
+			printable.className = "printable-link";
+			printable.href = "print/" + encodeURIComponent(entry.id) + "/";
+			printable.textContent = "Printable version";
+			verdict.appendChild(printable);
+		}
 		summary.appendChild(head);
 		await renderEvaluators(entry, run, summary);
 		const provenance = collapsedCard("Provenance", "provenance");
@@ -2391,6 +2403,30 @@
 			if (key === "summary" && !switchEl.hidden) detailEl.appendChild(switchEl);
 		}
 	}
+	function expandForPrint() {
+		document.documentElement.dataset.printExpanded = "true";
+		for (const details of detailEl.querySelectorAll("details")) {
+			details.removeAttribute("name");
+			details.open = true;
+		}
+		for (const panel of detailEl.querySelectorAll(".eval-tabpanel")) panel.hidden = false;
+		for (const el of detailEl.querySelectorAll(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title]")) {
+			if (el.nextElementSibling?.classList.contains("print-path")) continue;
+			const path = document.createElement("span");
+			path.className = "print-only print-path";
+			path.textContent = el.title.split("\n")[0];
+			el.after(path);
+		}
+		for (const el of detailEl.querySelectorAll(".short-id .stored-id[title]:not(.print-full)")) {
+			if (el.nextElementSibling?.classList.contains("print-full")) continue;
+			const full = document.createElement("span");
+			full.className = "print-only stored-id print-full";
+			full.textContent = el.title;
+			el.after(full);
+		}
+		for (const link of detailEl.querySelectorAll("a[href]")) if (!(link.getAttribute("href") || "").startsWith("#") && !link.nextElementSibling?.classList.contains("print-path")) link.dataset.printUrl = link.href;
+	}
+	window.addEventListener("beforeprint", expandForPrint);
 	async function loadRun(entry, button) {
 		for (const btn of listEl.querySelectorAll(".run-button")) btn.removeAttribute("aria-current");
 		if (button !== null) button.setAttribute("aria-current", "true");
@@ -2408,6 +2444,8 @@
 			const problem = files.formatProblem(await loadSchema(), run);
 			if (problem) throw new Error(problem);
 			await renderRunDetail(entry, run, stored);
+			if (window.matchMedia("print").matches) expandForPrint();
+			document.documentElement.dataset.runReady = String(entry.id);
 		} catch (err) {
 			showDetailMessage("Failed to load run: " + err.message);
 		}
@@ -2689,9 +2727,15 @@
 				link.className = "view-report";
 				link.href = runHref(run.id);
 				link.textContent = "View report";
+				const printable = document.createElement("a");
+				printable.className = "printable-link history-printable";
+				printable.href = "print/" + encodeURIComponent(run.id) + "/";
+				printable.textContent = "Printable";
 				const dated = run.trial === null ? void 0 : datesFor(run.trial).get(run.id);
 				link.setAttribute("aria-label", "View report: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
 				row.appendChild(link);
+				printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
+				row.appendChild(printable);
 				list.appendChild(row);
 			}
 			container.appendChild(list);

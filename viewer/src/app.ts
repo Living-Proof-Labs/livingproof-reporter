@@ -1254,7 +1254,11 @@ function openingMeta(startedAt: unknown, chipText: string | null, suffix: string
     const holder = document.createElement("span");
     const rel = shown.shown.datetime === null ? null : relativeTime(shown.shown.datetime, Date.now());
     if (rel !== null) {
-      holder.appendChild(document.createTextNode(rel + " \u00b7 "));
+      // Relative time goes stale on paper and in a saved page; print hides it.
+      const relNode = document.createElement("span");
+      relNode.className = "run-relative";
+      relNode.textContent = rel + " \u00b7 ";
+      holder.appendChild(relNode);
     }
     appendStoredTime(holder, shown.shown.text, shown.shown.datetime);
     parts.push(holder);
@@ -1294,6 +1298,13 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addText(verdict, "verdict-label", "Run verdict");
   verdict.appendChild(badge(run && run.verdict));
   head.appendChild(verdict);
+  if (typeof entry.id === "string" && entry.id !== "") {
+    const printable = document.createElement("a");
+    printable.className = "printable-link";
+    printable.href = "print/" + encodeURIComponent(entry.id) + "/";
+    printable.textContent = "Printable version";
+    verdict.appendChild(printable);
+  }
   summary.appendChild(head);
   await renderEvaluators(entry, run, summary);
 
@@ -1393,6 +1404,49 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   }
 }
 
+// Print layout: nobody will click, so everything collapsed opens, the
+// evaluator panels all show, and what only a tooltip says (file paths, whole
+// digests) is written out as print-only text. Print CSS hides the controls.
+// The build-time prerender runs this too, so the saved page holds the text.
+function expandForPrint(): void {
+  // Safe to run again (a view that reports late closes its fields).
+  document.documentElement.dataset.printExpanded = "true";
+  for (const details of detailEl.querySelectorAll("details")) {
+    details.removeAttribute("name");
+    details.open = true;
+  }
+  for (const panel of detailEl.querySelectorAll<HTMLElement>(".eval-tabpanel")) {
+    panel.hidden = false;
+  }
+  for (const el of detailEl.querySelectorAll<HTMLElement>(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title]")) {
+    if (el.nextElementSibling?.classList.contains("print-path")) {
+      continue;
+    }
+    const path = document.createElement("span");
+    path.className = "print-only print-path";
+    path.textContent = el.title.split("\n")[0];
+    el.after(path);
+  }
+  for (const el of detailEl.querySelectorAll<HTMLElement>(".short-id .stored-id[title]:not(.print-full)")) {
+    if (el.nextElementSibling?.classList.contains("print-full")) {
+      continue;
+    }
+    const full = document.createElement("span");
+    full.className = "print-only stored-id print-full";
+    full.textContent = el.title;
+    el.after(full);
+  }
+  for (const link of detailEl.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const href = link.getAttribute("href") || "";
+    // In-report files already print their stored path; external links print their URL.
+    if (!href.startsWith("#") && !link.nextElementSibling?.classList.contains("print-path")) {
+      link.dataset.printUrl = link.href;
+    }
+  }
+}
+
+window.addEventListener("beforeprint", expandForPrint);
+
 async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
     btn.removeAttribute("aria-current");
@@ -1418,6 +1472,11 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
       throw new Error(problem);
     }
     await renderRunDetail(entry, run, stored);
+    if (window.matchMedia("print").matches) {
+      expandForPrint();
+    }
+    // A signal for the build-time prerender: this run's page is drawn.
+    document.documentElement.dataset.runReady = String(entry.id);
   } catch (err) {
     showDetailMessage("Failed to load run: " + (err as Error).message);
   }
@@ -1762,12 +1821,18 @@ function renderRunRows(container: HTMLElement, runs: HistoryRun[], data: History
       link.className = "view-report";
       link.href = runHref(run.id);
       link.textContent = "View report";
+      const printable = document.createElement("a");
+      printable.className = "printable-link history-printable";
+      printable.href = "print/" + encodeURIComponent(run.id) + "/";
+      printable.textContent = "Printable";
       const dated = run.trial === null ? undefined : datesFor(run.trial).get(run.id);
       link.setAttribute(
         "aria-label",
         "View report: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""),
       );
       row.appendChild(link);
+      printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
+      row.appendChild(printable);
       list.appendChild(row);
     }
     container.appendChild(list);
