@@ -190,8 +190,6 @@ Each open question from the first draft, and how it is settled.
   `allow-popups-to-escape-sandbox`, because a link that opens in a sandboxed tab
   would load its target sandboxed and mostly broken. Top navigation, same
   origin, forms and modals stay off, so a view still cannot read or change the
-  report. The cost: a view can open any web address in a new tab, on a click.
-  A reporter-run allow-list would be narrower, and can be added later without
-  changing messages, if needed.
+  report. A view can open any web address in a new tab, on a click.
 - **Page address for the view.** `page_url` and the `page` message, as above,
   with web addresses only.
