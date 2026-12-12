@@ -64,7 +64,8 @@ def test_the_full_lossless_report_starts_collapsed():
         assert 'className = "card lossless"' in body
         assert 'textContent = "Full lossless report"' in body
         assert 'className = "lossless-path"' in body
-        assert "textContent = manifestPath" in body
+        assert 'textContent = "Saved as run.json"' in body
+        assert "title = manifestPath" in body
         assert 'className = "lossless-json"' in body
         assert "textContent = stored" in body
         assert "keydown" not in body

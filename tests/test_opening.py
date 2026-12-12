@@ -135,7 +135,7 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'className = "run-title"' in detail
         assert 'textContent = "Time not recorded"' in text
         assert 'className = "run-time is-missing"' in text
-        assert "openingTimeLine(run && run.started_at)" in detail
+        assert "openingMeta(run && run.started_at" in detail
         # The evaluator row is inside Summary, not a card of its own.
         assert detail.index('sectionCard("Summary")') < detail.index("renderEvaluators")
         assert 'sectionCard("Evaluators")' not in detail

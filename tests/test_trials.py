@@ -354,7 +354,7 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
         assert "badge(" not in renderer
         assert "textContent" in renderer
         trials = text[
-            text.index("async function renderTrials") : text.index("function renderEvidence")
+            text.index("async function renderTrials") : text.index("function renderStoredReport")
         ]
         assert 'role: "evidence-manifest"' in trials
         assert 'role: "evaluator-result"' in trials
