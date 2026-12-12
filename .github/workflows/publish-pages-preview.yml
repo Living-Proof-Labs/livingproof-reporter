@@ -34,7 +34,6 @@ jobs:
       pull-requests: read
     outputs:
       source-sha: ${{ steps.source.outputs.sha }}
-      evaluator-gallery: ${{ steps.provenance.outputs.evaluator-gallery }}
     steps:
       - name: Resolve the exact same-repository pull request head
         id: source
@@ -44,16 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
-          sha=$(jq -r 'select(.state == "open" and .base.repo.id == .head.repo.id) | .head.sha' <<< "$pr")
-          branch=$(jq -er '.head.ref' <<< "$pr")
-          git check-ref-format "refs/heads/$branch"
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq \
+            'select(.state == "open" and .base.repo.id == .head.repo.id) | [.head.sha, .head.ref] | @tsv')
+          IFS=$'\t' read -r sha branch <<< "$source"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
             echo "::error::Select an open pull request from a branch in this repository."
             exit 1
           }
-          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-          printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
+          git check-ref-format "refs/heads/$branch"
+          printf 'sha=%s\nbranch=%s\n' "$sha" "$branch" >> "$GITHUB_OUTPUT"
           printf 'Building Reporter PR #%s at `%s`.\n' "$PR_NUMBER" "$sha" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -64,52 +62,23 @@ jobs:
         with:
           mode: preview
           source-commit: ${{ steps.source.outputs.sha }}
-      - name: Label the Pages preview with its source
-        id: provenance
+      - name: Show the preview branch on Version and source
         env:
-          PREVIEW_PR: ${{ inputs.pull_request }}
           PREVIEW_BRANCH: ${{ steps.source.outputs.branch }}
-          PREVIEW_SHA: ${{ steps.source.outputs.sha }}
         run: |
           python3 - <<'PYTHON'
-          import html
-          import json
-          import os
-          import re
+          import html, os
           from pathlib import Path
 
-          site = Path("artifacts/manual/html")
-          pr = os.environ["PREVIEW_PR"]
-          branch = os.environ["PREVIEW_BRANCH"]
-          sha = os.environ["PREVIEW_SHA"]
-          if not re.fullmatch(r"[1-9][0-9]*", pr) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-              raise SystemExit("Invalid preview source")
-          pr_url = f"https://github.com/Living-Proof-Labs/livingproof-reporter/pull/{pr}"
-          banner = (
-              '<p id="reporter-pages-preview"><strong>Preview</strong> · '
-              f'<a href="{pr_url}">PR #{pr}</a> · '
-              f'<code>{html.escape(branch)}</code> · <code>{sha[:7]}</code>'
-              '</p>'
-          )
-          if any(path.is_symlink() for path in site.rglob("*")):
-              raise SystemExit("Refusing to label a Pages tree with symbolic links")
-          version_pages = [path for path in (site / "version.html", site / "version/index.html")
-                           if path.is_file()]
-          if not version_pages:
-              raise SystemExit("Missing Version and source page")
-          for path in [site / "index.html", *version_pages, *site.glob("gallery/*/index.html")]:
-              page = path.read_text(encoding="utf-8")
-              heading = re.search(r"</h1\s*>", page, re.IGNORECASE)
-              if not heading:
-                  raise SystemExit(f"Missing page title in {path}")
-              position = heading.end()
-              path.write_text(page[:position] + "\n" + banner + page[position:], encoding="utf-8")
-          record = {"edition": "preview", "pull_request": int(pr), "pr_url": pr_url,
-                    "source_branch": branch, "source_commit": sha}
-          (site / "preview.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-          gallery = (site / "gallery/evaluator-views/index.html").is_file()
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print(f"evaluator-gallery={str(gallery).lower()}", file=output)
+          page = Path("artifacts/manual/html/version.html")
+          if page.is_symlink() or not page.is_file():
+              raise SystemExit("Missing regular Version and source page")
+          source = page.read_text(encoding="utf-8")
+          branch = html.escape(os.environ["PREVIEW_BRANCH"])
+          if "</h1>" not in source:
+              raise SystemExit("Missing Version and source heading")
+          page.write_text(source.replace("</h1>", f"</h1><p>Preview branch: <code>{branch}</code></p>", 1),
+                          encoding="utf-8")
           PYTHON
       - name: Package the preview site for Pages
         run: |
@@ -153,11 +122,6 @@ jobs:
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           SOURCE_SHA: ${{ needs.build-preview.outputs.source-sha }}
-          EVALUATOR_GALLERY: ${{ needs.build-preview.outputs.evaluator-gallery }}
         run: |
           printf 'Published preview revision `%s` to [Reporter Pages](%s).\n' \
             "$SOURCE_SHA" "$PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$EVALUATOR_GALLERY" == 'true' ]]; then
-            printf '\n[Open the evaluator gallery](%s/gallery/evaluator-views/)\n' \
-              "${PAGE_URL%/}" >> "$GITHUB_STEP_SUMMARY"
-          fi
