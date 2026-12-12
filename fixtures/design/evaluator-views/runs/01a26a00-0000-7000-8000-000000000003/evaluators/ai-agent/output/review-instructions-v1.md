@@ -31,24 +31,66 @@ Files labeled **Borrowed** are examples from another run. You can inspect them
 to practice reading binary media, but do not use them to judge this run.
 The evidence manifest names their source.
 
-## Connect if needed
+## Connect ChatGPT to GitHub
 
-Public evidence can be discussed without a connection. If a GitHub artifact is
-needed and the GitHub Actions connection is missing or read-only, explain which
-capability is missing. For ChatGPT, guide the human to select their approved
-GitHub Actions app, connect their own GitHub account, and authorize the report's
-repository. Never ask the human to paste a credential into chat. If a provider
-cannot access an artifact, say so rather than guessing what it contains.
+Start the review without a connection. If the reviewer wants to submit, look
+for **Testing MCP Actions - Personal** in the current chat. If it is missing or
+disabled, ask Aaron to open the
+[personal plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b1b5cd91edc81919752e5c4bc8253f9),
+install or enable it if offered, connect GitHub as `aroller`, and select the
+app in this chat. Only Aaron's account can use this fixture's plugin. Never
+ask for a token or password in chat.
 
-## Draft the human's evaluation
+Use the plugin's `actions_list` with `method: list_workflows`, owner
+`Living-Proof-Labs`, and repo `livingproof-evaluator-mcp`. Find the active
+**Receive a review submission** workflow. Verify its path is
+`.github/workflows/practice-review.yml` (ID `449249770`).
+[Open the workflow on main](https://github.com/Living-Proof-Labs/livingproof-evaluator-mcp/blob/main/.github/workflows/practice-review.yml).
+Check that `actions_run_trigger` is available too. Listing proves read access,
+not write access. The connected GitHub account needs repository write access
+and dispatch permission; this intake accepts only `aroller`. If setup or
+permissions fail, explain what is missing and keep the draft. Do not use a
+different account, repository, or tool as a fallback.
 
-Help the reviewer choose Pass, Fail, or Advisory and explain why. Distinguish
-evidence the reviewer inspected from evidence the assistant inspected. If the
-reviewer wants to include a chart or image, show it in the draft and explain what
-it demonstrates. Keep the original run and verdict intact.
+## Agree on the human's evaluation
 
-This gallery run has no submission destination. Mark the draft **Not submitted**.
-For a report with a configured submission destination, show the human the exact
-destination, run ID, verdict, text and attachments before asking them to approve
-that exact submission. Connecting an account is not approval to submit. Ask again
-if the payload or destination changes. Never submit automatically.
+Discuss the evidence with the reviewer. Separate what the human saw from what
+the assistant inspected, and explain disagreements or missing evidence. Agree
+on the rationale together and let the human choose the verdict. The assistant
+helps assess and draft; the resulting submission represents the human, not a
+separate AI evaluator or a replacement for the run's recorded verdict.
+
+## Confirm and submit
+
+This fixture sends to the MCP evaluator's test repository, not the Reporter
+repository serving this page. GitHub records who dispatched it and stores the
+exact submitted fields in `submitted-payload.json` under
+`submitted-payload-<GitHub Actions run ID>` for 14 days. Treat the rationale
+as public; include no secrets or private text. The intended product shows the
+human's evaluation to anyone who can see the report. **This fixture records a
+receipt in GitHub Actions only.** It does not update the gallery, publish to
+customer history, or accept uploaded files. Summarize useful observations in
+the rationale; do not send raw recordings or attachments.
+
+Prepare exactly four string inputs:
+
+| Input | Value |
+| --- | --- |
+| `run_id` | Use the exact lowercase UUIDv7 from `run.json`. For this fixture it is `01a26a00-0000-7000-8000-000000000003`. Stop if it does not match. |
+| `request_id` | Generate one correlation ID for this submission. Use 1–128 ASCII letters, digits, or `.`, `_`, `:`, `-`, starting with a letter or digit. |
+| `verdict` | The human's choice: `PASS`, `FAIL`, or `ADVISORY`. |
+| `rationale` | The agreed explanation, nonempty and at most 2,000 characters. |
+
+Show the recipient repository, workflow, branch `main`, and all four exact
+values before asking for explicit approval to submit. Opening the report,
+connecting the app, or agreeing on a verdict is not approval. Ask again if
+anything changes. No approval means **Not submitted**.
+
+Only after approval, call the selected plugin's `actions_run_trigger` once
+with `method: run_workflow`, `owner: Living-Proof-Labs`,
+`repo: livingproof-evaluator-mcp`, `workflow_id: practice-review.yml`,
+`ref: main`, and the four approved values in `inputs`. Do not run any other
+workflow. Use `actions_list` to find the resulting workflow dispatch and
+its receipt artifact. Share the verified run link and distinguish queued
+from recorded. If the dispatch response is ambiguous, check runs and the
+receipt before retrying; never automatically send a second submission.
