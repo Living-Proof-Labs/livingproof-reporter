@@ -97,6 +97,7 @@ def _write_run(
     hallway_run: dict,
     manifest_template: dict,
     observation: Path,
+    video: Path | None = None,
 ) -> None:
     trial = spec["trial"]
     started_at = spec["started_at"]
@@ -129,6 +130,9 @@ def _write_run(
         artifacts.append(writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial))
         artifacts.append(writer.add_file(tmp / "trial.json", "trial", trial=trial, dest=trial_path))
         artifacts.append(writer.add_file(observation, "observation", trial=trial))
+        if video is not None:
+            # The path Results' default layout gives role video: trials/<trial>/video/<name>.
+            artifacts.append(writer.add_file(video, "video", trial=trial))
         for evaluator in spec["evaluators"]:
             stored_id = evaluator["id"]
             verdict = evaluator["verdict"]
@@ -171,6 +175,13 @@ def _write_run(
         raise RuntimeError(f"Run {spec['id']} stored no evaluators.")
 
 
+def _sample_video(spec: dict) -> Path | None:
+    """The sample screencast of a run the catalog marks `video`, named like the trial."""
+    if not spec.get("video"):
+        return None
+    return HERE / "media" / f"{spec['trial']}.webm"
+
+
 def generate(dest: Path) -> None:
     """Write runs/ and a derived index.json under dest."""
     dest = Path(dest)
@@ -203,6 +214,7 @@ def generate(dest: Path) -> None:
             hallway_run=hallway_run,
             manifest_template=manifest_template,
             observation=observation,
+            video=_sample_video(spec),
         )
     rebuild_index(dest)
 

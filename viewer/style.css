@@ -1821,3 +1821,27 @@ a.sim-tile:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The trial screencast, first in Run details. The frame keeps the stored
+   4:3 until the file's own size is read, so the card does not jump. */
+.trial-video {
+  margin: 0 0 1rem;
+}
+
+.trial-video video {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.trial-video figcaption {
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}

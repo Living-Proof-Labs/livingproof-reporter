@@ -5,6 +5,7 @@
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact, type EvaluatorInput } from "./cards";
 import { safeMarkIcon } from "./icon";
 import { observationRows } from "./evidence";
+import { trialVideos, videoFacts, type TrialVideo } from "./video";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -910,6 +911,64 @@ async function loadIntegrityTrials(entry: any, artifact: any): Promise<Integrity
   }
 }
 
+// The trial screencast the run stores (role "video"), as the first thing in
+// Run details. The file name, its stored media type and, once the browser has
+// read the file's metadata, its length and size are the caption. The player is
+// the browser's own, so it is keyboard operable; if it cannot play the file
+// the link is the fallback.
+function renderTrialVideo(entry: any, video: TrialVideo): HTMLElement {
+  const url = files.artifactUrl(entry, video);
+  const figure = document.createElement("figure");
+  figure.className = "trial-video";
+  const player = document.createElement("video");
+  player.controls = true;
+  player.preload = "metadata";
+  player.setAttribute("playsinline", "");
+  player.setAttribute("aria-label", "Screencast of " + (video.trial ?? video.name));
+  player.src = url;
+  const fallback = document.createElement("a");
+  fallback.href = url;
+  fallback.textContent = "Open the video file " + video.name;
+  player.appendChild(fallback);
+  figure.appendChild(player);
+  const caption = document.createElement("figcaption");
+  const link = document.createElement("a");
+  link.href = url;
+  link.textContent = video.name;
+  caption.appendChild(link);
+  if (video.mediaType !== null) {
+    caption.appendChild(document.createTextNode(" \u00b7 " + video.mediaType));
+  }
+  const facts = document.createElement("span");
+  caption.appendChild(facts);
+  player.addEventListener("loadedmetadata", function () {
+    const text = videoFacts(player.duration, player.videoWidth, player.videoHeight);
+    facts.textContent = text === null ? "" : " \u00b7 " + text;
+    if (player.videoWidth > 0 && player.videoHeight > 0) {
+      player.style.aspectRatio = String(player.videoWidth) + " / " + String(player.videoHeight);
+    }
+  });
+  figure.appendChild(caption);
+  return figure;
+}
+
+// The video goes inside the Run details card. A run with a video and no trial
+// record still gets a Run details card, holding only the video.
+function addTrialVideos(entry: any, run: any, details: HTMLElement[]): void {
+  const videos = trialVideos(files.findArtifacts(run, { role: "video" }));
+  if (videos.length === 0) {
+    return;
+  }
+  if (details.length === 0) {
+    details.push(sectionCard(RUN_DETAILS_HEADING));
+  }
+  const heading = details[0].querySelector("h2");
+  const after: ChildNode | null = heading === null ? null : heading.nextSibling;
+  for (const video of videos) {
+    details[0].insertBefore(renderTrialVideo(entry, video), after);
+  }
+}
+
 interface TrialsCards {
   details: HTMLElement[];
   trials: HTMLElement | null;
@@ -1078,6 +1137,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   provenance.body.appendChild(provenanceTable);
 
   const trials = await renderTrials(entry, run);
+  addTrialVideos(entry, run, trials.details);
   const similar = await renderSimilarRuns(entry, run);
   const evidence = renderEvidence(entry, run);
 

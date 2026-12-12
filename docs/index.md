@@ -35,6 +35,11 @@ made-up evaluators only (Example Path Check, Example Timing Check and Example
 Clearance Check), so they never read as output from a real evaluator.
 `fixtures/design/README.md` records that artifact and its checksums.
 
+One run of the history example, 10 December 2026 at 22:06 UTC
+(`#run=01a261fe-6640-7237-8288-1584d8c4fa28`), stores a made-up trial
+screencast. The run page plays a stored `video` file as the first item of its
+Run details card, with a link to the file.
+
 The history example report opens on its run history page. It lists the trial
 names, then every fictional run newest first, grouped by day. Each run's View
 report link opens that run's report.

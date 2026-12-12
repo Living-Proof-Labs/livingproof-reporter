@@ -77,3 +77,20 @@ The phrase "Example data — fictional runs for design" is this folder's
 label. It is the start of every evaluator purpose, and it is repeated on
 fictional findings. The publisher stored on those
 results is "Living Proof Labs (example data)".
+
+## Sample screencast
+
+One run, `01a261fe-6640-7237-8288-1584d8c4fa28` (an out-and-back-20 run on
+10 December 2026), stores a sample trial screencast, so the run page can show
+its player. The file is `media/unitree-g1-stock-mujoco-out-and-back-20.webm`:
+6 seconds of VP9 in WebM at 640×480, about 22 KB. It is an animated scene
+made by `make_video.sh` with ffmpeg: a dot walking out and back along a lane,
+with "EXAMPLE DATA" written on it. Nothing was simulated or recorded.
+
+It is stored the way Results' default layout stores a `video` file:
+`trials/<trial name>/video/<trial name>.webm`, role `video`, media type
+`video/webm`, with its sha256 in `run.json`. `generate.py` adds it to the runs
+the catalog marks `"video": true`. The expected shape follows
+livingproof-sim-mujoco#396 and livingproof-verifier#66, which are still in
+progress.
+

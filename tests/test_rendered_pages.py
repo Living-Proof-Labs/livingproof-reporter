@@ -23,6 +23,11 @@ TWENTY = "unitree-g1-stock-mujoco-out-and-back-20"
 RUN_ID = "01a257b4-5208-7ea2-9d26-934b484e73cf"
 # Not the trial file the example stores, so it is not in the run's files.
 TRIAL_PATH = f"trials/{TWENTY}/trial-not-listed.json"
+# The run that stores the sample screencast, and the lone run, which the copy
+# gives a video but no trial record.
+VIDEO_ID = "01a261fe-6640-7237-8288-1584d8c4fa28"
+VIDEO_NAME = f"{TWENTY}.webm"
+VIDEO_PATH = f"trials/{TWENTY}/video/{VIDEO_NAME}"
 # A stopped hallway run: its one evaluator stored INCONCLUSIVE and no findings,
 # and the copy leaves its files unchanged.
 QUIET_ID = "01a2644a-bb88-7c1c-8997-24caf4941d40"
@@ -68,8 +73,42 @@ def _results_with_a_trial_record(dest: Path) -> Path:
         if artifact["path"] == manifest_rel:
             artifact["sha256"] = _sha256(manifest)
     run_json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
-    _give_one_run_a_name_of_its_own(results)
+    lone = _give_one_run_a_name_of_its_own(results)
+    _give_a_run_a_video_without_a_trial_record(results, lone)
     return results
+
+
+def _give_a_run_a_video_without_a_trial_record(results: Path, run_id: str) -> None:
+    """Store the sample screencast on a run whose manifest has no `trial` record.
+
+    The run then has no Run details card of its own, so the page makes one to
+    hold the player.
+    """
+    run_dir = results / "runs" / run_id
+    run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    manifest_rel = next(a["path"] for a in run["artifacts"] if a["role"] == "evidence-manifest")
+    manifest = run_dir / manifest_rel
+    record = json.loads(manifest.read_text(encoding="utf-8"))
+    del record["trial"]
+    manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    sample = HISTORY / "runs" / VIDEO_ID / VIDEO_PATH
+    path = f"trials/{run['trial']['name']}/video/{VIDEO_NAME}"
+    (run_dir / path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(sample, run_dir / path)
+    for artifact in run["artifacts"]:
+        if artifact["path"] == manifest_rel:
+            artifact["sha256"] = _sha256(manifest)
+    run["artifacts"].append(
+        {
+            "id": path,
+            "role": "video",
+            "trial": run["trial"]["name"],
+            "path": path,
+            "sha256": _sha256(run_dir / path),
+            "media_type": "video/webm",
+        }
+    )
+    (run_dir / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
 
 
 def _give_one_run_a_name_of_its_own(results: Path) -> str:
@@ -124,6 +163,8 @@ def rendered(tmp_path_factory) -> dict:
             "run": RUN_ID,
             "lone": _LONE[-1],
             "quiet": QUIET_ID,
+            "video": VIDEO_ID,
+            "videoOnly": _LONE[-1],
         }
         probe = subprocess.Popen(
             ["node", str(PROBE)],
@@ -485,3 +526,77 @@ def test_an_evaluator_input_links_to_the_runs_own_copy_only_when_the_digest_matc
     assert len(items) == 3
     assert all(item["links"] == [] for item in items)
     assert all(item["text"].startswith("manifest.json (evidence-manifest)") for item in items)
+
+
+def test_a_stored_video_plays_first_inside_run_details(rendered):
+    page = rendered["video"]["page"]
+    assert page["loaded"] is True
+    assert page["players"] == 1
+    assert page["order"][:2] == ["Summary", "Run details"]
+    # The player is the first thing in the Run details card, above its table.
+    assert page["inRunDetails"] is True
+    assert page["firstAfterHeading"] == "trial-video"
+    assert page["cardRows"] == 4
+    attrs = page["attrs"]
+    assert attrs["controls"] is True
+    assert attrs["preload"] == "metadata"
+    assert attrs["playsinline"] is True
+    assert attrs["autoplay"] is False
+    assert attrs["src"] == f"runs/{VIDEO_ID}/{VIDEO_PATH}"
+    assert attrs["label"] == f"Screencast of {TWENTY}"
+    # The sample is a 6 s, 640x480 file, and the browser decoded it.
+    assert (attrs["width"], attrs["height"]) == (640, 480)
+    assert round(attrs["duration"]) == 6
+    assert attrs["fallback"] == f"Open the video file {VIDEO_NAME}"
+
+
+def test_the_video_caption_is_the_stored_file_and_what_the_file_reports(rendered):
+    page = rendered["video"]["page"]
+    assert page["caption"] == f"{VIDEO_NAME} \u00b7 video/webm \u00b7 6 s \u00b7 640\u00d7480"
+    assert page["captionLinks"] == [f"runs/{VIDEO_ID}/{VIDEO_PATH}"]
+    for word in ("pass", "fail", "success", "satisf", "problem"):
+        assert word not in page["caption"].lower()
+
+
+def test_the_video_file_is_still_listed_under_files(rendered):
+    files = dict(rendered["video"]["page"]["files"])
+    assert files["video (" + TWENTY + ")"] == f"runs/{VIDEO_ID}/{VIDEO_PATH}"
+
+
+def test_the_video_player_fits_a_phone_and_keeps_its_place(rendered):
+    narrow = rendered["video"]["narrow"]
+    assert narrow["inRunDetails"] is True
+    assert narrow["firstAfterHeading"] == "trial-video"
+    assert narrow["scrollWidth"] <= narrow["innerWidth"]
+    box = narrow["attrs"]["box"]
+    assert 200 < box["width"] <= narrow["innerWidth"]
+    assert abs(box["height"] / box["width"] - 480 / 640) < 0.02
+    wide = rendered["video"]["page"]["attrs"]["box"]
+    assert wide["width"] <= 640 + 1
+
+
+def test_the_video_player_is_keyboard_operable(rendered):
+    assert rendered["video"]["page"]["attrs"]["tabbable"] is True
+    after = rendered["video"]["afterSpace"]
+    assert after["focused"] is True
+    assert after["paused"] is False
+
+
+def test_a_run_with_no_video_shows_no_player_and_no_placeholder(rendered):
+    none = rendered["video"]["none"]
+    assert none["players"] == 0
+    assert none["figures"] == 0
+    assert none["inRunDetails"] is False
+    assert none["firstAfterHeading"] == "meta-table"
+    assert none["cardRows"] == 4
+    assert all(not name.startswith("video") for name, _ in none.get("files", []))
+
+
+def test_a_video_with_no_trial_record_gets_a_run_details_card_holding_only_the_player(rendered):
+    only = rendered["video"]["only"]
+    assert only["order"][:2] == ["Summary", "Run details"]
+    assert only["players"] == 1
+    assert only["inRunDetails"] is True
+    assert only["cardRows"] == 0
+    assert only["attrs"]["readyState"] >= 1
+    assert only["caption"].startswith(f"{VIDEO_NAME} \u00b7 video/webm")

@@ -430,6 +430,7 @@
           "started_at": "2026-12-10T22:06:32Z",
           "duration_s": 379,
           "commit": "4ad9b62",
+          "video": true,
           "verdict": "PASS",
           "evaluators": [
             {

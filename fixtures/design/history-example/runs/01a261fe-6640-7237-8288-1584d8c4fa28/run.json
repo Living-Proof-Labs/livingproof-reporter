@@ -72,6 +72,14 @@
       "media_type": "application/x-mcap"
     },
     {
+      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/video/unitree-g1-stock-mujoco-out-and-back-20.webm",
+      "role": "video",
+      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
+      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/video/unitree-g1-stock-mujoco-out-and-back-20.webm",
+      "sha256": "68ce470d3c2e4e5bb9d83e8336d6277b092bf7bef22756776a877306dc1fa35c",
+      "media_type": "video/webm"
+    },
+    {
       "id": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-20.json",
       "role": "evaluator-result",
       "evaluator": "example-path-check",

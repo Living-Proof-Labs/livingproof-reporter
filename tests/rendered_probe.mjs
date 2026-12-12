@@ -145,6 +145,14 @@ async function waitFor(selector) {
   await fail("never rendered " + selector);
 }
 
+async function waitExpr(expression) {
+  for (let i = 0; i < 100; i += 1) {
+    if (await evaluate(expression)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
 const crumbs = `[...document.querySelectorAll(".site-nav > *")].filter((n) => !n.classList.contains("site-nav-sep"))
   .map((n) => ({ text: n.textContent, href: n.getAttribute("href"), current: n.getAttribute("aria-current") }))`;
 
@@ -455,5 +463,69 @@ if (input.run) {
   };
 }
 
-process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run }));
+// A run's trial screencast: where the player sits and what it says, read from
+// the page, plus how many players the page holds.
+async function videoPage(id) {
+  await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(id))}; true`);
+  await waitFor("#run-detail .eval-mark");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const loaded = await waitExpr(`(() => { const v = document.querySelector("#run-detail video"); return v === null || v.readyState >= 1; })()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return evaluate(`(() => {
+    const loaded = ${JSON.stringify(loaded)};
+    const cards = [...document.querySelectorAll("#run-detail > .card")];
+    const details = cards.find((c) => ${cardTitle}(c) === "Run details") ?? null;
+    const player = document.querySelector("#run-detail video");
+    const figure = document.querySelector("#run-detail .trial-video");
+    const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, height: r.height }; };
+    return {
+      loaded,
+      players: document.querySelectorAll("#run-detail video").length,
+      figures: document.querySelectorAll("#run-detail .trial-video").length,
+      order: cards.map(${cardTitle}),
+      cardRows: details === null ? null : details.querySelectorAll("table.meta-table tr").length,
+      firstAfterHeading: details === null ? null : details.querySelector(":scope > h2").nextElementSibling?.className ?? null,
+      inRunDetails: details !== null && figure !== null && details.contains(figure),
+      attrs: player === null ? null : {
+        controls: player.controls, preload: player.getAttribute("preload"), playsinline: player.hasAttribute("playsinline"),
+        label: player.getAttribute("aria-label"), src: player.getAttribute("src"), tabbable: player.tabIndex >= 0,
+        autoplay: player.autoplay, readyState: player.readyState, width: player.videoWidth, height: player.videoHeight,
+        duration: player.duration, paused: player.paused, box: box(player),
+        fallback: player.querySelector("a")?.textContent ?? null,
+      },
+      caption: figure === null ? null : figure.querySelector("figcaption").textContent,
+      captionLinks: figure === null ? [] : [...figure.querySelectorAll("figcaption a")].map((a) => a.getAttribute("href")),
+      files: [...document.querySelectorAll("#run-detail .card")]
+        .filter((c) => ${cardTitle}(c) === "Files")
+        .flatMap((c) => [...c.querySelectorAll("tr")].map((tr) => [tr.querySelector("th").textContent.trim(), tr.querySelector("a")?.getAttribute("href")])),
+      cardTop: figure === null ? null : Math.round(figure.getBoundingClientRect().top),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  })()`);
+}
+const video = {};
+if (input.video) {
+  video.page = await videoPage(input.video);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  video.narrow = await videoPage(input.video);
+  await send("Emulation.clearDeviceMetricsOverride");
+  // Keyboard: the player takes focus from Tab and Space toggles play.
+  await evaluate(`document.querySelector("#run-detail video")?.focus(); true`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  video.afterSpace = await evaluate(`({ focused: document.activeElement === document.querySelector("#run-detail video"), paused: document.querySelector("#run-detail video").paused })`);
+  await evaluate(`document.querySelector("#run-detail video").pause(); true`);
+}
+if (input.videoOnly) {
+  video.only = await videoPage(input.videoOnly);
+}
+if (input.run) {
+  // A run with no video: nothing of it on the page.
+  video.none = await videoPage(input.run);
+}
+
+process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run, video }));
 await shutdown(0);
