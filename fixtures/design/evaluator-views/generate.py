@@ -81,7 +81,7 @@ RUNS = [
     },
     {
         "id": "01a26a00-0000-7000-8000-000000000003",
-        "trial": "example-lantern-advisory",
+        "trial": "example-mcp-evaluator",
         "ai_agent": True,
         "verdict": "INCONCLUSIVE",
         "tier": "observation",

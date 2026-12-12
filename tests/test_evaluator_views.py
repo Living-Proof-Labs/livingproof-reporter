@@ -366,6 +366,7 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
 
 def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     panel = shown["aiAgent"]
+    assert "mcp evaluator" in panel["indexLabel"].lower()
     assert panel["ready"] is True
     assert panel["sandbox"] == "allow-scripts"
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"

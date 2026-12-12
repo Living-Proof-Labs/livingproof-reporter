@@ -493,13 +493,24 @@ const brokenEarly = await evaluate(lanternState);
 const fellBack = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="fallback"]') !== null`, 200);
 const broken = { early: brokenEarly, fellBack, after: await evaluate(lanternState) };
 
+// Open the MCP evaluator example from the gallery index, not a known deep link.
+await send("Page.navigate", { url: input.views + "index.html" });
+const mcpLink = '.history-row .view-report[href="#run=' + input.advisory + '"]';
+await waitFor(mcpLink);
+const indexLabel = await evaluate(`(() => {
+  const link = document.querySelector(${JSON.stringify(mcpLink)});
+  const label = link.getAttribute("aria-label");
+  link.click();
+  return label;
+})()`);
+await waitFor(RUN_SELECTOR);
 // The AI Agent panel reads the parent-provided address without reaching into the parent.
-await openRun(input.views, input.advisory);
 const aiMark = '.eval-mark[aria-label^="AI Agent"]';
 await waitFor(aiMark);
 await evaluate(`document.querySelector(${JSON.stringify(aiMark)}).click(); true`);
 const aiFrame = '.eval-tabpanel:not([hidden]) .eval-panel[data-view="ready"] iframe';
 const aiAgent = {
+  indexLabel,
   ready: await waitForExpression(`document.querySelector(${JSON.stringify(aiFrame)}) !== null`),
 };
 if (aiAgent.ready) {

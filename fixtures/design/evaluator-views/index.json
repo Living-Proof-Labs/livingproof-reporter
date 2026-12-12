@@ -22,7 +22,7 @@
       "id": "01a26a00-0000-7000-8000-000000000003",
       "verdict": "INCONCLUSIVE",
       "trial": {
-        "name": "example-lantern-advisory"
+        "name": "example-mcp-evaluator"
       },
       "started_at": "2026-12-11T03:00:00Z",
       "manifest": "runs/01a26a00-0000-7000-8000-000000000003/run.json"

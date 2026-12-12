@@ -2,7 +2,7 @@
   "format": "livingproof-run-result/2.0.0",
   "id": "01a26a00-0000-7000-8000-000000000003",
   "trial": {
-    "name": "example-lantern-advisory"
+    "name": "example-mcp-evaluator"
   },
   "verdict": "INCONCLUSIVE",
   "started_at": "2026-12-11T03:00:00Z",
@@ -22,7 +22,7 @@
       "verdict": "INCONCLUSIVE",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/example-lantern-check/example-lantern-advisory.json"
+        "evaluators/example-lantern-check/example-mcp-evaluator.json"
       ]
     },
     {
@@ -32,7 +32,7 @@
       "verdict": "PASS",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/example-path-check/example-lantern-advisory.json"
+        "evaluators/example-path-check/example-mcp-evaluator.json"
       ]
     },
     {
@@ -42,44 +42,44 @@
       "verdict": "INCONCLUSIVE",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/ai-agent/example-lantern-advisory.json",
+        "evaluators/ai-agent/example-mcp-evaluator.json",
         "evaluators/ai-agent/output/review-instructions-v1.md"
       ]
     }
   ],
   "artifacts": [
     {
-      "id": "trials/example-lantern-advisory/evidence-manifest/manifest.json",
+      "id": "trials/example-mcp-evaluator/evidence-manifest/manifest.json",
       "role": "evidence-manifest",
-      "trial": "example-lantern-advisory",
-      "path": "trials/example-lantern-advisory/evidence-manifest/manifest.json",
-      "sha256": "b6f89ec48bafbc54abf4cdde548ffb07d9a3e85ddcce0ce3ca1d242fc1180441",
+      "trial": "example-mcp-evaluator",
+      "path": "trials/example-mcp-evaluator/evidence-manifest/manifest.json",
+      "sha256": "b18b32385f90c62010333e43f023f3614785e0e83ba806852bbf58e41f1a4aea",
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/example-lantern-check/example-lantern-advisory.json",
+      "id": "evaluators/example-lantern-check/example-mcp-evaluator.json",
       "role": "evaluator-result",
       "evaluator": "example-lantern-check",
-      "trial": "example-lantern-advisory",
-      "path": "evaluators/example-lantern-check/example-lantern-advisory.json",
-      "sha256": "78efb90ac794b719cea93fd35efd4a2a8265cf688b38e86fcfbe558d2dc5f887",
+      "trial": "example-mcp-evaluator",
+      "path": "evaluators/example-lantern-check/example-mcp-evaluator.json",
+      "sha256": "a21bf5b009114c425785e8b92e9853f873fb700133a63f421850d52f9cdadc55",
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/example-path-check/example-lantern-advisory.json",
+      "id": "evaluators/example-path-check/example-mcp-evaluator.json",
       "role": "evaluator-result",
       "evaluator": "example-path-check",
-      "trial": "example-lantern-advisory",
-      "path": "evaluators/example-path-check/example-lantern-advisory.json",
-      "sha256": "3497208e44482497edfdb38640112f9b3055dfb9190bfb9a5b6b58b46e39e3fe",
+      "trial": "example-mcp-evaluator",
+      "path": "evaluators/example-path-check/example-mcp-evaluator.json",
+      "sha256": "37f9d6564529c0539ce6b631d00c15edcf48bb3f3f7566a083c7ada08288cbc9",
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/ai-agent/example-lantern-advisory.json",
+      "id": "evaluators/ai-agent/example-mcp-evaluator.json",
       "role": "evaluator-result",
       "evaluator": "ai-agent",
-      "trial": "example-lantern-advisory",
-      "path": "evaluators/ai-agent/example-lantern-advisory.json",
+      "trial": "example-mcp-evaluator",
+      "path": "evaluators/ai-agent/example-mcp-evaluator.json",
       "sha256": "373a5fa75605bbd13298cd54d918b9b95c0741c6bf0376a7cc2fbbe7344f6a46",
       "media_type": "application/json"
     },
@@ -87,7 +87,7 @@
       "id": "evaluators/ai-agent/output/review-instructions-v1.md",
       "role": "evaluator-output",
       "evaluator": "ai-agent",
-      "trial": "example-lantern-advisory",
+      "trial": "example-mcp-evaluator",
       "path": "evaluators/ai-agent/output/review-instructions-v1.md",
       "sha256": "68eb1f6ba822866f0613060ed3688ebc44faca8d406d7cb1e80034a8f730b908",
       "media_type": "text/markdown"
