@@ -3,20 +3,25 @@
   "use strict";
   const protocol = "livingproof-view/1";
   const panel = document.getElementById("view");
-  const launch = document.getElementById("launch");
+  const copyPanel = document.getElementById("copy-panel");
   const chatgpt = document.getElementById("chatgpt");
   const claude = document.getElementById("claude");
+  const gemini = document.getElementById("gemini");
+  const grok = document.getElementById("grok");
+  const providers = [chatgpt, claude, gemini, grok];
   const promptField = document.getElementById("prompt");
   const copyStatus = document.getElementById("copy-status");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
 
   function setLaunch(pageUrl) {
-    chatgpt.removeAttribute("href");
-    claude.removeAttribute("href");
+    for (const link of providers) {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+    }
     promptField.value = "";
     copyStatus.textContent = "";
-    launch.hidden = true;
+    copyPanel.hidden = true;
     unavailable.hidden = false;
     if (typeof pageUrl !== "string") return;
     let report;
@@ -44,7 +49,10 @@
       chat.searchParams.set("q", prompt);
       link.href = chat.href;
     }
-    launch.hidden = false;
+    gemini.href = "https://gemini.google.com/app";
+    grok.href = "https://grok.com/";
+    for (const link of providers) link.removeAttribute("aria-disabled");
+    copyPanel.hidden = false;
     unavailable.hidden = true;
   }
 
@@ -52,11 +60,11 @@
     const prompt = promptField.value;
     try {
       await navigator.clipboard.writeText(prompt);
-      if (promptField.value === prompt && !launch.hidden) {
+      if (promptField.value === prompt && !copyPanel.hidden) {
         copyStatus.textContent = "Copied. Paste it into Gemini or Grok.";
       }
     } catch {
-      if (promptField.value !== prompt || launch.hidden) return;
+      if (promptField.value !== prompt || copyPanel.hidden) return;
       promptField.focus();
       promptField.select();
       copyStatus.textContent = "Automatic copy is unavailable. Copy the selected text.";

@@ -344,7 +344,16 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
     assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
-    assert panel["localLink"] is None
+    assert panel["localChoices"] == {
+        "visible": True,
+        "choices": [
+            ["Evaluate with ChatGPT", "true", False],
+            ["Evaluate with Claude", "true", False],
+            ["Open Gemini", "true", False],
+            ["Open Grok", "true", False],
+        ],
+        "copyHidden": True,
+    }
     prompt = (
         "Help me evaluate this robot run: "
         f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
@@ -368,7 +377,16 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
             assert link["search"] == ""
     assert panel["copyFallback"]["selected"] == prompt
     assert "Copy the selected text" in panel["copyFallback"]["status"]
-    assert panel["unsetLink"] is None
+    assert panel["unsetChoices"] == panel["localChoices"]
+    assert panel["guide"]["status"] == 200
+    relative = "evaluators/ai-agent/output/review-instructions-v1.md"
+    assert panel["guide"]["path"].endswith(f"/runs/{ADVISORY}/{relative}")
+    guide = (FIXTURE / "review-instructions-v1.md").read_bytes()
+    assert panel["guide"]["text"].encode() == guide
+    run = json.loads((FIXTURE / "runs" / ADVISORY / "run.json").read_text(encoding="utf-8"))
+    artifact = next(item for item in run["artifacts"] if item["path"] == relative)
+    assert artifact["evaluator"] == AI_AGENT
+    assert artifact["sha256"] == hashlib.sha256(guide).hexdigest()
 
 
 def test_a_view_can_open_a_new_tab_but_cannot_navigate_the_report(shown):

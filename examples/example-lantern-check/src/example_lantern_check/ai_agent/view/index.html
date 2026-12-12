@@ -11,14 +11,14 @@
 <main id="view">
   <h2>Evaluate with an AI assistant</h2>
   <p>Review this run in a new chat. Starting a conversation does not submit an evaluation.</p>
-  <section id="launch" hidden>
+  <section id="launch" aria-label="AI assistants">
     <div class="providers">
-      <a id="chatgpt" target="_blank" rel="noopener noreferrer">Evaluate with ChatGPT</a>
-      <a id="claude" target="_blank" rel="noopener noreferrer">Evaluate with Claude</a>
-      <a id="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini</a>
-      <a id="grok" href="https://grok.com/" target="_blank" rel="noopener noreferrer">Open Grok</a>
+      <a id="chatgpt" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Evaluate with ChatGPT</a>
+      <a id="claude" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Evaluate with Claude</a>
+      <a id="gemini" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Open Gemini</a>
+      <a id="grok" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Open Grok</a>
     </div>
-    <details id="copy-panel">
+    <details id="copy-panel" hidden>
       <summary>Copy prompt (paste it into Gemini or Grok)</summary>
       <p>Copy the prompt, then open Gemini or Grok and paste it. You decide when to send.</p>
       <label for="prompt">Review prompt</label>
@@ -29,7 +29,7 @@
       <p id="copy-status" role="status"></p>
     </details>
   </section>
-  <p id="launch-unavailable" class="muted">Open a published gallery run to use these links.</p>
+  <p id="launch-unavailable" class="muted">Publish this report to review it with an AI assistant.</p>
 </main>
 <script src="view.js"></script>
 </body>

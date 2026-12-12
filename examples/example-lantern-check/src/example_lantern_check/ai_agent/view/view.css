@@ -28,3 +28,5 @@ textarea {
   background: transparent;
   font: inherit;
 }
+#launch a[aria-disabled="true"] { border-color: var(--muted, #52606d); color: var(--muted, #52606d); }
+#launch-unavailable:not([hidden]) { margin-top: 8px; }

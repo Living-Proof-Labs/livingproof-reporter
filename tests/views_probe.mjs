@@ -437,7 +437,21 @@ if (aiAgent.ready) {
       ${JSON.stringify({ protocol: "livingproof-view/1", type: "page", page_url })}, "*"); true`);
     await sleep(100);
   }
-  aiAgent.localLink = await readLaunch();
+  const readDisabled = () => inFrame(`(() => {
+    const panel = document.querySelector("#launch");
+    return {
+      visible: panel.getBoundingClientRect().height > 0,
+      choices: [...panel.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("aria-disabled"), a.hasAttribute("href")]),
+      copyHidden: panel.querySelector("#copy-panel").hidden,
+    };
+  })()`, "/evaluators/ai-agent/view/index.html");
+  aiAgent.localChoices = await readDisabled();
+  aiAgent.guide = await evaluate(`(async () => {
+    const link = document.querySelector("#run-detail .meta-table a[href$='review-instructions-v1.md']");
+    if (!link) return null;
+    const response = await fetch(link.href);
+    return { path: new URL(link.href).pathname, status: response.status, text: await response.text() };
+  })()`);
   await sendPage(publicPage);
   aiAgent.publicLink = await readLaunch();
   aiAgent.copyFallback = await inFrame(`(async () => {
@@ -451,7 +465,7 @@ if (aiAgent.ready) {
     };
   })()`, "/evaluators/ai-agent/view/index.html");
   await sendPage(null);
-  aiAgent.unsetLink = await readLaunch();
+  aiAgent.unsetChoices = await readDisabled();
 }
 
 // 5. A report with one run does not redraw when the address anchor changes, so

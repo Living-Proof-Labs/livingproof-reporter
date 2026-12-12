@@ -14,7 +14,7 @@
   },
   "descriptor": {
     "title": "AI Agent",
-    "purpose": "Review this run in a ChatGPT conversation.",
+    "purpose": "Review this run with an AI assistant.",
     "version": "0.1.0",
     "kind": "Human review",
     "source": "Living Proof Labs (example data)",

@@ -26,4 +26,4 @@ its own HTML in `src/example_lantern_check/ai_agent/view/`. Open **AI Agent**
 in the advisory run in the evaluator views gallery. ChatGPT and Claude
 open with a draft prompt linking to the selected run. Gemini and Grok open
 without a prompt; copy and paste it yourself. No link sends a prompt or
-submits an evaluation. Local reports don’t show the links.
+submits an evaluation. Local reports show all four choices without linking out.

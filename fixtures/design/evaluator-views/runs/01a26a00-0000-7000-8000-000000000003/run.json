@@ -42,7 +42,8 @@
       "verdict": "INCONCLUSIVE",
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
-        "evaluators/ai-agent/example-lantern-advisory.json"
+        "evaluators/ai-agent/example-lantern-advisory.json",
+        "evaluators/ai-agent/output/review-instructions-v1.md"
       ]
     }
   ],
@@ -79,8 +80,17 @@
       "evaluator": "ai-agent",
       "trial": "example-lantern-advisory",
       "path": "evaluators/ai-agent/example-lantern-advisory.json",
-      "sha256": "6326750b234d6dc2f9922249c7ecbd5c9e63ff2874800f73efe09b57f2def5f7",
+      "sha256": "373a5fa75605bbd13298cd54d918b9b95c0741c6bf0376a7cc2fbbe7344f6a46",
       "media_type": "application/json"
+    },
+    {
+      "id": "evaluators/ai-agent/output/review-instructions-v1.md",
+      "role": "evaluator-output",
+      "evaluator": "ai-agent",
+      "trial": "example-lantern-advisory",
+      "path": "evaluators/ai-agent/output/review-instructions-v1.md",
+      "sha256": "42aa01a16da076343f394b8f69b19763c15993bfd6377b642887169d114133cb",
+      "media_type": "text/markdown"
     }
   ]
 }
