@@ -30,6 +30,8 @@ FIXTURE = ROOT / "fixtures" / "design" / "evaluator-views"
 HISTORY = ROOT / "fixtures" / "design" / "history-example"
 PROBE = ROOT / "tests" / "views_probe.mjs"
 LANTERN = "example-lantern-check"
+AI_AGENT = "ai-agent"
+ADVISORY = "01a26a00-0000-7000-8000-000000000003"
 REPLAY = "01a26a00-0000-7000-8000-000000000004"
 MEDIA = "01a26a00-0000-7000-8000-000000000005"
 
@@ -89,14 +91,14 @@ def test_assemble_copies_the_registered_view_with_checksums(tmp_path):
     out = assemble(FIXTURE, tmp_path / "report")
     record = json.loads((out / "evaluators" / "views.json").read_text(encoding="utf-8"))
     assert record["format"] == "livingproof-evaluator-views/0"
-    assert list(record["views"]) == [LANTERN]
-    view = record["views"][LANTERN]
-    assert view["entry"] == f"evaluators/{LANTERN}/view/index.html"
-    assert view["package"] == "example-lantern-check"
-    assert sorted(view["files"]) == ["index.html", "view.css", "view.js"]
-    for rel, digest in view["files"].items():
-        data = (out / "evaluators" / LANTERN / "view" / rel).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == digest
+    assert set(record["views"]) == {AI_AGENT, LANTERN}
+    for evaluator, view in record["views"].items():
+        assert view["entry"] == f"evaluators/{evaluator}/view/index.html"
+        assert view["package"] == "example-lantern-check"
+        assert sorted(view["files"]) == ["index.html", "view.css", "view.js"]
+        for rel, digest in view["files"].items():
+            data = (out / "evaluators" / evaluator / "view" / rel).read_bytes()
+            assert hashlib.sha256(data).hexdigest() == digest
     # The results are copied as before, and a repeat assemble replaces the output.
     assert (out / "runs" / REPLAY / "run.json").is_file()
     assemble(FIXTURE, tmp_path / "report")
@@ -191,6 +193,7 @@ def shown(tmp_path_factory) -> dict:
             "views": servers[0][1],
             "plain": servers[1][1],
             "broken": servers[2][1],
+            "advisory": ADVISORY,
             "replay": REPLAY,
             "media": MEDIA,
         }
@@ -234,6 +237,16 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["origin"] == "null"
     assert inside["parentReachable"] is False
     assert inside["csp"] == views.CSP
+
+
+def test_ai_agent_panel_explains_the_review_without_a_launch(shown):
+    panel = shown["aiAgent"]
+    assert panel["ready"] is True
+    assert panel["sandbox"] == "allow-scripts"
+    assert panel["entry"] == "evaluators/ai-agent/view/index.html"
+    assert panel["content"]["title"] == "Evaluate with ChatGPT"
+    assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
+    assert panel["content"]["hasLaunchControl"] is False
 
 
 def test_the_view_gets_its_data_and_replays_it_with_a_slider(shown):

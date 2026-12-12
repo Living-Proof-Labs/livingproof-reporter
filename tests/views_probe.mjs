@@ -7,7 +7,7 @@
 // stdin: {"chrome": path, "profile": folder, "views": base URL of a report with
 //         views, "plain": base URL of the same results without views,
 //         "broken": base URL of a report whose view never starts,
-//         "replay": run id, "media": run id}
+//         "advisory": run id, "replay": run id, "media": run id}
 // stdout: JSON facts read from the pages.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -209,10 +209,10 @@ async function openLantern() {
 
 // Code that runs inside the view's frame, in an isolated world, so the test
 // reads the frame's own document without the view's help.
-async function inFrame(expression) {
+async function inFrame(expression, entry = "/view/index.html") {
   const tree = await send("Page.getFrameTree");
   const children = tree.result.frameTree.childFrames || [];
-  const child = children.find((c) => c.frame.url.includes("/view/index.html"));
+  const child = children.find((c) => c.frame.url.includes(entry));
   if (!child) return { missing: true };
   const world = await send("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "probe" });
   const reply = await send("Runtime.evaluate", {
@@ -362,5 +362,26 @@ const brokenEarly = await evaluate(lanternState);
 const fellBack = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="fallback"]') !== null`, 200);
 const broken = { early: brokenEarly, fellBack, after: await evaluate(lanternState) };
 
-process.stdout.write(JSON.stringify({ replay, media, plain, broken }));
+// 5. The AI Agent panel renders the evaluator's own copy, but has no launch control.
+await openRun(input.views, input.advisory);
+const aiMark = '.eval-mark[aria-label^="AI Agent"]';
+await waitFor(aiMark);
+await evaluate(`document.querySelector(${JSON.stringify(aiMark)}).click(); true`);
+const aiFrame = '.eval-tabpanel:not([hidden]) .eval-panel[data-view="ready"] iframe';
+const aiAgent = {
+  ready: await waitForExpression(`document.querySelector(${JSON.stringify(aiFrame)}) !== null`),
+};
+if (aiAgent.ready) {
+  Object.assign(aiAgent, await evaluate(`(() => {
+    const frame = document.querySelector(${JSON.stringify(aiFrame)});
+    return { sandbox: frame.getAttribute("sandbox"), entry: frame.getAttribute("src") };
+  })()`));
+  aiAgent.content = await inFrame(`({
+    title: document.querySelector("h2").textContent,
+    text: document.querySelector("main").textContent,
+    hasLaunchControl: !!document.querySelector("a[href], button, form"),
+  })`, "/evaluators/ai-agent/view/index.html");
+}
+
+process.stdout.write(JSON.stringify({ replay, media, plain, broken, aiAgent }));
 await shutdown(0);
