@@ -422,10 +422,14 @@ if (aiAgent.ready) {
     text: document.querySelector("main").textContent,
   })`, "/evaluators/ai-agent/view/index.html");
   const readLaunch = () => inFrame(`(() => {
-    const link = document.querySelector("#launch:not([hidden])");
-    if (!link) return null;
-    const url = new URL(link.href);
-    return { origin: url.origin, prompt: url.searchParams.get("q"), target: link.target, rel: link.rel };
+    const panel = document.querySelector("#launch:not([hidden])");
+    if (!panel) return null;
+    const links = Object.fromEntries([...panel.querySelectorAll("a")].map((link) => {
+      const url = new URL(link.href);
+      return [link.id, { origin: url.origin, path: url.pathname, prompt: url.searchParams.get("q"),
+        search: url.search, target: link.target, rel: link.rel }];
+    }));
+    return { links, copyText: panel.querySelector("#prompt").value };
   })()`, "/evaluators/ai-agent/view/index.html");
   const publicPage = "https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/?tracking=discard#run=" + input.advisory;
   async function sendPage(page_url) {
@@ -436,6 +440,16 @@ if (aiAgent.ready) {
   aiAgent.localLink = await readLaunch();
   await sendPage(publicPage);
   aiAgent.publicLink = await readLaunch();
+  aiAgent.copyFallback = await inFrame(`(async () => {
+    document.querySelector("#copy-panel").open = true;
+    document.querySelector("#copy").click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const field = document.querySelector("#prompt");
+    return {
+      selected: field.value.slice(field.selectionStart, field.selectionEnd),
+      status: document.querySelector("#copy-status").textContent,
+    };
+  })()`, "/evaluators/ai-agent/view/index.html");
   await sendPage(null);
   aiAgent.unsetLink = await readLaunch();
 }

@@ -4,15 +4,32 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evaluate with ChatGPT</title>
+<title>Evaluate with an AI assistant</title>
 <link rel="stylesheet" href="view.css">
 </head>
 <body>
 <main id="view">
-  <h2>Evaluate with ChatGPT</h2>
-  <p>Open a new ChatGPT conversation to review this run together. Starting a conversation does not submit an evaluation.</p>
-  <a id="launch" target="_blank" rel="noopener noreferrer" hidden>Evaluate with ChatGPT</a>
-  <p id="launch-unavailable" class="muted">Open a published gallery run to use this link.</p>
+  <h2>Evaluate with an AI assistant</h2>
+  <p>Review this run in a new chat. Starting a conversation does not submit an evaluation.</p>
+  <section id="launch" hidden>
+    <div class="providers">
+      <a id="chatgpt" target="_blank" rel="noopener noreferrer">Evaluate with ChatGPT</a>
+      <a id="claude" target="_blank" rel="noopener noreferrer">Evaluate with Claude</a>
+      <a id="gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini</a>
+      <a id="grok" href="https://grok.com/" target="_blank" rel="noopener noreferrer">Open Grok</a>
+    </div>
+    <details id="copy-panel">
+      <summary>Copy prompt (paste it into Gemini or Grok)</summary>
+      <p>Copy the prompt, then open Gemini or Grok and paste it. You decide when to send.</p>
+      <label for="prompt">Review prompt</label>
+      <textarea id="prompt" rows="3" readonly></textarea>
+      <div class="providers">
+        <button id="copy" type="button">Copy prompt</button>
+      </div>
+      <p id="copy-status" role="status"></p>
+    </details>
+  </section>
+  <p id="launch-unavailable" class="muted">Open a published gallery run to use these links.</p>
 </main>
 <script src="view.js"></script>
 </body>

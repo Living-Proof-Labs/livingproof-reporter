@@ -4,11 +4,18 @@
   const protocol = "livingproof-view/1";
   const panel = document.getElementById("view");
   const launch = document.getElementById("launch");
+  const chatgpt = document.getElementById("chatgpt");
+  const claude = document.getElementById("claude");
+  const promptField = document.getElementById("prompt");
+  const copyStatus = document.getElementById("copy-status");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
 
   function setLaunch(pageUrl) {
-    launch.removeAttribute("href");
+    chatgpt.removeAttribute("href");
+    claude.removeAttribute("href");
+    promptField.value = "";
+    copyStatus.textContent = "";
     launch.hidden = true;
     unavailable.hidden = false;
     if (typeof pageUrl !== "string") return;
@@ -27,12 +34,34 @@
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run ?? "")) return;
     report.search = "";
     report.hash = "run=" + run;
-    const chat = new URL("https://chatgpt.com/");
-    chat.searchParams.set("q", "Help me evaluate this robot run: " + report.href);
-    launch.href = chat.href;
+    const prompt = "Help me evaluate this robot run: " + report.href;
+    promptField.value = prompt;
+    for (const [link, address] of [
+      [chatgpt, "https://chatgpt.com/"],
+      [claude, "https://claude.ai/new"],
+    ]) {
+      const chat = new URL(address);
+      chat.searchParams.set("q", prompt);
+      link.href = chat.href;
+    }
     launch.hidden = false;
     unavailable.hidden = true;
   }
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const prompt = promptField.value;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      if (promptField.value === prompt && !launch.hidden) {
+        copyStatus.textContent = "Copied. Paste it into Gemini or Grok.";
+      }
+    } catch {
+      if (promptField.value !== prompt || launch.hidden) return;
+      promptField.focus();
+      promptField.select();
+      copyStatus.textContent = "Automatic copy is unavailable. Copy the selected text.";
+    }
+  });
 
   function send(type, fields = {}) {
     window.parent.postMessage({ protocol, type, ...fields }, "*");

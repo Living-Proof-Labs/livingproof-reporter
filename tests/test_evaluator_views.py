@@ -337,23 +337,37 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["csp"] == views.CSP
 
 
-def test_ai_agent_links_the_exact_public_run_to_chatgpt(shown):
+def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     panel = shown["aiAgent"]
     assert panel["ready"] is True
     assert panel["sandbox"] == "allow-scripts allow-popups allow-popups-to-escape-sandbox"
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
-    assert panel["content"]["title"] == "Evaluate with ChatGPT"
+    assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
     assert panel["localLink"] is None
-    assert panel["publicLink"] == {
-        "origin": "https://chatgpt.com",
-        "prompt": (
-            "Help me evaluate this robot run: "
-            f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
-        ),
-        "target": "_blank",
-        "rel": "noopener noreferrer",
-    }
+    prompt = (
+        "Help me evaluate this robot run: "
+        f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
+    )
+    assert panel["publicLink"]["copyText"] == prompt
+    links = panel["publicLink"]["links"]
+    assert set(links) == {"chatgpt", "claude", "gemini", "grok"}
+    for provider, origin, path in (
+        ("chatgpt", "https://chatgpt.com", "/"),
+        ("claude", "https://claude.ai", "/new"),
+        ("gemini", "https://gemini.google.com", "/app"),
+        ("grok", "https://grok.com", "/"),
+    ):
+        link = links[provider]
+        assert (link["origin"], link["path"]) == (origin, path)
+        assert link["target"] == "_blank"
+        assert link["rel"] == "noopener noreferrer"
+        if provider in {"chatgpt", "claude"}:
+            assert link["prompt"] == prompt
+        else:
+            assert link["search"] == ""
+    assert panel["copyFallback"]["selected"] == prompt
+    assert "Copy the selected text" in panel["copyFallback"]["status"]
     assert panel["unsetLink"] is None
 
 
