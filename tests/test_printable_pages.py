@@ -374,7 +374,9 @@ def test_the_step_refuses_an_id_that_is_not_a_uuidv7(tmp_path):
 
 
 def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
-    # PR 98 draws a <video> with a caption; the saved page links the file.
+    # PR 98 draws a <video> with a caption that links the file itself; the
+    # saved page links the file in place of the player, and the caption's own
+    # link still opens the file from print/<run-id>/.
     chrome = _chrome()
     run_dir = tmp_path / "runs" / SAMPLE
     run_dir.mkdir(parents=True)
@@ -382,7 +384,8 @@ def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
     (tmp_path / "index.html").write_text(
         "<!doctype html><html><head><meta charset='utf-8'><title>t</title></head><body><main id='run-detail'>"
         f"<figure><video controls src='runs/{SAMPLE}/clip.webm'></video>"
-        "<figcaption>Screencast · 6 s · 640×480</figcaption></figure>"
+        f"<figcaption><a href='runs/{SAMPLE}/clip.webm'>clip.webm</a> · video/webm"
+        "<span> · 6 s · 640×480</span></figcaption></figure>"
         "<figure><video controls><source src='runs/x/other.mp4'></video></figure>"
         "<video controls></video></main></body></html>"
     )
@@ -390,24 +393,34 @@ def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
         ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(tmp_path))
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    host = f"http://127.0.0.1:{server.server_address[1]}/"
     try:
         html = _node(
             PROBE.with_name("snapshot_probe.mjs"),
             [],
             {
                 "chrome": chrome,
-                "url": f"http://127.0.0.1:{server.server_address[1]}/index.html",
+                "url": f"{host}index.html",
                 "id": SAMPLE,
                 "manifest": f"runs/{SAMPLE}/run.json",
             },
         )
+        # The caption's link, followed from where the page is saved.
+        caption = re.search(r"<figcaption><a href=\"([^\"]+)\">clip\.webm</a>", html)
+        assert caption, html
+        with urllib.request.urlopen(
+            urllib.parse.urljoin(f"{host}print/{SAMPLE}/", caption.group(1))
+        ) as response:
+            assert response.status == 200
+            assert response.read() == b"\x1a\x45\xdf\xa3"
     finally:
         server.shutdown()
         server.server_close()
     assert "<video" not in html
     assert f'<a href="../../runs/{SAMPLE}/clip.webm">Screencast video file</a>' in html
     assert '<a href="../../runs/x/other.mp4">Screencast video file</a>' in html
-    assert "Screencast · 6 s · 640×480" in html
+    assert f'<a href="../../runs/{SAMPLE}/clip.webm">clip.webm</a> · video/webm' in html
+    assert " · 6 s · 640×480" in html
     assert html.count("Screencast video file") == 2
 
 
@@ -568,3 +581,90 @@ def test_a_video_file_gets_a_hint(tmp_path):
     assert html.count('class="print-hint"') == 2
     # The run page's reader links sit under the header.
     assert '<nav class="reader-links"' in html
+
+
+VIEW_RUN = "01a26a00-0000-7000-8000-000000000002"
+VIEW_RESULT = f"runs/{VIEW_RUN}/evaluators/example-path-check/example-lantern-fail.json"
+
+
+def _dropping_server(directory: Path, path: str, times: int) -> ThreadingHTTPServer:
+    """Serves `directory`, but closes the connection without an answer on the
+    first `times` requests for `path` (Vera's loopback repro)."""
+    left = {"n": times}
+
+    class Dropping(_Quiet):
+        def do_GET(self):
+            if self.path.split("?")[0].lstrip("/") == path and left["n"] > 0:
+                left["n"] -= 1
+                self.close_connection = True
+                return
+            super().do_GET()
+
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(Dropping, directory=str(directory))
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _prerender_with_drops(tmp_path: Path, path: str, times: int, ci: bool):
+    chrome = _chrome()
+    report = tmp_path / "report"
+    assemble(ROOT / "fixtures" / "design" / "evaluator-views", report)
+    server = _dropping_server(report, path, times)
+    env = {key: value for key, value in os.environ.items() if key != "CI"}
+    if ci:
+        env["CI"] = "true"
+    try:
+        done = subprocess.run(
+            [
+                "node",
+                str(PRERENDER),
+                "--report",
+                str(report),
+                "--chrome",
+                chrome,
+                "--base",
+                f"http://127.0.0.1:{server.server_address[1]}/",
+                "--run",
+                VIEW_RUN,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+            env=env,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    page = report / "print" / VIEW_RUN / "index.html"
+    listing = report / "print" / "index.json"
+    assert listing.exists(), done.stderr
+    return done, page, json.loads(listing.read_text())["runs"]
+
+
+@pytest.mark.parametrize("path", ["evaluators/views.json", VIEW_RESULT])
+def test_one_dropped_data_read_is_retried_and_the_page_is_complete(tmp_path, path):
+    # Vera's M1: the viewer survives a failed views.json or evaluator-result
+    # read and draws an incomplete page. The step must not save that one.
+    done, page, listed = _prerender_with_drops(tmp_path, path, times=1, ci=True)
+    assert done.returncode == 0, done.stderr
+    assert listed == [VIEW_RUN]
+    html = page.read_text()
+    assert "Could not load the evaluator result" not in html
+    assert html.count("has its own interactive view") == 1
+    assert "a data read failed" in done.stderr and path in done.stderr
+
+
+@pytest.mark.parametrize("ci", [False, True])
+def test_a_read_that_keeps_failing_leaves_the_run_out(tmp_path, ci):
+    # Three failed attempts: no page, not listed, a warning. In CI the step
+    # fails, as it does for a missing Chrome.
+    done, page, listed = _prerender_with_drops(tmp_path, VIEW_RESULT, times=99, ci=ci)
+    assert done.returncode == (1 if ci else 0), done.stderr
+    assert f"warning: {VIEW_RUN} left out: data reads failed three times" in done.stderr, (
+        done.stderr
+    )
+    assert not page.exists()
+    assert listed == []
