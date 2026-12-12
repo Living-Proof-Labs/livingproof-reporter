@@ -1283,8 +1283,19 @@ a.sim-tile:focus-visible {
 }
 
 .history-row {
-  grid-template-columns: 5.6rem minmax(0, 1fr) 3.4rem 7.6rem auto;
+  grid-template-columns: 5.6rem minmax(0, 1fr) 3.4rem 7.6rem auto auto;
   font-size: 0.95rem;
+}
+
+/* The static, script-free page of a run: print/<run-id>/. */
+.printable-link {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.summary-verdict .printable-link {
+  display: block;
+  margin-top: 0.45rem;
 }
 
 .trial-name {
@@ -2008,4 +2019,150 @@ a.sim-tile:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem 0.5rem;
+}
+
+/* Print, and the build-time printable page (print/<run-id>/index.html), which
+   is this same layout prerendered with print media and saved without scripts.
+   The prerender copies the rules below out of this block, so this is the one
+   place the printable layout is written. Light only; controls go; everything
+   collapsed is opened by expandForPrint(); tooltip-only text is written out. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    /* Fits A4 and US Letter. */
+    margin: 14mm 13mm 16mm;
+  }
+
+  html:is(:root, :has(#theme-dark:checked)) {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-muted: #f3f5f8;
+    --surface: #ffffff;
+    --border: #c9d2dd;
+    --text: #111418;
+    --muted: #4b5561;
+    --shadow: none;
+    --pass: #1a7f37;
+    --fail: #b3121d;
+    --inconclusive: #845800;
+    --link: #0a5e5c;
+    --link-hover: #0a5e5c;
+    --pip-ink: #fff;
+  }
+
+  body {
+    background: #fff;
+    font-size: 10.5pt;
+  }
+
+  /* Ink-light header: no dark band on paper. */
+  .page-header {
+    background: none;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    padding-top: 0;
+  }
+
+  .page-header :is(h1, .eyebrow, .subtitle) {
+    color: var(--text);
+  }
+
+  .print-only {
+    display: inline;
+  }
+
+  .site-nav,
+  .theme,
+  .copy-btn,
+  .printable-link,
+  .run-relative,
+  video,
+  .eval-row,
+  .run-switch,
+  .status,
+  .eval-view,
+  .eval-view-link,
+  .lossless-json,
+  .evidence-note,
+  .report-footer .foot-hide {
+    display: none !important;
+  }
+
+  .page-header,
+  .report {
+    max-width: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .card,
+  .report-cards > .card {
+    box-shadow: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    break-inside: auto;
+  }
+
+  h2,
+  h3,
+  h4,
+  summary {
+    break-after: avoid;
+  }
+
+  .evaluator-card-head,
+  tr,
+  li,
+  .file-item,
+  .summary-head {
+    break-inside: avoid;
+  }
+
+  .eval-tabpanel + .eval-tabpanel {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Disclosure labels read as headings; there is nothing to click. */
+  summary {
+    list-style: none;
+    cursor: auto;
+  }
+
+  summary::-webkit-details-marker,
+  .lossless > summary::after,
+  .lossless[open] > summary::after {
+    display: none;
+  }
+
+  pre,
+  code,
+  .stored-id {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Where a link goes, written after it: paper has no hover. */
+  a[data-print-url]::after {
+    content: " <" attr(data-print-url) ">";
+    color: var(--muted);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+
+  .print-path {
+    display: block;
+    color: var(--muted);
+    font-family: var(--mono, ui-monospace, monospace);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+
+  .short-id:has(.print-full) > .stored-id:not(.print-full) {
+    display: none;
+  }
 }

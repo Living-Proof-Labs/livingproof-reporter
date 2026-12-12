@@ -73,6 +73,18 @@ def _assert_fiction_label(report: str, fixture: Path, runs: list[dict]) -> None:
     assert found
 
 
+def _assert_printable(report: str, runs: list[dict]) -> None:
+    """The CI step wrote a script-free printable page for every published run."""
+    with urlopen(urljoin(report, "print/index.json")) as response:
+        listed = json.loads(response.read())["runs"]
+    assert sorted(listed) == sorted(entry["id"] for entry in runs)
+    for run_id in listed:
+        with urlopen(urljoin(report, f"print/{run_id}/")) as response:
+            page = response.read()
+        assert b"<script" not in page
+        assert b"Provenance" in page
+
+
 @pytest.mark.parametrize("prefix", ["", "livingproof-reporter/"])
 def test_home_links_to_saved_results(tmp_path, prefix):
     if prefix:
@@ -89,11 +101,13 @@ def test_home_links_to_saved_results(tmp_path, prefix):
             links = dict(re.findall(r'<a href="([^"]+)">([^<]+ report)</a>', page))
             for case, label in SYSTEM_CASES:
                 report = _open_report(home, links, f"{label} report", f"examples/{case}/")
-                _published_runs(report, ROOT / "fixtures/system-test" / case)
+                runs = _published_runs(report, ROOT / "fixtures/system-test" / case)
+                _assert_printable(report, runs)
             assert FICTION_LABEL in page
             for slug, label, fiction in GALLERY:
                 report = _open_report(home, links, label, f"gallery/{slug}/")
                 runs = _published_runs(report, ROOT / "fixtures/design" / slug)
+                _assert_printable(report, runs)
                 if fiction:
                     _assert_fiction_label(report, ROOT / "fixtures/design" / slug, runs)
         finally:
