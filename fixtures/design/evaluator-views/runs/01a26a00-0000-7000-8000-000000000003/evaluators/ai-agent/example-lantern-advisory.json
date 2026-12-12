@@ -1,0 +1,25 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "ai-agent",
+    "version": "0.1.0",
+    "execution": "deterministic",
+    "display_name": "AI Agent",
+    "publisher": "Living Proof Labs (example data)"
+  },
+  "inputs": [],
+  "timestamps": {
+    "started_at": "2026-12-11T03:00:00Z",
+    "completed_at": "2026-12-11T03:00:16Z"
+  },
+  "descriptor": {
+    "title": "AI Agent",
+    "purpose": "Review this run in a ChatGPT conversation.",
+    "version": "0.1.0",
+    "kind": "Human review",
+    "source": "Living Proof Labs (example data)",
+    "tier": "observation",
+    "findings": [],
+    "details_copy": "No evaluation has been submitted."
+  }
+}

@@ -8,6 +8,7 @@ and advisory variants. Two are shaped differently: a timeline that the view
 replays with a slider, and a result that reports through images and a short
 clip stored as evaluator output files. Each run also stores Example Path
 Check, which ships no view, so the generic display shows beside the view.
+The advisory run also includes the AI Agent review panel.
 
 Run from the repository root:
 
@@ -33,6 +34,7 @@ from example_evaluators import PATH_ID, build_result
 
 LABEL = "Example data \u2014 fictional runs for design"
 LANTERN = "example-lantern-check"
+AI_AGENT = "ai-agent"
 OUTPUT = f"evaluators/{LANTERN}/output"
 HALLWAY_RUN = (
     REPO / "fixtures" / "design" / "g1-hallway" / "runs" / "01a25f2c-0fd3-7286-9922-c10e236e02be"
@@ -79,6 +81,7 @@ RUNS = [
     {
         "id": "01a26a00-0000-7000-8000-000000000003",
         "trial": "example-lantern-advisory",
+        "ai_agent": True,
         "verdict": "INCONCLUSIVE",
         "tier": "observation",
         "started_at": "2026-12-11T03:00:00Z",
@@ -181,6 +184,31 @@ def _lantern_result(spec: dict, manifest_sha: str, completed_at: str) -> dict:
     }
 
 
+def _ai_agent_result(spec: dict, completed_at: str) -> dict:
+    return {
+        "format": "livingproof-evaluator-result/2.0.0",
+        "evaluator": {
+            "id": AI_AGENT,
+            "version": "0.1.0",
+            "execution": "deterministic",
+            "display_name": "AI Agent",
+            "publisher": "Living Proof Labs (example data)",
+        },
+        "inputs": [],
+        "timestamps": {"started_at": spec["started_at"], "completed_at": completed_at},
+        "descriptor": {
+            "title": "AI Agent",
+            "purpose": "Review this run in a ChatGPT conversation.",
+            "version": "0.1.0",
+            "kind": "Human review",
+            "source": "Living Proof Labs (example data)",
+            "tier": "observation",
+            "findings": [],
+            "details_copy": "No evaluation has been submitted.",
+        },
+    }
+
+
 def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
     trial = spec["trial"]
     completed_at = _completed(spec["started_at"])
@@ -224,10 +252,13 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             completed_at=completed_at,
             manifest_sha=manifest_sha,
         )
-        for stored_id, payload, verdict in (
+        records = [
             (LANTERN, lantern, spec["verdict"]),
             (PATH_ID, path_result, "PASS"),
-        ):
+        ]
+        if spec.get("ai_agent"):
+            records.append((AI_AGENT, _ai_agent_result(spec, completed_at), "INCONCLUSIVE"))
+        for stored_id, payload, verdict in records:
             source = tmp / f"{stored_id}.json"
             _write_json(source, payload)
             artifact = writer.add_file(source, "evaluator-result", evaluator=stored_id, trial=trial)
