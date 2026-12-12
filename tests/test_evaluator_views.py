@@ -33,7 +33,7 @@ HISTORY = ROOT / "fixtures" / "design" / "history-example"
 PROBE = ROOT / "tests" / "views_probe.mjs"
 LANTERN = "example-lantern-check"
 AI_AGENT = "ai-agent"
-ADVISORY = "01a26a00-0000-7000-8000-000000000003"
+ADVISORY = "01a26a00-0000-7000-8000-000000000006"
 REPLAY = "01a26a00-0000-7000-8000-000000000004"
 MEDIA = "01a26a00-0000-7000-8000-000000000005"
 
@@ -421,9 +421,9 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert "Copy the selected text" in panel["copyFallback"]["status"]
     assert panel["unsetChoices"] == panel["privateChoices"]
     assert panel["guide"]["status"] == 200
-    relative = "evaluators/ai-agent/output/review-instructions-v1.md"
+    relative = "evaluators/ai-agent/output/review-instructions-v2.md"
     assert panel["guide"]["path"].endswith(f"/runs/{ADVISORY}/{relative}")
-    guide = (FIXTURE / "review-instructions-v1.md").read_bytes()
+    guide = (FIXTURE / "review-instructions-v2.md").read_bytes()
     assert panel["guide"]["text"].encode() == guide
     run = json.loads((FIXTURE / "runs" / ADVISORY / "run.json").read_text(encoding="utf-8"))
     artifact = next(item for item in run["artifacts"] if item["path"] == relative)

@@ -76,7 +76,7 @@ Prepare exactly four string inputs:
 
 | Input | Value |
 | --- | --- |
-| `run_id` | Use the exact lowercase UUIDv7 from `run.json`. For this fixture it is `01a26a00-0000-7000-8000-000000000003`. Stop if it does not match. |
+| `run_id` | Use the exact lowercase UUIDv7 from `run.json`. For this fixture it is `01a26a00-0000-7000-8000-000000000006`. Stop if it does not match. |
 | `request_id` | Generate one correlation ID for this submission. Use 1–128 ASCII letters, digits, or `.`, `_`, `:`, `-`, starting with a letter or digit. |
 | `verdict` | The human's choice: `PASS`, `FAIL`, or `ADVISORY`. |
 | `rationale` | The agreed explanation, nonempty and at most 2,000 characters. |

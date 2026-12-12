@@ -28,7 +28,7 @@ copied unchanged and stays separate from the system-test reports above.
 - <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
 - <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
 - <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
-- <a href="gallery/evaluator-views/#run=01a26a00-0000-7000-8000-000000000003">MCP evaluator example</a>. Open the AI Agent panel to review the saved run with an assistant.
+- <a href="gallery/evaluator-views/#run=01a26a00-0000-7000-8000-000000000006">MCP evaluator example</a>. Open the AI Agent panel to review the saved run with an assistant.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),

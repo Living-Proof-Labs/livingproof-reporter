@@ -1,6 +1,6 @@
 {
   "format": "livingproof-run-result/2.0.0",
-  "id": "01a26a00-0000-7000-8000-000000000003",
+  "id": "01a26a00-0000-7000-8000-000000000006",
   "trial": {
     "name": "example-mcp-evaluator"
   },
@@ -43,7 +43,7 @@
       "result_format": "livingproof-evaluator-result/2.0.0",
       "artifacts": [
         "evaluators/ai-agent/example-mcp-evaluator.json",
-        "evaluators/ai-agent/output/review-instructions-v1.md"
+        "evaluators/ai-agent/output/review-instructions-v2.md"
       ]
     }
   ],
@@ -98,12 +98,12 @@
       "media_type": "application/json"
     },
     {
-      "id": "evaluators/ai-agent/output/review-instructions-v1.md",
+      "id": "evaluators/ai-agent/output/review-instructions-v2.md",
       "role": "evaluator-output",
       "evaluator": "ai-agent",
       "trial": "example-mcp-evaluator",
-      "path": "evaluators/ai-agent/output/review-instructions-v1.md",
-      "sha256": "99386b24aa722d618ebb5b1091157f4c0048213980eedd9cfc91656b04cdb597",
+      "path": "evaluators/ai-agent/output/review-instructions-v2.md",
+      "sha256": "da11326f9e294d06129378d3dd830317cd2381a74394423f77d6fec3e6f4f4d4",
       "media_type": "text/markdown"
     }
   ]

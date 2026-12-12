@@ -19,15 +19,6 @@
       "manifest": "runs/01a26a00-0000-7000-8000-000000000002/run.json"
     },
     {
-      "id": "01a26a00-0000-7000-8000-000000000003",
-      "verdict": "INCONCLUSIVE",
-      "trial": {
-        "name": "example-mcp-evaluator"
-      },
-      "started_at": "2026-12-11T03:00:00Z",
-      "manifest": "runs/01a26a00-0000-7000-8000-000000000003/run.json"
-    },
-    {
       "id": "01a26a00-0000-7000-8000-000000000004",
       "verdict": "PASS",
       "trial": {
@@ -44,6 +35,15 @@
       },
       "started_at": "2026-12-11T05:00:00Z",
       "manifest": "runs/01a26a00-0000-7000-8000-000000000005/run.json"
+    },
+    {
+      "id": "01a26a00-0000-7000-8000-000000000006",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "example-mcp-evaluator"
+      },
+      "started_at": "2026-12-11T03:00:00Z",
+      "manifest": "runs/01a26a00-0000-7000-8000-000000000006/run.json"
     }
   ]
 }

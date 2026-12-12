@@ -35,7 +35,7 @@ from example_evaluators import PATH_ID, build_result
 LABEL = "Example data \u2014 fictional runs for design"
 LANTERN = "example-lantern-check"
 AI_AGENT = "ai-agent"
-REVIEW_GUIDE = "review-instructions-v1.md"
+REVIEW_GUIDE = "review-instructions-v2.md"
 EXAMPLE_MEDIA = {
     "example-g1-hallway.mcap": "borrowed-robot-observations",
     "example-g1-hallway.mp4": "borrowed-screencast",
@@ -92,7 +92,7 @@ RUNS = [
         ],
     },
     {
-        "id": "01a26a00-0000-7000-8000-000000000003",
+        "id": "01a26a00-0000-7000-8000-000000000006",
         "trial": "example-mcp-evaluator",
         "ai_agent": True,
         "verdict": "INCONCLUSIVE",
