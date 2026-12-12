@@ -1,0 +1,17 @@
+Living Proof Labs capability report
+Documentation home
+/
+Overview
+/
+Reports
+Living Proof Labs
+Colour theme
+System
+Light
+Dark
+Living Proof Labs capability report
+Fixture evidence, not robot safety certification. Stored decisions; no regrading. Incompatible environments and revisions remain separate.
+Loading index.json…
+Select a run to inspect its saved result.
+Runs
+How to read this report

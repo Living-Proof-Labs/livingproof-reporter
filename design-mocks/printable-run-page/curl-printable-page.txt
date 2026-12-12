@@ -1,0 +1,123 @@
+Unitree G1 stock MuJoCo out and back · 7 Dec 2026, 22:11 UTC · printable run report
+Documentation home
+/
+Overview
+/
+Reports
+/ Run history
+Living Proof Labs
+Living Proof Labs capability report
+Fixture evidence, not robot safety certification. Stored decisions; no regrading. Incompatible environments and revisions remain separate.
+Summary
+Unitree G1 stock MuJoCo out and back
+×20 7 Dec 2026, 22:11 UTC
+Run verdict
+FAIL
+Evaluators
+Example Path Check Example data — fictional runs for design. Example Path Check records a pass and stores no findings.
+Example Timing Check Example data — fictional runs for design. Example Timing Check records a pass and stores no findings.
+Example Clearance Check Example Clearance Check. Fictional finding 1 of 4: fell at turnaround.
+Example Path Check
+Version 0.3.0
+Published by Living Proof Labs (example data) · Tier Verdict · Graded 7 Dec 2026, 22:18 UTC
+PASS
+Example data — fictional runs for design. Example Path Check records a pass and stores no findings.
+Example data — fictional runs for design. Looks at where the robot walked and whether it stayed in its lane.
+Checks
+Passed Stays inside the lane
+The fictional path stayed inside the lane for the whole run.
+Passed Reaches the turnaround marker
+The fictional path reached the marker and came back.
+Settings used
+Setting Lane half-width Default
+0.40 m
+Evidence
+Evidence index manifest.json JSON
+Example Timing Check
+Version 1.1.0
+Published by Living Proof Labs (example data) · Tier Verdict · Graded 7 Dec 2026, 22:18 UTC
+PASS
+Example data — fictional runs for design. Example Timing Check records a pass and stores no findings.
+Example data — fictional runs for design. Looks at how long the fictional walk took against its allowance.
+Checks
+Passed Finishes within the allowed time
+The fictional walk finished inside its allowance.
+Passed Starts promptly
+The fictional robot started moving soon after the command.
+Settings used
+Setting Clock Default
+Simulated clock
+Setting Allowance
+Set by the example plan
+Evidence
+Evidence index manifest.json JSON
+Example Clearance Check
+Version 0.9.2
+Published by Living Proof Labs (example data) · Tier Verdict · Graded 7 Dec 2026, 22:18 UTC
+FAIL
+Example data — fictional runs for design. Looks at whether the robot kept clear of the marker post and stayed on its feet.
+Checks
+Failed Keeps clear of the marker post
+The fictional robot fell at the post. The findings say when.
+Passed Feet stay on the floor
+The fictional feet stayed on the floor surface.
+Settings used
+Setting Minimum clearance
+0.15 m
+Findings
+Needs attention Example Clearance Check. Fictional finding 1 of 4: fell at turnaround.
+Needs attention Example Clearance Check. Fictional finding 2 of 4: fell at turnaround.
+Needs attention Example Clearance Check. Fictional finding 3 of 4: fell at turnaround.
+Needs attention Example Clearance Check. Fictional finding 4 of 4: fell at turnaround.
+Evidence
+Evidence index manifest.json JSON
+Run details
+Trial name unitree-g1-stock-mujoco-out-and-back -20
+Outcome fell
+Trial setup Trial setup trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json
+Recorded files for this trial are listed under Files.
+Similar runs
+This is one of the 10 runs stored for this scenario ×20 . 3 later runs are stored; the latest is the run on 10 Dec PASS .
+Findings 4 findings now, 5 in the previous run (6 Dec, FAIL ): −1
+Duration 7 min 2 s · median of the 6 earlier runs: 6 min 40 s
+Sibling variant Compare the ×10 variant · closest earlier is the run on 6 Dec FAIL 1 finding
+All 10 runs, latest first
+Latest 10 Dec no findings
+9 Dec no findings
+8 Dec 4 findings
+This run 7 Dec 4 findings
+6 Dec 5 findings
+5 Dec 4 findings
+4 Dec 2 findings
+3 Dec no findings
+2 Dec 3 findings
+1 Dec no findings
+Compare all 10 runs
+Files
+Evidence index trials/unitree-g1-stock-mujoco-out-and-back-20/evidence-manifest/manifest.json JSON
+Trial setup trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json JSON
+Robot observations trials/unitree-g1-stock-mujoco-out-and-back-20/observation/observations.mcap MCAP
+Example Path Check result evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-20.json JSON
+Example Timing Check result evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-20.json JSON
+Example Clearance Check result evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-20.json JSON
+Full lossless report
+Saved as run.json
+runs/01a2528f-9800-7813-b02e-a68ef786e4d3/run.json Provenance
+Run ID 01a2528f-9800-7813-b02e-a68ef786e4d3
+Format livingproof-run-result/2.0.0
+Verifier Version 11.3.4
+Config Ref verifier.json
+Config Digest 8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8
+Commit e08f3c4
+Completed At 7 Dec 2026, 22:18 UTC
+CI Run —
+Evaluator example-path-check 0.3.0
+Evaluator example-timing-check 1.1.0
+Evaluator example-clearance-check 0.9.2
+Evidence index digest 17a8eb77f1aa638e893431d283f19ee55ba623ab0e7f4270d1e144d72e08ccaf
+Trial setup digest 0897f438587a16f645673a6102c56df8a246866ec4d6f1f5efbcf8768bfdd715
+Robot observations digest cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a
+Example Path Check result digest 39d6afa764da4e4e7e0a5ae1959c7ff9564c7d0baddc3af52ec2c3fe2d620b03
+Example Timing Check result digest 2f3d5da86748f96ced4b708fe663e33fbf9149669510fec947f0c45341ee999b
+Example Clearance Check result digest 36596b731dfb8099f9e81c86d9dc68dda55a54680ac166b55775a757e84d1928
+How to read this report
