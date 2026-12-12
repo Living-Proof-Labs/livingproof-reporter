@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // stdin: {"views", "id", "artifacts", "evaluator", "inputs", "heights", "messages"}
 // stdout: what the evaluator-view helpers make of them.
-import { clampHeight, viewEntry, viewFiles, viewMessage } from "../viewer/src/views.ts";
+import { clampHeight, pageUrl, viewEntry, viewFiles, viewMessage } from "../viewer/src/views.ts";
 
 let input = "";
 process.stdin.on("data", (chunk) => {
@@ -13,6 +13,7 @@ process.stdin.on("end", () => {
     JSON.stringify({
       entries: (data.ids || []).map((id) => viewEntry(data.views, id)),
       files: viewFiles(data.artifacts || [], data.evaluator || "", data.inputs || [], (a) => "u:" + a.path),
+      pages: (data.pages || []).map((href) => pageUrl(href)),
       heights: (data.heights || []).map(clampHeight),
       messages: (data.messages || []).map((m) => viewMessage(m) !== null),
     }),

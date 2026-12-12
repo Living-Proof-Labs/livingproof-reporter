@@ -7,10 +7,11 @@ and its value is the package whose ``view/`` folder holds ``index.html`` and
 its assets. Only installed, registered packages are read. A name stored in
 the results never becomes a path: it can only select one of those packages.
 
-``collect_views`` copies each selected view into ``evaluators/<id>/view/``
-of the assembled directory and writes ``evaluators/views.json`` with every
-file's SHA-256. The viewer loads a view in a sandboxed frame; the contract is
-in ``docs/evaluator-views.md``.
+``build_views`` reads each selected view, and ``collect_views`` copies it into
+``evaluators/<id>/view/`` of the assembled directory with ``evaluators/views.json``
+listing every file's SHA-256. ``serve`` answers the same paths from the same
+bytes, without a copy. The viewer loads a view in a sandboxed frame; the
+contract is in ``docs/evaluator-views.md``.
 """
 
 from __future__ import annotations
@@ -101,19 +102,22 @@ def _check_entry(evaluator: str, data: bytes) -> None:
         )
 
 
-def collect_views(staging: Path, evaluator_ids: Iterable[str]) -> dict:
-    """Copy the views of the given evaluators that are installed and registered.
+def build_views(evaluator_ids: Iterable[str]) -> dict[str, bytes]:
+    """The files of the views of the given evaluators that are installed and registered.
 
-    Returns the views.json record. Writes nothing when no view applies.
+    Keys are paths below the report root (``evaluators/<id>/view/<file>`` and
+    ``evaluators/views.json``). Empty when no view applies. Assembly writes these
+    files; ``serve`` answers requests for them from memory, so both load views the
+    same way.
     """
     wanted = set(evaluator_ids)
     installed = registered_views()
     record: dict = {"format": VIEWS_FORMAT, "views": {}}
+    out: dict[str, bytes] = {}
     for evaluator in sorted(wanted & installed.keys()):
         view = installed[evaluator]
         if not view.root.is_dir() or not (view.root / ENTRY_FILE).is_file():
             raise ViewError(f"The {evaluator} view has no {ENTRY_FILE}.")
-        target = staging / VIEWS_DIR / evaluator / "view"
         sums: dict[str, str] = {}
         total = 0
         for rel, source in _walk(view.root):
@@ -123,9 +127,7 @@ def collect_views(staging: Path, evaluator_ids: Iterable[str]) -> dict:
                 raise ViewError(f"The {evaluator} view is larger than {MAX_VIEW_BYTES} bytes.")
             if rel == ENTRY_FILE:
                 _check_entry(evaluator, data)
-            dest = target / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
+            out[f"{VIEWS_DIR}/{evaluator}/view/{rel}"] = data
             sums[rel] = hashlib.sha256(data).hexdigest()
         record["views"][evaluator] = {
             "entry": f"{VIEWS_DIR}/{evaluator}/view/{ENTRY_FILE}",
@@ -135,8 +137,27 @@ def collect_views(staging: Path, evaluator_ids: Iterable[str]) -> dict:
         }
     if record["views"]:
         text = json.dumps(record, indent=2, sort_keys=True) + "\n"
-        (staging / VIEWS_DIR / VIEWS_FILE).write_text(text, encoding="utf-8")
-    return record
+        out[f"{VIEWS_DIR}/{VIEWS_FILE}"] = text.encode("utf-8")
+    return out
+
+
+def collect_views(staging: Path, evaluator_ids: Iterable[str]) -> dict:
+    """Copy the views of the given evaluators into the assembled directory.
+
+    Returns the views.json record, empty when no view applies.
+    """
+    files = build_views(evaluator_ids)
+    for rel, data in files.items():
+        dest = staging / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    listing = files.get(f"{VIEWS_DIR}/{VIEWS_FILE}")
+    return json.loads(listing) if listing else {"format": VIEWS_FORMAT, "views": {}}
+
+
+def is_view_path(parts: list[str]) -> bool:
+    """True for the paths that only installed views may answer: views.json and each view folder."""
+    return parts[:1] == [VIEWS_DIR] and (parts[1:] == [VIEWS_FILE] or parts[2:3] == ["view"])
 
 
 def stored_evaluator_ids(results_dir: Path, run_ids: Iterable[str]) -> set[str]:

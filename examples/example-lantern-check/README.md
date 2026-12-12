@@ -24,4 +24,6 @@ The view follows the reporter's view contract,
 The same development-only distribution also registers `ai-agent`, with
 its own HTML in `src/example_lantern_check/ai_agent/view/`. Open **AI Agent**
 in the advisory run in the evaluator views gallery. The panel introduces
-reviewing a run with ChatGPT but does not yet open ChatGPT or submit anything.
+reviewing a run with ChatGPT. On the public gallery, **Evaluate with ChatGPT**
+opens a new tab with a short prompt linking to the selected run. It does not
+send the prompt or submit an evaluation. Local reports don’t show the link.

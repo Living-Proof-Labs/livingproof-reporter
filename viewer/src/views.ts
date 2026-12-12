@@ -8,6 +8,11 @@
 // DOM, so tests can load them under Node.
 
 export const VIEW_PROTOCOL = "livingproof-view/1";
+// Scripts, and links that open a new tab. A tab a view opens is not sandboxed
+// (a view's link to another site has to work there), but it cannot navigate the
+// report: there is no allow-top-navigation, no allow-same-origin, no allow-forms
+// and no allow-modals.
+export const VIEW_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
 export const VIEW_TIMEOUT_MS = 5000;
 export const VIEW_MIN_HEIGHT = 80;
 export const VIEW_MAX_HEIGHT = 4000;
@@ -104,6 +109,25 @@ function currentTheme(): ViewTheme {
   return { scheme: dark ? "dark" : "light", tokens: tokens };
 }
 
+// The page's own address, so a view can hand the exact link to this run to
+// someone else. A sandboxed view cannot read it. Only web addresses count: a
+// report opened from a file has no link anyone could follow, and the view is
+// told so by the field being absent. Any user name or password is dropped.
+export function pageUrl(href: string = window.location.href): string | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return null;
+  }
+  url.username = "";
+  url.password = "";
+  return url.href;
+}
+
 const liveFrames = new Set<HTMLIFrameElement>();
 let themeWatched = false;
 
@@ -128,6 +152,21 @@ function watchTheme(): void {
     }
   });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", post);
+  // Choosing another run changes the address anchor; every open view hears it.
+  window.addEventListener("hashchange", function () {
+    const url = pageUrl();
+    for (const frame of liveFrames) {
+      if (!frame.isConnected) {
+        liveFrames.delete(frame);
+        continue;
+      }
+      const message: Record<string, unknown> = { protocol: VIEW_PROTOCOL, type: "page" };
+      if (url !== null) {
+        message.page_url = url;
+      }
+      frame.contentWindow?.postMessage(message, "*");
+    }
+  });
 }
 
 // Loads one view into the panel body. `fields` already holds the generic
@@ -144,7 +183,7 @@ export function mountView(options: {
   const { body, fields } = options;
   const frame = document.createElement("iframe");
   frame.className = "eval-view";
-  frame.setAttribute("sandbox", "allow-scripts");
+  frame.setAttribute("sandbox", VIEW_SANDBOX);
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.title = options.title;
   frame.src = options.src;
@@ -181,7 +220,12 @@ export function mountView(options: {
     }
     if (message.type === "ready") {
       liveFrames.add(frame);
-      send({ type: "init", result: options.result, files: options.files, theme: currentTheme() });
+      const init: Record<string, unknown> = { type: "init", result: options.result, files: options.files, theme: currentTheme() };
+      const url = pageUrl();
+      if (url !== null) {
+        init.page_url = url;
+      }
+      send(init);
     } else if (message.type === "rendered" || message.type === "resize") {
       const height = clampHeight(message.height);
       if (height !== null) {

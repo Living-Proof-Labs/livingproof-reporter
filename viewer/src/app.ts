@@ -38,7 +38,7 @@ import {
   type TrendPoint,
 } from "./compare";
 import { mountView, viewEntry, viewFiles } from "./views";
-import { closestEarlier, deltaText, sameYear, similarView, tileDay } from "./similar";
+import { closestEarlier, deltaText, earlierTimeText, sameYear, similarView, tileDay } from "./similar";
 import {
   integrityTrials,
   goToCardInPlace,
@@ -2169,13 +2169,9 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
     spent.appendChild(document.createTextNode(ownTime === null ? "Time not recorded" : ownTime));
     const median = durationText(view.duration.earlierMedianSeconds);
     if (median !== null) {
-      const of =
-        view.duration.earlierTimed === view.duration.earlierRuns
-          ? "the " + String(view.duration.earlierRuns)
-          : String(view.duration.earlierTimed) + " of the " + String(view.duration.earlierRuns);
       const note = document.createElement("span");
       note.className = "sim-muted";
-      note.textContent = " · median of " + of + " earlier runs: " + median;
+      note.textContent = " · " + earlierTimeText(view.duration.earlierTimed, view.duration.earlierRuns, median);
       spent.appendChild(note);
     }
     addRow(table, "Duration", spent);

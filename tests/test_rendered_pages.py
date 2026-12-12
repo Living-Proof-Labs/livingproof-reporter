@@ -23,6 +23,9 @@ TWENTY = "unitree-g1-stock-mujoco-out-and-back-20"
 RUN_ID = "01a257b4-5208-7ea2-9d26-934b484e73cf"
 # Not the trial file the example stores, so it is not in the run's files.
 TRIAL_PATH = f"trials/{TWENTY}/trial-not-listed.json"
+# A stopped hallway run: its one evaluator stored INCONCLUSIVE and no findings,
+# and the copy leaves its files unchanged.
+QUIET_ID = "01a2644a-bb88-7c1c-8997-24caf4941d40"
 LONE_NAME = "example-lone-trial"
 _LONE: list[str] = []
 
@@ -120,6 +123,7 @@ def rendered(tmp_path_factory) -> dict:
             "filter": "out-and-back-20",
             "run": RUN_ID,
             "lone": _LONE[-1],
+            "quiet": QUIET_ID,
         }
         probe = subprocess.Popen(
             ["node", str(PROBE)],
@@ -425,3 +429,59 @@ def test_a_run_with_no_other_run_of_its_trial_name_gets_no_similar_runs_card(ren
     assert lone["similar"] is False
     assert lone["order"][0] == "Summary"
     assert lone["order"][-1] == "Provenance"
+
+
+def _runs_named(name: str) -> list[dict]:
+    """The example's stored runs of one trial name, earliest first."""
+    index = json.loads((HISTORY / "index.json").read_text(encoding="utf-8"))
+    runs = []
+    for entry in index["runs"]:
+        run = json.loads((HISTORY / entry["manifest"]).read_text(encoding="utf-8"))
+        if run["trial"]["name"] == name:
+            runs.append(run)
+    return sorted(runs, key=lambda run: (run["started_at"], run["id"]))
+
+
+def test_similar_runs_names_the_later_runs_and_links_the_latest(rendered):
+    runs = _runs_named(TWENTY)
+    at = [run["id"] for run in runs].index(RUN_ID)
+    later = runs[at + 1 :]
+    assert len(later) == 2
+    similar = rendered["run"]["similar"]
+    links = similar["lineLinks"]
+    assert [link["href"] for link in links] == [f"#run={later[-1]['id']}"]
+    assert similar["line"].endswith(
+        f" 2 later runs are stored; the latest is {links[0]['text']} {later[-1]['verdict']}."
+    )
+
+
+def test_similar_runs_links_the_previous_run_and_the_sibling_run(rendered):
+    runs = _runs_named(TWENTY)
+    at = [run["id"] for run in runs].index(RUN_ID)
+    previous = runs[at - 1]
+    rows = rendered["run"]["similar"]["rowLinks"]
+    assert rows["Findings"] == [{"text": "previous run", "href": f"#run={previous['id']}"}]
+    sibling_name = TWENTY.replace("-20", "-10")
+    started = runs[at]["started_at"]
+    closest = [run for run in _runs_named(sibling_name) if run["started_at"] < started][-1]
+    sibling = rows["Sibling variant"]
+    assert [link["href"] for link in sibling] == [
+        f"#compare={sibling_name}",
+        f"#run={closest['id']}",
+    ]
+
+
+def test_an_evaluator_input_links_to_the_runs_own_copy_only_when_the_digest_matches(rendered):
+    manifest = "trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json"
+    quiet = rendered["run"]["quietEvidence"]
+    assert quiet["notes"] == ["Evaluators"]
+    (item,) = quiet["items"]
+    assert item["text"].startswith(f"{manifest} (evidence-manifest)")
+    assert item["links"] == [{"text": manifest, "href": quiet["files"][manifest]}]
+    assert item["links"][0]["href"].endswith(manifest)
+    # The copy rewrote this run's manifest, so its digest no longer matches the
+    # one the evaluators stored: the input stays plain text.
+    items = rendered["run"]["evidence"]["items"]
+    assert len(items) == 3
+    assert all(item["links"] == [] for item in items)
+    assert all(item["text"].startswith("manifest.json (evidence-manifest)") for item in items)
