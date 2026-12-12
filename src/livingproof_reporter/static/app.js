@@ -2427,6 +2427,11 @@
 		for (const link of detailEl.querySelectorAll("a[href]")) if (!(link.getAttribute("href") || "").startsWith("#") && !link.nextElementSibling?.classList.contains("print-path")) link.dataset.printUrl = link.href;
 	}
 	window.addEventListener("beforeprint", expandForPrint);
+	window.livingproofLabels = Object.freeze({
+		scenarioLabel,
+		scenarioText,
+		runDates
+	});
 	async function loadRun(entry, button) {
 		for (const btn of listEl.querySelectorAll(".run-button")) btn.removeAttribute("aria-current");
 		if (button !== null) button.setAttribute("aria-current", "true");

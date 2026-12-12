@@ -14,6 +14,9 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -27,6 +30,8 @@ PROBE = Path(__file__).with_name("printable_probe.mjs")
 EXAMPLES = ("history-example", "evaluator-views")
 SAMPLE = "01a2528f-9800-7813-b02e-a68ef786e4d3"
 HEX64 = re.compile(r"\b[0-9a-f]{64}\b")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+READER_LINK = "Printable version for reading without JavaScript"
 
 pytestmark = pytest.mark.usefixtures("node")
 
@@ -45,6 +50,71 @@ def _chrome() -> str:
 class _Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args) -> None:  # keep test output clean
         pass
+
+
+class _Page(HTMLParser):
+    """What a reader that does not run JavaScript gets from a page: its links,
+    its <link> tags and its text (scripts and styles left out)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[tuple[str, str]] = []
+        self.heads: list[dict] = []
+        self.text: list[str] = []
+        self._skip = 0
+        self._href: str | None = None
+        self._words: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag == "link":
+            self.heads.append(attrs)
+        elif tag == "a" and "href" in attrs:
+            self._href, self._words = attrs["href"], []
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip -= 1
+        elif tag == "a" and self._href is not None:
+            self.links.append((" ".join("".join(self._words).split()), self._href))
+            self._href = None
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        self.text.append(data)
+        if self._href is not None:
+            self._words.append(data)
+
+
+def _fetch(url: str) -> _Page:
+    # A plain HTTP GET: no browser, no JavaScript.
+    with urllib.request.urlopen(url, timeout=30) as response:
+        assert response.status == 200, url
+        page = _Page()
+        page.feed(response.read().decode("utf-8"))
+    return page
+
+
+def _no_js_walk(base: str, example: str) -> dict:
+    """Fetch the report's index.html without JavaScript, follow its printable
+    link to print/, and follow every run link from there."""
+    report_url = f"{base}{example}/index.html"
+    report = _fetch(report_url)
+    found = [href for text, href in report.links if text == READER_LINK]
+    walk = {"report": report, "link": found, "index": None, "runs": {}}
+    if not found:
+        return walk
+    index_url = urllib.parse.urljoin(report_url, found[0])
+    walk["index_url"] = index_url
+    walk["index"] = _fetch(index_url)
+    for text, href in walk["index"].links:
+        if UUID.fullmatch(href.rstrip("/")):
+            run_url = urllib.parse.urljoin(index_url, href)
+            walk["runs"][href.rstrip("/")] = (text, run_url, _fetch(run_url))
+    return walk
 
 
 def _node(script: Path, args: list[str], payload: dict | None = None) -> str:
@@ -78,6 +148,7 @@ def printable(tmp_path_factory) -> dict:
     try:
         # Before the CI step: an assembled report alone has no printable pages.
         before = json.loads(_node(PROBE, [], {"chrome": chrome, "urls": [], "live": live}))["live"]
+        walks_before = {example: _no_js_walk(base, example) for example in EXAMPLES}
         timings = {}
         for example in EXAMPLES:
             out = _node(
@@ -94,6 +165,7 @@ def printable(tmp_path_factory) -> dict:
                 ],
             )
             timings[example] = json.loads(out)
+        walks = {example: _no_js_walk(base, example) for example in EXAMPLES}
         urls = []
         for example in EXAMPLES:
             index = json.loads((site / example / "index.json").read_text())
@@ -116,6 +188,8 @@ def printable(tmp_path_factory) -> dict:
         "timings": timings,
         "links_before": before,
         "links_after": after,
+        "walks_before": walks_before,
+        "walks": walks,
     }
 
 
@@ -335,3 +409,162 @@ def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
     assert '<a href="../../runs/x/other.mp4">Screencast video file</a>' in html
     assert "Screencast · 6 s · 640×480" in html
     assert html.count("Screencast video file") == 2
+
+
+def test_without_the_ci_step_the_report_has_no_printable_link(printable):
+    # Never a dead link: an assembled report alone does not point at print/.
+    for example, walk in printable["walks_before"].items():
+        assert walk["link"] == [], example
+        assert not [h for h in walk["report"].heads if h.get("rel") == "alternate"], example
+
+
+def test_a_no_javascript_fetch_of_the_report_finds_the_printable_version(printable):
+    # Owner's question: a bot that reads the dynamic page is guaranteed to see
+    # the printable version link. A plain GET of index.html gets it.
+    for example, walk in printable["walks"].items():
+        assert walk["link"] == ["print/"], example
+        alternates = [h for h in walk["report"].heads if h.get("rel") == "alternate"]
+        assert alternates == [
+            {
+                "rel": "alternate",
+                "type": "text/html",
+                "href": "print/",
+                "title": READER_LINK,
+                "data-printable-step": None,
+            }
+        ], example
+
+
+def test_following_the_link_reaches_every_runs_printable_page(printable):
+    for example, walk in printable["walks"].items():
+        index = json.loads((printable["site"] / example / "index.json").read_text())
+        assert sorted(walk["runs"]) == sorted(run["id"] for run in index["runs"]), example
+        for run_id, (_, url, page) in walk["runs"].items():
+            assert url == f"{printable['base']}{example}/print/{run_id}/"
+            assert "Provenance" in "".join(page.text), url
+
+
+def test_the_printable_index_names_runs_in_words_with_the_stored_verdict(printable):
+    for example, walk in printable["walks"].items():
+        index = json.loads((printable["site"] / example / "index.json").read_text())
+        verdicts = {run["id"]: run["verdict"] for run in index["runs"]}
+        text = " ".join("".join(walk["index"].text).split())
+        assert "Printable run pages" in text
+        assert "Dates and times are in UTC." in text
+        assert not HEX64.search(text) and not UUID.search(text), example
+        for run_id, (label, _, _) in walk["runs"].items():
+            assert re.fullmatch(r"Run on \d{1,2} [A-Z][a-z]{2}( \d{4})?(, \d{2}:\d{2})?", label), (
+                label
+            )
+        # Each run's line carries its verdict exactly as stored.
+        html = (printable["site"] / example / "print" / "index.html").read_text()
+        for run_id, verdict in verdicts.items():
+            line = re.search(
+                rf'<a href="{run_id}/">[^<]*</a> <span class="badge[^"]*">([^<]*)</span>', html
+            )
+            assert line and line.group(1) == verdict, run_id
+    # The scenario names read as the viewer writes them.
+    history = " ".join("".join(printable["walks"]["history-example"]["index"].text).split())
+    assert "Unitree G1 stock MuJoCo hallway" in history
+
+
+def test_every_printable_page_carries_the_reader_links(printable):
+    # One nav, written by readers.mjs, on all three kinds of page: the place a
+    # "For AI readers" link will go.
+    for walk in printable["walks"].values():
+        assert ("Interactive report", "../index.html") in walk["index"].links
+        for run_id, (_, _, page) in walk["runs"].items():
+            assert ("All printable runs", "../") in page.links, run_id
+            assert (
+                "Interactive version of this run",
+                f"../../index.html#run={run_id}",
+            ) in page.links
+
+
+def test_the_reader_links_are_defined_in_one_place():
+    # Adding an entry to SHARED reaches the report, print/ and every run page.
+    script = (
+        "import { SHARED, readerLinks } from "
+        + json.dumps((PRERENDER.parent / "readers.mjs").as_uri())
+        + ";"
+        "SHARED.push({ text: 'For AI readers', href: 'docs/ai.html' });"
+        "console.log(JSON.stringify(['report', 'index', 'run'].map((k) => readerLinks(k, 'r'))));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    report, index, run = json.loads(done.stdout)
+    assert '<a href="docs/ai.html">For AI readers</a>' in report
+    assert '<a href="../docs/ai.html">For AI readers</a>' in index
+    assert '<a href="../../docs/ai.html">For AI readers</a>' in run
+
+
+def test_binary_files_get_a_plain_text_hint(printable):
+    # The sample run stores an MCAP recording; its printable page says what it
+    # is and how to read it, next to the file.
+    html = (printable["site"] / "history-example" / "print" / SAMPLE / "index.html").read_text()
+    hint = "MCAP robot recording, readable with the mcap Python package"
+    items = re.findall(r'<li class="file-item">.*?</li>', html, re.DOTALL)
+    mcap = [item for item in items if "observations.mcap" in item]
+    assert mcap and all(hint in item for item in mcap)
+    assert all(hint not in item for item in items if ".mcap" not in item)
+
+
+def test_same_day_runs_get_their_time_and_the_step_replaces_its_links(tmp_path):
+    # Two runs of one scenario on one day: the index adds the clock time. The
+    # step run twice leaves one link and one alternate, not two.
+    chrome = _chrome()
+    report = tmp_path / "report"
+    assemble(ROOT / "fixtures" / "design" / "history-example", report)
+    index_path = report / "index.json"
+    index = json.loads(index_path.read_text())
+    name = index["runs"][0]["trial"]["name"]
+    pair = [run for run in index["runs"] if run["trial"]["name"] == name][:2]
+    pair[0]["started_at"], pair[1]["started_at"] = "2026-12-11T09:06:00Z", "2026-12-11T14:30:00Z"
+    index_path.write_text(json.dumps(index))
+    for run in pair:
+        _node(PRERENDER, ["--chrome", chrome, "--report", str(report), "--run", run["id"]])
+    html = (report / "print" / "index.html").read_text()
+    assert f'<a href="{pair[0]["id"]}/">Run on 11 Dec, 09:06</a>' in html
+    assert f'<a href="{pair[1]["id"]}/">Run on 11 Dec, 14:30</a>' in html
+    page = (report / "index.html").read_text()
+    assert page.count('rel="alternate"') == 1
+    assert page.count(READER_LINK) == 2  # the link text and the alternate's title
+    assert page.count('<nav class="reader-links"') == 1
+
+
+def test_a_video_file_gets_a_hint(tmp_path):
+    chrome = _chrome()
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><title>t</title></head><body>"
+        "<header class='page-header'><h1>Report</h1><p class='subtitle'>s</p></header>"
+        "<main id='run-detail'><ul>"
+        f"<li class='file-item'><a href='runs/{SAMPLE}/clip.webm' title='clip.webm'>Screencast</a></li>"
+        "<li class='file-item'><a href='runs/x/take' title='take'>Take</a>"
+        "<span class='type-chip' title='video/mp4'>video</span></li>"
+        "<li class='file-item'><a href='runs/x/notes.txt' title='notes.txt'>Notes</a></li>"
+        "</ul></main></body></html>"
+    )
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(tmp_path))
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        html = _node(
+            PROBE.with_name("snapshot_probe.mjs"),
+            [],
+            {
+                "chrome": chrome,
+                "url": f"http://127.0.0.1:{server.server_address[1]}/index.html",
+                "id": SAMPLE,
+                "manifest": "",
+            },
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert "WebM video, plays in a web browser or any video player" in html
+    assert "MP4 video, plays in a web browser or any video player" in html  # by media type
+    assert html.count('class="print-hint"') == 2
+    # The run page's reader links sit under the header.
+    assert '<nav class="reader-links"' in html

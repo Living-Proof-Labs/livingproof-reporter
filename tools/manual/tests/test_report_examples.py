@@ -83,6 +83,17 @@ def _assert_printable(report: str, runs: list[dict]) -> None:
             page = response.read()
         assert b"<script" not in page
         assert b"Provenance" in page
+    # A reader without JavaScript finds print/ from the report itself, and
+    # print/ links every run's page.
+    with urlopen(report) as response:
+        front = response.read().decode("utf-8")
+    assert '<a href="print/">Printable version for reading without JavaScript</a>' in front
+    assert '<link rel="alternate" type="text/html" href="print/"' in front
+    with urlopen(urljoin(report, "print/")) as response:
+        index = response.read().decode("utf-8")
+    assert "<script" not in index
+    for run_id in listed:
+        assert f'<a href="{run_id}/">Run on ' in index
 
 
 @pytest.mark.parametrize("prefix", ["", "livingproof-reporter/"])

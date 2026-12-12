@@ -1447,6 +1447,14 @@ function expandForPrint(): void {
 
 window.addEventListener("beforeprint", expandForPrint);
 
+// The label rules, for the CI step that writes print/index.html in this page
+// (tools/printable/index-page.mjs), so that page uses the viewer's words.
+(window as unknown as { livingproofLabels: unknown }).livingproofLabels = Object.freeze({
+  scenarioLabel,
+  scenarioText,
+  runDates,
+});
+
 async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
     btn.removeAttribute("aria-current");
