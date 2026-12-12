@@ -169,10 +169,12 @@ def test_the_shipped_page_draws_evidence_from_the_observation_files():
         assert "files.artifactUrl(entry, { path: row.path })" in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        assert 'createElement("video")' not in text
         body = text[
             text.index("function renderEvidence") : text.index("function renderStoredReport")
         ]
+        # The Evidence card lists files only. The trial screencast player lives in
+        # Run details (see tests/test_trial_video.py).
+        assert 'createElement("video")' not in body
         assert body.index("rows.length === 0") < body.index('sectionCard("Evidence")')
         assert "return" in body[: body.index('sectionCard("Evidence")')]
     assert 'record.role !== "observation"' in helper

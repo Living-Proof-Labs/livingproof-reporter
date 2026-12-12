@@ -232,7 +232,7 @@
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
-	function storedText(value) {
+	function storedText$1(value) {
 		return typeof value === "string" && value !== "" ? value : null;
 	}
 	function observationRows(artifacts) {
@@ -241,268 +241,16 @@
 		for (const item of artifacts) {
 			const record = objectRecord$3(item);
 			if (record === null || record.role !== "observation") continue;
-			const path = storedText(record.path);
+			const path = storedText$1(record.path);
 			if (path === null) continue;
 			rows.push({
 				path,
-				trial: storedText(record.trial),
-				mediaType: storedText(record.media_type),
-				digest: storedText(record.sha256)
+				trial: storedText$1(record.trial),
+				mediaType: storedText$1(record.media_type),
+				digest: storedText$1(record.sha256)
 			});
 		}
 		return rows;
-	}
-	// src/provenance.ts
-	var SCALAR_FIELDS = [
-		{
-			key: "verifier_version",
-			label: "Verifier Version",
-			always: true
-		},
-		{
-			key: "config_ref",
-			label: "Config Ref",
-			always: false
-		},
-		{
-			key: "config_sha256",
-			label: "Config Digest",
-			always: false
-		},
-		{
-			key: "commit",
-			label: "Commit",
-			always: true
-		},
-		{
-			key: "completed_at",
-			label: "Completed At",
-			always: true
-		},
-		{
-			key: "ci_run_url",
-			label: "CI Run",
-			always: false
-		}
-	];
-	var SIMULATOR_FIELDS = [
-		{
-			key: "name",
-			label: "Simulator"
-		},
-		{
-			key: "distribution",
-			label: "Simulator Distribution"
-		},
-		{
-			key: "version",
-			label: "Simulator Version"
-		},
-		{
-			key: "entry_point",
-			label: "Simulator Entry Point"
-		}
-	];
-	function objectRecord$2(value) {
-		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-		return value;
-	}
-	function scalarText(value) {
-		if (value === null) return null;
-		if (typeof value === "string") return value;
-	}
-	function pushScalar(rows, record, field) {
-		if (!(record !== null && Object.hasOwn(record, field.key))) {
-			if (field.always) rows.push({
-				label: field.label,
-				value: null
-			});
-			return;
-		}
-		const text = scalarText(record[field.key]);
-		if (text === void 0) return;
-		rows.push({
-			label: field.label,
-			value: text
-		});
-	}
-	function simulatorRows(value) {
-		if (value === null) return [{
-			label: "Simulator",
-			value: null
-		}];
-		const record = objectRecord$2(value);
-		if (record === null) return [];
-		const rows = [];
-		for (const field of SIMULATOR_FIELDS) {
-			if (!Object.hasOwn(record, field.key)) continue;
-			const text = scalarText(record[field.key]);
-			if (text === void 0) continue;
-			rows.push({
-				label: field.label,
-				value: text
-			});
-		}
-		return rows;
-	}
-	function provenanceRows(provenance) {
-		const record = objectRecord$2(provenance);
-		const rows = [];
-		for (const field of SCALAR_FIELDS) pushScalar(rows, record, field);
-		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
-		return rows;
-	}
-	// src/time.ts
-	function storedTimeText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const formatted = formatInstant(value);
-		if (formatted === null) return {
-			text: value,
-			datetime: null
-		};
-		return {
-			text: formatted,
-			datetime: value
-		};
-	}
-	function originPieces(origin) {
-		const graded = "Graded ";
-		const splitAt = origin.lastIndexOf(" · Graded ");
-		let before = "";
-		let raw = null;
-		if (splitAt >= 0) {
-			before = origin.slice(0, splitAt + 3);
-			raw = origin.slice(splitAt + 10);
-		} else if (origin.startsWith(graded)) raw = origin.slice(7);
-		if (raw === null) return [{
-			kind: "text",
-			text: origin
-		}];
-		const shown = storedTimeText(raw);
-		const pieces = [];
-		if (before !== "") pieces.push({
-			kind: "text",
-			text: before
-		});
-		if (shown !== null && shown.datetime !== null) pieces.push({
-			kind: "time",
-			prefix: graded,
-			text: shown.text,
-			datetime: shown.datetime
-		});
-		else pieces.push({
-			kind: "text",
-			text: graded + raw
-		});
-		return pieces;
-	}
-	function zoneName(date) {
-		try {
-			const zone = new Intl.DateTimeFormat(void 0, { timeZoneName: "short" }).formatToParts(date).find(function(part) {
-				return part.type === "timeZoneName";
-			});
-			if (zone && zone.value) return zone.value;
-		} catch {}
-		const minutesEast = -date.getTimezoneOffset();
-		if (minutesEast === 0) return "UTC";
-		const sign = minutesEast >= 0 ? "+" : "-";
-		const absolute = Math.abs(minutesEast);
-		const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
-		const minutes = String(absolute % 60).padStart(2, "0");
-		return minutes === "00" ? "UTC" + sign + hours : "UTC" + sign + hours + ":" + minutes;
-	}
-	function formatInstant(iso) {
-		const ms = Date.parse(iso);
-		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
-		try {
-			const date = new Date(ms);
-			const formatter = new Intl.DateTimeFormat("en-GB", {
-				day: "numeric",
-				month: "short",
-				year: "numeric",
-				hour: "2-digit",
-				minute: "2-digit",
-				hourCycle: "h23"
-			});
-			const parts = {};
-			for (const part of formatter.formatToParts(date)) parts[part.type] = part.value;
-			if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return null;
-			return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " " + zoneName(date);
-		} catch {
-			return null;
-		}
-	}
-	function localParts(iso, options) {
-		const ms = Date.parse(iso);
-		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
-		try {
-			const parts = {};
-			for (const part of new Intl.DateTimeFormat("en-GB", options).formatToParts(new Date(ms))) parts[part.type] = part.value;
-			return parts;
-		} catch {
-			return null;
-		}
-	}
-	function storedDayText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const parts = localParts(value, {
-			day: "numeric",
-			month: "short",
-			year: "numeric"
-		});
-		if (parts === null || !parts.day || !parts.month || !parts.year) return null;
-		return parts.day + " " + parts.month + " " + parts.year;
-	}
-	function storedClockText(value) {
-		if (typeof value !== "string" || value === "") return null;
-		const parts = localParts(value, {
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23"
-		});
-		if (parts === null || !parts.hour || !parts.minute) return null;
-		return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
-	}
-	// src/opening.ts
-	function textOrNull$1(value) {
-		return typeof value === "string" && value !== "" ? value : null;
-	}
-	function objectRecord$1(value) {
-		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-		return value;
-	}
-	function openingTitle(run) {
-		const record = objectRecord$1(run);
-		if (record === null) return "";
-		const trial = objectRecord$1(record.trial);
-		const name = trial ? textOrNull$1(trial.name) : null;
-		if (name !== null) return name;
-		return textOrNull$1(record.id) || "";
-	}
-	function openingTime(value) {
-		const shown = storedTimeText(value);
-		if (shown === null) return {
-			missing: true,
-			shown: null
-		};
-		return {
-			missing: false,
-			shown
-		};
-	}
-	function countedFindings(results) {
-		if (results.length === 0) return {
-			findings: 0,
-			loaded: false
-		};
-		let findings = 0;
-		let loaded = true;
-		for (const result of results) if (result.loaded) findings += result.findings;
-		else loaded = false;
-		return {
-			findings,
-			loaded
-		};
 	}
 	// src/history.ts
 	function text(value) {
@@ -769,6 +517,286 @@
 			value: measure === "trial-time" ? row.trialSeconds : row.findings,
 			failed: row.verdict === "FAIL"
 		}));
+	}
+	// src/video.ts
+	function storedText(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function trialVideos(artifacts) {
+		if (!Array.isArray(artifacts)) return [];
+		const videos = [];
+		for (const item of artifacts) {
+			if (item === null || typeof item !== "object" || item.role !== "video") continue;
+			const record = item;
+			const path = storedText(record.path);
+			if (path === null) continue;
+			videos.push({
+				path,
+				name: path.slice(path.lastIndexOf("/") + 1),
+				trial: storedText(record.trial),
+				mediaType: storedText(record.media_type)
+			});
+		}
+		return videos;
+	}
+	function videoFacts(duration, width, height) {
+		const parts = [];
+		const length = Number.isFinite(duration) ? durationText(duration) : null;
+		if (length !== null) parts.push(length);
+		if (width > 0 && height > 0) parts.push(String(width) + "×" + String(height));
+		return parts.length === 0 ? null : parts.join(" · ");
+	}
+	// src/provenance.ts
+	var SCALAR_FIELDS = [
+		{
+			key: "verifier_version",
+			label: "Verifier Version",
+			always: true
+		},
+		{
+			key: "config_ref",
+			label: "Config Ref",
+			always: false
+		},
+		{
+			key: "config_sha256",
+			label: "Config Digest",
+			always: false
+		},
+		{
+			key: "commit",
+			label: "Commit",
+			always: true
+		},
+		{
+			key: "completed_at",
+			label: "Completed At",
+			always: true
+		},
+		{
+			key: "ci_run_url",
+			label: "CI Run",
+			always: false
+		}
+	];
+	var SIMULATOR_FIELDS = [
+		{
+			key: "name",
+			label: "Simulator"
+		},
+		{
+			key: "distribution",
+			label: "Simulator Distribution"
+		},
+		{
+			key: "version",
+			label: "Simulator Version"
+		},
+		{
+			key: "entry_point",
+			label: "Simulator Entry Point"
+		}
+	];
+	function objectRecord$2(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function scalarText(value) {
+		if (value === null) return null;
+		if (typeof value === "string") return value;
+	}
+	function pushScalar(rows, record, field) {
+		if (!(record !== null && Object.hasOwn(record, field.key))) {
+			if (field.always) rows.push({
+				label: field.label,
+				value: null
+			});
+			return;
+		}
+		const text = scalarText(record[field.key]);
+		if (text === void 0) return;
+		rows.push({
+			label: field.label,
+			value: text
+		});
+	}
+	function simulatorRows(value) {
+		if (value === null) return [{
+			label: "Simulator",
+			value: null
+		}];
+		const record = objectRecord$2(value);
+		if (record === null) return [];
+		const rows = [];
+		for (const field of SIMULATOR_FIELDS) {
+			if (!Object.hasOwn(record, field.key)) continue;
+			const text = scalarText(record[field.key]);
+			if (text === void 0) continue;
+			rows.push({
+				label: field.label,
+				value: text
+			});
+		}
+		return rows;
+	}
+	function provenanceRows(provenance) {
+		const record = objectRecord$2(provenance);
+		const rows = [];
+		for (const field of SCALAR_FIELDS) pushScalar(rows, record, field);
+		if (record !== null && Object.hasOwn(record, "simulator")) rows.push(...simulatorRows(record.simulator));
+		return rows;
+	}
+	// src/time.ts
+	function storedTimeText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const formatted = formatInstant(value);
+		if (formatted === null) return {
+			text: value,
+			datetime: null
+		};
+		return {
+			text: formatted,
+			datetime: value
+		};
+	}
+	function originPieces(origin) {
+		const graded = "Graded ";
+		const splitAt = origin.lastIndexOf(" · Graded ");
+		let before = "";
+		let raw = null;
+		if (splitAt >= 0) {
+			before = origin.slice(0, splitAt + 3);
+			raw = origin.slice(splitAt + 10);
+		} else if (origin.startsWith(graded)) raw = origin.slice(7);
+		if (raw === null) return [{
+			kind: "text",
+			text: origin
+		}];
+		const shown = storedTimeText(raw);
+		const pieces = [];
+		if (before !== "") pieces.push({
+			kind: "text",
+			text: before
+		});
+		if (shown !== null && shown.datetime !== null) pieces.push({
+			kind: "time",
+			prefix: graded,
+			text: shown.text,
+			datetime: shown.datetime
+		});
+		else pieces.push({
+			kind: "text",
+			text: graded + raw
+		});
+		return pieces;
+	}
+	function zoneName(date) {
+		try {
+			const zone = new Intl.DateTimeFormat(void 0, { timeZoneName: "short" }).formatToParts(date).find(function(part) {
+				return part.type === "timeZoneName";
+			});
+			if (zone && zone.value) return zone.value;
+		} catch {}
+		const minutesEast = -date.getTimezoneOffset();
+		if (minutesEast === 0) return "UTC";
+		const sign = minutesEast >= 0 ? "+" : "-";
+		const absolute = Math.abs(minutesEast);
+		const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
+		const minutes = String(absolute % 60).padStart(2, "0");
+		return minutes === "00" ? "UTC" + sign + hours : "UTC" + sign + hours + ":" + minutes;
+	}
+	function formatInstant(iso) {
+		const ms = Date.parse(iso);
+		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
+		try {
+			const date = new Date(ms);
+			const formatter = new Intl.DateTimeFormat("en-GB", {
+				day: "numeric",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23"
+			});
+			const parts = {};
+			for (const part of formatter.formatToParts(date)) parts[part.type] = part.value;
+			if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return null;
+			return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " " + zoneName(date);
+		} catch {
+			return null;
+		}
+	}
+	function localParts(iso, options) {
+		const ms = Date.parse(iso);
+		if (!Number.isFinite(ms) || typeof Intl === "undefined" || !Intl.DateTimeFormat) return null;
+		try {
+			const parts = {};
+			for (const part of new Intl.DateTimeFormat("en-GB", options).formatToParts(new Date(ms))) parts[part.type] = part.value;
+			return parts;
+		} catch {
+			return null;
+		}
+	}
+	function storedDayText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const parts = localParts(value, {
+			day: "numeric",
+			month: "short",
+			year: "numeric"
+		});
+		if (parts === null || !parts.day || !parts.month || !parts.year) return null;
+		return parts.day + " " + parts.month + " " + parts.year;
+	}
+	function storedClockText(value) {
+		if (typeof value !== "string" || value === "") return null;
+		const parts = localParts(value, {
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23"
+		});
+		if (parts === null || !parts.hour || !parts.minute) return null;
+		return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
+	}
+	// src/opening.ts
+	function textOrNull$1(value) {
+		return typeof value === "string" && value !== "" ? value : null;
+	}
+	function objectRecord$1(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function openingTitle(run) {
+		const record = objectRecord$1(run);
+		if (record === null) return "";
+		const trial = objectRecord$1(record.trial);
+		const name = trial ? textOrNull$1(trial.name) : null;
+		if (name !== null) return name;
+		return textOrNull$1(record.id) || "";
+	}
+	function openingTime(value) {
+		const shown = storedTimeText(value);
+		if (shown === null) return {
+			missing: true,
+			shown: null
+		};
+		return {
+			missing: false,
+			shown
+		};
+	}
+	function countedFindings(results) {
+		if (results.length === 0) return {
+			findings: 0,
+			loaded: false
+		};
+		let findings = 0;
+		let loaded = true;
+		for (const result of results) if (result.loaded) findings += result.findings;
+		else loaded = false;
+		return {
+			findings,
+			loaded
+		};
 	}
 	function similarView(rows, currentId) {
 		const ordered = newestFirst(rows);
@@ -1674,6 +1702,45 @@
 			return null;
 		}
 	}
+	function renderTrialVideo(entry, video) {
+		const url = files.artifactUrl(entry, video);
+		const figure = document.createElement("figure");
+		figure.className = "trial-video";
+		const player = document.createElement("video");
+		player.controls = true;
+		player.preload = "metadata";
+		player.setAttribute("playsinline", "");
+		player.setAttribute("aria-label", "Screencast of " + (video.trial ?? video.name));
+		player.src = url;
+		const fallback = document.createElement("a");
+		fallback.href = url;
+		fallback.textContent = "Open the video file " + video.name;
+		player.appendChild(fallback);
+		figure.appendChild(player);
+		const caption = document.createElement("figcaption");
+		const link = document.createElement("a");
+		link.href = url;
+		link.textContent = video.name;
+		caption.appendChild(link);
+		if (video.mediaType !== null) caption.appendChild(document.createTextNode(" · " + video.mediaType));
+		const facts = document.createElement("span");
+		caption.appendChild(facts);
+		player.addEventListener("loadedmetadata", function() {
+			const text = videoFacts(player.duration, player.videoWidth, player.videoHeight);
+			facts.textContent = text === null ? "" : " · " + text;
+			if (player.videoWidth > 0 && player.videoHeight > 0) player.style.aspectRatio = String(player.videoWidth) + " / " + String(player.videoHeight);
+		});
+		figure.appendChild(caption);
+		return figure;
+	}
+	function addTrialVideos(entry, run, details) {
+		const videos = trialVideos(files.findArtifacts(run, { role: "video" }));
+		if (videos.length === 0) return;
+		if (details.length === 0) details.push(sectionCard(RUN_DETAILS_HEADING));
+		const heading = details[0].querySelector("h2");
+		const after = heading === null ? null : heading.nextSibling;
+		for (const video of videos) details[0].insertBefore(renderTrialVideo(entry, video), after);
+	}
 	async function renderTrials(entry, run) {
 		const details = [];
 		const blocks = [];
@@ -1801,6 +1868,7 @@
 		for (const row of provenanceRows(run && run.provenance)) addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		provenance.body.appendChild(provenanceTable);
 		const trials = await renderTrials(entry, run);
+		addTrialVideos(entry, run, trials.details);
 		const similar = await renderSimilarRuns(entry, run);
 		const evidence = renderEvidence(entry, run);
 		const filesCard = sectionCard("Files");
