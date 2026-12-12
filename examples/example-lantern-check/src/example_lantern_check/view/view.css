@@ -35,3 +35,5 @@ figure { margin: 0; }
 figure img, figure video { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bg); }
 figcaption { margin-top: 0.2rem; font-size: 0.82rem; color: var(--muted); }
 .clip { margin-top: 0.8rem; max-width: 28rem; }
+.runlink { margin-top: 0.8rem; font-size: 0.82rem; overflow-wrap: anywhere; }
+.runlink a { color: var(--link); }

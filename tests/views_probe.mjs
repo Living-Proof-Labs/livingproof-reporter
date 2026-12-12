@@ -216,7 +216,7 @@ async function inFrame(expression) {
   if (!child) return { missing: true };
   const world = await send("Page.createIsolatedWorld", { frameId: child.frame.id, worldName: "probe" });
   const reply = await send("Runtime.evaluate", {
-    expression, contextId: world.result.executionContextId, awaitPromise: true, returnByValue: true,
+    expression, contextId: world.result.executionContextId, awaitPromise: true, returnByValue: true, userGesture: true,
   });
   if (reply.error || reply.result.exceptionDetails) {
     return await fail("frame evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
@@ -313,6 +313,47 @@ await padView(600);
 replay.sizes.grown = await sizing();
 await padView(0);
 replay.sizes.shrunk = await sizing();
+// A link the view opens in a new tab works and escapes the sandbox, but the
+// view cannot send the report itself somewhere else.
+const reportUrl = await evaluate("location.href.split('#')[0]");
+const popupUrl = reportUrl + "#popup-from-view";
+const opened = await inFrame(`(() => {
+  const w = window.open(${JSON.stringify(popupUrl)}, "_blank");
+  let top = "no error";
+  try { window.top.location.href = "about:blank#navigated-by-view"; } catch (error) { top = error.name; }
+  return { popup: w !== null, top };
+})()`);
+await sleep(1200);
+const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+const popupTarget = targets.find((t) => t.type === "page" && t.url.endsWith("#popup-from-view"));
+let popupFacts = null;
+if (popupTarget) {
+  const ws = new WebSocket(popupTarget.webSocketDebuggerUrl);
+  await new Promise((resolve) => ws.addEventListener("open", resolve));
+  popupFacts = await new Promise((resolve) => {
+    ws.addEventListener("message", (event) => {
+      const reply = JSON.parse(event.data);
+      if (reply.id === 1) resolve(reply.result.result.value);
+    });
+    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { returnByValue: true, expression: "({ origin: self.origin, title: document.title })" } }));
+  });
+  ws.close();
+  await fetch("http://127.0.0.1:" + port + "/json/close/" + popupTarget.id);
+}
+replay.popup = {
+  ...opened,
+  opened: popupTarget !== undefined,
+  popupOrigin: popupFacts?.origin ?? null,
+  reportUrlAfter: await evaluate("location.href"),
+  reportUrl: reportUrl + (await evaluate("location.hash")),
+};
+// The view is told the page's own address, and hears when the run changes.
+const runLinkText = `(() => { const p = document.querySelector(".runlink"); const a = p && p.querySelector("a"); return { text: p ? p.textContent : null, href: a ? a.href : null, target: a ? a.target : null, rel: a ? a.rel : null }; })()`;
+replay.pageUrl = {
+  expected: await evaluate("location.href"),
+  seen: await inFrame(runLinkText),
+};
+await openRun(input.views, input.replay);
 replay.parentSurface = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue("--surface").trim()`);
 // The theme follows the page.
 await evaluate(`document.getElementById("theme-dark").click(); true`);
@@ -362,5 +403,19 @@ const brokenEarly = await evaluate(lanternState);
 const fellBack = await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="fallback"]') !== null`, 200);
 const broken = { early: brokenEarly, fellBack, after: await evaluate(lanternState) };
 
-process.stdout.write(JSON.stringify({ replay, media, plain, broken }));
+// 5. A report with one run does not redraw when the address anchor changes, so
+// the open view is told the new address instead.
+await openRun(input.single, input.replay);
+await waitForExpression(`document.querySelector('#run-detail .eval-panel[data-view="ready"]') !== null`);
+await openLantern();
+const singleBefore = { expected: await evaluate("location.href"), seen: await inFrame(runLinkText) };
+await evaluate(`location.hash = "run=" + encodeURIComponent(${JSON.stringify(input.replay)}) + "&moved=1"`);
+await sleep(600);
+const single = {
+  before: singleBefore,
+  after: { expected: await evaluate("location.href"), seen: await inFrame(runLinkText) },
+  sameFrame: await evaluate(`document.querySelectorAll("#run-detail iframe").length`),
+};
+
+process.stdout.write(JSON.stringify({ replay, media, plain, broken, single }));
 await shutdown(0);

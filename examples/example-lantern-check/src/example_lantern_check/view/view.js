@@ -177,6 +177,30 @@
     }
   }
 
+  let pageUrl = null;
+
+  // The reporter tells the view the address of the page around it (`page_url`,
+  // only when it is a web address). The link opens in a new tab, which the
+  // sandbox allows, and keeps the run anchor of the address.
+  function runLink() {
+    let line = root.querySelector(".runlink");
+    if (!line) {
+      line = el("p", "runlink");
+      root.appendChild(line);
+    }
+    line.textContent = "";
+    if (typeof pageUrl === "string" && /^https?:\/\//.test(pageUrl)) {
+      const link = el("a", null, "Open this run in a new tab");
+      link.href = pageUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      line.appendChild(link);
+      line.appendChild(el("span", "muted", " \u00b7 " + pageUrl));
+    } else {
+      line.appendChild(el("span", "muted", "No link to this run: the report was not opened from a web address."));
+    }
+  }
+
   async function render(result) {
     root.textContent = "";
     const payload = (result && result.payload) || {};
@@ -189,6 +213,7 @@
     } else {
       throw new Error("This example view does not draw a payload of kind " + JSON.stringify(payload.kind));
     }
+    runLink();
   }
 
   window.addEventListener("message", function (event) {
@@ -197,6 +222,7 @@
     if (!message || message.protocol !== PROTOCOL) return;
     if (message.type === "init") {
       files = Array.isArray(message.files) ? message.files : [];
+      pageUrl = typeof message.page_url === "string" ? message.page_url : null;
       applyTheme(message.theme);
       render(message.result).then(
         function () {
@@ -214,6 +240,9 @@
       );
     } else if (message.type === "theme") {
       applyTheme(message.theme);
+    } else if (message.type === "page") {
+      pageUrl = typeof message.page_url === "string" ? message.page_url : null;
+      if (root.querySelector(".runlink")) runLink();
     } else if (message.type === "file") {
       const waiting = pending.get(message.id);
       if (!waiting) return;

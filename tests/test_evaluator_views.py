@@ -16,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -163,6 +165,81 @@ def test_dotfiles_and_python_files_stay_out_of_the_copy(tmp_path, monkeypatch):
     assert copied == ["a.css", "index.html"]
 
 
+# --- serve loads views the same way ---------------------------------------
+
+
+def _get(base: str, path: str) -> tuple[int, bytes]:
+    try:
+        with urllib.request.urlopen(base + path) as reply:
+            return reply.status, reply.read()
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+
+
+def test_serve_answers_the_same_view_files_as_assemble_without_a_copy(tmp_path):
+    out = assemble(FIXTURE, tmp_path / "report")
+    server, base = _serve(FIXTURE)
+    try:
+        assert not (FIXTURE / "evaluators").exists()
+        status, listing = _get(base, "evaluators/views.json")
+        assert status == 200
+        assert listing == (out / "evaluators" / "views.json").read_bytes()
+        for rel in json.loads(listing)["views"][LANTERN]["files"]:
+            status, body = _get(base, f"evaluators/{LANTERN}/view/{rel}")
+            assert status == 200
+            assert body == (out / "evaluators" / LANTERN / "view" / rel).read_bytes()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_serve_never_serves_a_view_from_the_results_folder(tmp_path, monkeypatch):
+    results = tmp_path / "results"
+    shutil.copytree(FIXTURE, results)
+    # A results folder that carries its own views.json and view files.
+    planted = results / "evaluators" / "planted" / "view"
+    planted.mkdir(parents=True)
+    (planted / "index.html").write_text("<script>alert(1)</script>", encoding="utf-8")
+    (results / "evaluators" / "views.json").write_text("{}", encoding="utf-8")
+    (results / "evaluators" / LANTERN / "view").mkdir(parents=True)
+    (results / "evaluators" / LANTERN / "view" / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(views, "_entry_points", list)
+    server, base = _serve(results)
+    try:
+        for path in (
+            "evaluators/views.json",
+            "evaluators/planted/view/index.html",
+            f"evaluators/{LANTERN}/view/index.html",
+        ):
+            assert _get(base, path)[0] == 404, path
+        # Everything else in the results folder is served as before.
+        assert _get(base, "index.json")[0] == 200
+        assert (
+            _get(base, f"runs/{REPLAY}/evaluators/{LANTERN}/example-lantern-replay.json")[0] == 200
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_serve_gives_the_installed_view_over_one_in_the_results_folder(tmp_path):
+    results = tmp_path / "results"
+    shutil.copytree(FIXTURE, results)
+    (results / "evaluators" / LANTERN / "view").mkdir(parents=True)
+    (results / "evaluators" / LANTERN / "view" / "index.html").write_text(
+        "planted", encoding="utf-8"
+    )
+    server, base = _serve(results)
+    try:
+        status, body = _get(base, f"evaluators/{LANTERN}/view/index.html")
+        assert status == 200
+        assert views.CSP_META.encode() in body
+        assert b"planted" not in body
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 # --- In a browser -----------------------------------------------------------
 
 
@@ -177,11 +254,23 @@ def shown(tmp_path_factory) -> dict:
     chrome = _chrome()
     tmp = tmp_path_factory.mktemp("views")
     with_views = assemble(FIXTURE, tmp / "report")
-    broken = tmp / "broken"
-    shutil.copytree(with_views, broken)
-    # The view's script is gone, so the view never reports back.
-    (broken / "evaluators" / LANTERN / "view" / "view.js").unlink()
-    servers = [_serve(with_views), _serve(FIXTURE), _serve(broken)]
+    # serve answers views from installed packages, so each server is started
+    # with the registration it should see: the reference view, none, and a view
+    # whose script is missing, so it never reports back.
+    # One run only: the report keeps the open view when the address changes.
+    one = tmp / "one-run"
+    shutil.copytree(FIXTURE, one)
+    index = json.loads((one / "index.json").read_text(encoding="utf-8"))
+    index["runs"] = [run for run in index["runs"] if run["id"] == REPLAY]
+    (one / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch:
+        servers = [_serve(with_views)]
+        patch.setattr(views, "_entry_points", list)
+        servers.append(_serve(FIXTURE))
+    with pytest.MonkeyPatch.context() as patch:
+        _fake_view(tmp, patch, LANTERN, {"index.html": _page('<script src="gone.js"></script>')})
+        servers.append(_serve(FIXTURE))
+    servers.append(_serve(one))
     profile = tempfile.mkdtemp(prefix="reporter-chrome-")
     probe = None
     try:
@@ -191,6 +280,7 @@ def shown(tmp_path_factory) -> dict:
             "views": servers[0][1],
             "plain": servers[1][1],
             "broken": servers[2][1],
+            "single": servers[3][1],
             "replay": REPLAY,
             "media": MEDIA,
         }
@@ -225,7 +315,15 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     replay = shown["replay"]
     assert replay["readyInTime"]
     frame = replay["opened"]["frame"]
-    assert frame["sandbox"] == "allow-scripts"
+    assert frame["sandbox"] == "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+    tokens = set(frame["sandbox"].split())
+    assert not tokens & {
+        "allow-same-origin",
+        "allow-top-navigation",
+        "allow-top-navigation-by-user-activation",
+        "allow-forms",
+        "allow-modals",
+    }
     assert frame["src"] == f"evaluators/{LANTERN}/view/index.html"
     assert frame["title"] == "Example Lantern Check view"
     assert frame["height"] > 200
@@ -234,6 +332,16 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["origin"] == "null"
     assert inside["parentReachable"] is False
     assert inside["csp"] == views.CSP
+
+
+def test_a_view_can_open_a_new_tab_but_cannot_navigate_the_report(shown):
+    popup = shown["replay"]["popup"]
+    assert popup["popup"] is True
+    assert popup["opened"] is True
+    # The new tab is outside the sandbox: a real origin, not "null".
+    assert popup["popupOrigin"].startswith("http://127.0.0.1:")
+    # Top navigation is refused, so the report stays where it was.
+    assert popup["reportUrlAfter"] == popup["reportUrl"]
 
 
 def test_the_view_gets_its_data_and_replays_it_with_a_slider(shown):
@@ -397,3 +505,41 @@ def test_frame_heights_are_clamped_and_messages_need_the_protocol():
     )
     assert result["heights"] == [80, 501, 4000, None, None]
     assert result["messages"] == [True, False, False, False, False]
+
+
+def test_the_view_is_told_the_address_of_the_page(shown):
+    seen = shown["replay"]["pageUrl"]
+    assert seen["expected"].startswith("http://127.0.0.1:")
+    assert "#run=" in seen["expected"]
+    assert seen["seen"]["href"] == seen["expected"]
+    assert seen["seen"]["text"].endswith(seen["expected"])
+
+
+def test_the_view_hears_when_the_address_changes_and_opens_it_in_a_new_tab(shown):
+    single = shown["single"]
+    assert single["sameFrame"] == 1
+    assert single["before"]["seen"]["href"] == single["before"]["expected"]
+    assert single["after"]["expected"].endswith("&moved=1")
+    assert single["after"]["seen"]["href"] == single["after"]["expected"]
+    # The link opens in a new tab that cannot reach back to the report.
+    link = single["after"]["seen"]
+    assert link["target"] == "_blank"
+    assert set(link["rel"].split()) == {"noopener", "noreferrer"}
+
+
+def test_the_page_address_is_given_only_for_web_addresses_without_credentials():
+    pages = [
+        "https://reports.example/run/#run=abc",
+        "http://user:secret@127.0.0.1:8000/index.html?x=1#run=abc",
+        "file:///home/x/report/index.html#run=abc",
+        "about:blank",
+        "not a url",
+    ]
+    got = _helpers({"pages": pages})["pages"]
+    assert got == [
+        "https://reports.example/run/#run=abc",
+        "http://127.0.0.1:8000/index.html?x=1#run=abc",
+        None,
+        None,
+        None,
+    ]

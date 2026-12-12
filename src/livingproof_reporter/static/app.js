@@ -772,6 +772,7 @@
 	}
 	// src/views.ts
 	var VIEW_PROTOCOL = "livingproof-view/1";
+	var VIEW_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
 	var VIEW_TIMEOUT_MS = 5e3;
 	var VIEW_MAX_HEIGHT = 4e3;
 	var READ_LIMIT_BYTES = 5242880;
@@ -835,6 +836,18 @@
 			tokens
 		};
 	}
+	function pageUrl(href = window.location.href) {
+		let url;
+		try {
+			url = new URL(href);
+		} catch {
+			return null;
+		}
+		if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+		url.username = "";
+		url.password = "";
+		return url.href;
+	}
 	var liveFrames = /* @__PURE__ */ new Set();
 	var themeWatched = false;
 	function watchTheme() {
@@ -858,12 +871,27 @@
 			if (event.target?.name === "theme") post();
 		});
 		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", post);
+		window.addEventListener("hashchange", function() {
+			const url = pageUrl();
+			for (const frame of liveFrames) {
+				if (!frame.isConnected) {
+					liveFrames.delete(frame);
+					continue;
+				}
+				const message = {
+					protocol: VIEW_PROTOCOL,
+					type: "page"
+				};
+				if (url !== null) message.page_url = url;
+				frame.contentWindow?.postMessage(message, "*");
+			}
+		});
 	}
 	function mountView(options) {
 		const { body, fields } = options;
 		const frame = document.createElement("iframe");
 		frame.className = "eval-view";
-		frame.setAttribute("sandbox", "allow-scripts");
+		frame.setAttribute("sandbox", VIEW_SANDBOX);
 		frame.setAttribute("referrerpolicy", "no-referrer");
 		frame.title = options.title;
 		frame.src = options.src;
@@ -896,12 +924,15 @@
 			if (message === null) return;
 			if (message.type === "ready") {
 				liveFrames.add(frame);
-				send({
+				const init = {
 					type: "init",
 					result: options.result,
 					files: options.files,
 					theme: currentTheme()
-				});
+				};
+				const url = pageUrl();
+				if (url !== null) init.page_url = url;
+				send(init);
 			} else if (message.type === "rendered" || message.type === "resize") {
 				const height = clampHeight(message.height);
 				if (height !== null) frame.style.height = String(height) + "px";
