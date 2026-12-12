@@ -4,11 +4,13 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import tempfile
 import threading
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "rendered_probe.mjs"
 HISTORY = ROOT / "fixtures" / "design" / "history-example"
 TWENTY = "unitree-g1-stock-mujoco-out-and-back-20"
+# The same name as a reader sees it: the scenario in words and a repeat chip.
+SCENARIO = "Unitree G1 stock MuJoCo out and back"
+SCENARIO_TWENTY = f"{SCENARIO} \u00d720"
 # The out-and-back-20 run that gets a 12.0.0-shaped trial record in the copy.
 RUN_ID = "01a257b4-5208-7ea2-9d26-934b484e73cf"
 # Not the trial file the example stores, so it is not in the run's files.
@@ -28,6 +33,8 @@ TRIAL_PATH = f"trials/{TWENTY}/trial-not-listed.json"
 QUIET_ID = "01a2644a-bb88-7c1c-8997-24caf4941d40"
 LONE_NAME = "example-lone-trial"
 _LONE: list[str] = []
+_TWIN: list[str] = []
+_RESULTS: list[Path] = []
 
 pytestmark = pytest.mark.usefixtures("node")
 
@@ -69,7 +76,36 @@ def _results_with_a_trial_record(dest: Path) -> Path:
             artifact["sha256"] = _sha256(manifest)
     run_json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     _give_one_run_a_name_of_its_own(results)
+    _give_a_run_the_same_day(results)
+    _RESULTS.append(results)
     return results
+
+
+# The run before RUN_ID, moved to four minutes before it so the two share a date
+# (09:09 and 09:05 on 9 Dec in Sydney) and need their times to be told apart.
+TWIN_LABELS = ("Run on 9 Dec, 09:05", "Run on 9 Dec, 09:09")
+
+
+def _give_a_run_the_same_day(results: Path) -> str:
+    index_json = results / "index.json"
+    index = json.loads(index_json.read_text(encoding="utf-8"))
+    twenty = sorted(
+        (item for item in index["runs"] if item["trial"]["name"] == TWENTY),
+        key=lambda item: item["id"],
+    )
+    at = [item["id"] for item in twenty].index(RUN_ID)
+    twin = twenty[at - 1]
+    mine = json.loads((results / "runs" / RUN_ID / "run.json").read_text(encoding="utf-8"))
+    started = datetime.fromisoformat(mine["started_at"]) - timedelta(minutes=4)
+    stamp = started.strftime("%Y-%m-%dT%H:%M:%SZ")
+    twin["started_at"] = stamp
+    index_json.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    run_json = results / twin["manifest"]
+    run = json.loads(run_json.read_text(encoding="utf-8"))
+    run["started_at"] = stamp
+    run_json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+    _TWIN.append(twin["id"])
+    return twin["id"]
 
 
 def _give_one_run_a_name_of_its_own(results: Path) -> str:
@@ -132,6 +168,8 @@ def rendered(tmp_path_factory) -> dict:
             stderr=subprocess.PIPE,
             text=True,
             process_group=0,
+            # Dates are the reader's own, so fix the zone the expectations use.
+            env={**os.environ, "TZ": "Australia/Sydney"},
         )
         try:
             stdout, stderr = probe.communicate(json.dumps(payload), timeout=90)
@@ -158,11 +196,44 @@ def test_history_page_renders_every_run_with_its_breadcrumb(rendered):
     assert f"#compare={TWENTY}" in history["names"]
 
 
+def test_history_names_scenarios_in_words_and_keeps_the_stored_name_in_the_tooltip(rendered):
+    history = rendered["history"]
+    labels = {item["title"]: item["text"] for item in history["nameLabels"]}
+    assert labels[TWENTY] == SCENARIO_TWENTY
+    assert labels[TWENTY.replace("-20", "-10")] == f"{SCENARIO} \u00d710"
+    assert labels["unitree-g1-stock-mujoco-hallway"] == "Unitree G1 stock MuJoCo hallway"
+    # No row says a stored name in text: the words and the chip stand for it.
+    assert TWENTY not in history["rowText"]
+    assert "unitree-g1" not in history["rowText"]
+    for link in history["compareLinks"]:
+        assert link["text"] == "Compare runs"
+        assert link["label"].startswith("Compare runs of ")
+        assert "unitree-g1" not in link["label"]
+        assert link["title"] in {item["title"] for item in history["nameLabels"]}
+    assert history["placeholder"].startswith("Scenario, e.g. ")
+
+
+def test_history_names_each_run_by_its_date_and_adds_the_time_for_a_same_day_pair(rendered):
+    labels = rendered["history"]["viewLabels"]
+    assert f"View report: {SCENARIO_TWENTY}, {TWIN_LABELS[0]}" in labels
+    assert f"View report: {SCENARIO_TWENTY}, {TWIN_LABELS[1]}" in labels
+    # A run with no same-day partner is named by its date alone.
+    assert f"View report: {SCENARIO_TWENTY}, Run on 11 Dec" in labels
+    assert not any("Run on 11 Dec," in label for label in labels)
+
+
 def test_find_a_run_narrows_the_rendered_list(rendered):
     filtered = rendered["filtered"]
     assert filtered["rows"] == 10
     assert filtered["count"] == "10 runs"
-    assert filtered["trials"] == [TWENTY]
+    assert filtered["trials"] == [SCENARIO_TWENTY]
+    assert filtered["titles"] == [TWENTY]
+
+
+def test_find_a_run_also_matches_the_scenario_in_words(rendered):
+    words = rendered["filteredByWords"]
+    assert words["out and back \u00d720"] == 10
+    assert words["OUT AND BACK"] == 18
 
 
 def test_compare_route_renders_the_compare_view(rendered):
@@ -172,11 +243,34 @@ def test_compare_route_renders_the_compare_view(rendered):
     assert texts[-2:] == ["Run history", "Compare"]
     assert compare["crumbs"][-2]["href"] == "#history"
     assert compare["crumbs"][-1]["current"] == "page"
-    assert compare["name"] == TWENTY
+    assert compare["name"] == SCENARIO_TWENTY
+    assert compare["nameTitle"] == TWENTY
     assert compare["rows"] == 10
     assert compare["failedRows"] == 6
     assert compare["passRate"] == "40%"
     assert compare["runSort"] == "descending"
+
+
+def test_compare_labels_runs_by_date_with_the_time_only_for_a_same_day_pair(rendered):
+    compare = rendered["compare"]
+    texts = [link["text"] for link in compare["runLinks"]]
+    assert len(texts) == 10
+    assert all(text.startswith("Run on ") for text in texts)
+    assert set(TWIN_LABELS) <= set(texts)
+    assert [text for text in texts if "," in text] == [TWIN_LABELS[1], TWIN_LABELS[0]]
+    # The stored run id is the tooltip, not the text.
+    assert all(re.fullmatch(r"[0-9a-f-]{36}", link["title"]) for link in compare["runLinks"])
+    assert not any(re.search(r"[0-9a-f]{8}", text) for text in texts)
+    # Repeat variants say the chip, with the stored name in the tooltip.
+    assert [link["text"] for link in compare["variantLinks"]] == ["Compare \u00d710 runs"]
+    assert compare["variantLinks"][0]["title"] == TWENTY.replace("-20", "-10")
+    assert "\u00d720" in compare["variants"]
+
+
+def test_compare_shows_no_stored_name_or_digest_in_its_text(rendered):
+    text = rendered["compare"]["pageText"]
+    assert "unitree-g1" not in text
+    assert not re.search(r"[0-9a-f]{64}", text)
 
 
 def test_scroll_region_is_named_and_marks_sit_under_their_headings(rendered):
@@ -207,13 +301,13 @@ def test_run_details_card_sits_right_after_summary(rendered):
     assert order[order.index("Summary") + 1] == "Run details"
     assert order.index("Run details") < order.index("Provenance")
     assert order[-1] == "Provenance"
-    assert list(card["rows"]) == ["Name", "Outcome", "Trial file", "Digest (SHA-256)"]
+    assert list(card["rows"]) == ["Trial name", "Outcome", "Trial setup"]
     assert {row["scope"] for row in card["rows"].values()} == {"row"}
 
 
 def test_run_details_name_carries_the_repeat_suffix_as_a_pill(rendered):
     card = rendered["run"]["card"]
-    assert card["rows"]["Name"]["text"] == TWENTY
+    assert card["rows"]["Trial name"]["text"] == TWENTY
     assert card["pill"] == "-20"
     assert card["pillInName"]
     assert "Repeat suffix" not in json.dumps(card)
@@ -227,16 +321,22 @@ def test_run_details_outcome_is_a_neutral_chip(rendered):
     assert chip["color"] == rendered["run"]["card"]["cellColor"]
 
 
-def test_run_details_says_not_stored_for_a_missing_key(rendered):
-    digest = rendered["run"]["card"]["rows"]["Digest (SHA-256)"]
-    assert digest["text"] == "Not stored"
-    assert digest["missing"]
+def test_run_details_has_no_digest_row_even_when_the_record_stores_none(rendered):
+    # The digest is a Provenance field. Run details never prints one, and never
+    # says "Not stored" for a value it does not show.
+    rows = rendered["run"]["card"]["rows"]
+    assert "Digest (SHA-256)" not in rows
+    assert all(row["buttons"] <= 1 for row in rows.values())
 
 
-def test_run_details_shows_an_unlisted_trial_file_as_plain_text(rendered):
-    row = rendered["run"]["card"]["rows"]["Trial file"]
-    assert row["text"].startswith(TRIAL_PATH)
+def test_run_details_shows_an_unlisted_trial_setup_as_plain_text_with_the_path_in_the_tooltip(
+    rendered,
+):
+    row = rendered["run"]["card"]["rows"]["Trial setup"]
+    assert row["text"].startswith("Trial setup")
     assert row["links"] == 0
+    assert row["titles"] == [TRIAL_PATH]
+    assert row["buttons"] == 0
 
 
 def test_evidence_note_scrolls_in_place_without_changing_the_route(rendered):
@@ -251,7 +351,9 @@ def test_evidence_note_scrolls_in_place_without_changing_the_route(rendered):
     assert after["historyRows"] == 0
     assert after["runDetails"]
     assert after["scrollY"] > before["scrollY"]
-    assert -2 <= after["evidenceTop"] <= 2
+    # The Files card sits near the foot of the page, so it reaches the top of
+    # the window only when the page has room left to scroll.
+    assert -2 <= after["evidenceTop"] <= 2 or after["scrollRoom"] <= 2
     assert after["focusIsEvidenceHeading"]
 
 
@@ -261,7 +363,6 @@ def test_run_page_sections_come_in_the_planned_order(rendered):
         "Summary",
         "Run details",
         "Similar runs",
-        "Evidence",
         "Files",
         "Full lossless report",
         "Provenance",
@@ -271,7 +372,7 @@ def test_run_page_sections_come_in_the_planned_order(rendered):
 def test_summary_holds_the_evaluator_row_and_the_stored_verdict(rendered):
     run = rendered["run"]
     assert run["atRest"]["inSummary"] == "Summary"
-    assert run["texts"]["runTitle"] == TWENTY
+    assert run["texts"]["runTitle"] == SCENARIO
     assert run["texts"]["summaryVerdict"] == "FAIL"
     assert run["atRest"]["listRole"] == "tablist"
 
@@ -385,10 +486,12 @@ def test_nothing_scrolls_sideways_at_390_and_the_marks_share_the_width(rendered)
 def test_similar_runs_lists_the_other_runs_of_the_same_trial_name(rendered):
     similar = rendered["run"]["similar"]
     assert similar["found"], similar
-    assert similar["line"].startswith("Run 8 of 10 stored with the trial name")
-    assert TWENTY in similar["line"]
+    assert similar["line"].startswith(
+        "This is one of the 10 runs stored for this scenario \u00d720."
+    )
+    assert TWENTY not in similar["text"]
     assert list(similar["rows"]) == ["Findings", "Duration", "Sibling variant"]
-    assert similar["stripLabel"] == f"Runs of {TWENTY}, latest first"
+    assert similar["stripLabel"] == "All 10 runs, latest first"
     tiles = similar["tiles"]
     assert len(tiles) == 10
     current = [tile for tile in tiles if tile["current"] == "true"]
@@ -407,10 +510,11 @@ def test_similar_runs_links_to_the_compare_view_and_the_sibling_variant(rendered
     similar = rendered["run"]["similar"]
     hrefs = {link["href"]: link for link in similar["links"]}
     assert f"#compare={TWENTY}" in hrefs
-    assert hrefs[f"#compare={TWENTY}"]["text"] == f"Compare all {TWENTY} runs"
+    assert hrefs[f"#compare={TWENTY}"]["text"] == "Compare all 10 runs"
     sibling = f"#compare={TWENTY.replace('-20', '-10')}"
     assert sibling in hrefs
-    assert hrefs[sibling]["label"] == f"Compare {TWENTY.replace('-20', '-10')} runs"
+    assert hrefs[sibling]["text"] == "Compare the \u00d710 variant"
+    assert hrefs[sibling]["label"] == f"Compare runs of {SCENARIO} \u00d710"
     assert "previous run" in [link["text"] for link in similar["links"]]
 
 
@@ -418,10 +522,10 @@ def test_similar_runs_links_open_the_other_run_and_the_compare_page(rendered):
     followed = rendered["run"]["followed"]
     assert followed["run"]["hash"].startswith("#run=")
     assert followed["run"]["hash"] != f"#run={RUN_ID}"
-    assert followed["run"]["title"] == TWENTY
+    assert followed["run"]["title"] == SCENARIO
     assert followed["compare"]["hash"] == f"#compare={TWENTY}"
     assert followed["compare"]["header"] == "Compare runs"
-    assert followed["compare"]["name"].startswith("unitree-g1-stock-mujoco-out-and-back")
+    assert followed["compare"]["name"].startswith(SCENARIO)
 
 
 def test_a_run_with_no_other_run_of_its_trial_name_gets_no_similar_runs_card(rendered):
@@ -451,8 +555,9 @@ def test_similar_runs_names_the_later_runs_and_links_the_latest(rendered):
     links = similar["lineLinks"]
     assert [link["href"] for link in links] == [f"#run={later[-1]['id']}"]
     assert similar["line"].endswith(
-        f" 2 later runs are stored; the latest is {links[0]['text']} {later[-1]['verdict']}."
+        f" 2 later runs are stored; the latest is the {links[0]['text']} {later[-1]['verdict']}."
     )
+    assert links[0]["text"] == "run on 11 Dec"
 
 
 def test_similar_runs_links_the_previous_run_and_the_sibling_run(rendered):
@@ -476,12 +581,65 @@ def test_an_evaluator_input_links_to_the_runs_own_copy_only_when_the_digest_matc
     quiet = rendered["run"]["quietEvidence"]
     assert quiet["notes"] == ["Evaluators"]
     (item,) = quiet["items"]
-    assert item["text"].startswith(f"{manifest} (evidence-manifest)")
-    assert item["links"] == [{"text": manifest, "href": quiet["files"][manifest]}]
+    # The row says the file in words with a type chip; the stored path is the tooltip.
+    assert item["text"] == "Evidence indexJSON"
+    assert item["links"] == [{"text": "Evidence index", "href": quiet["files"]["Evidence index"]}]
     assert item["links"][0]["href"].endswith(manifest)
     # The copy rewrote this run's manifest, so its digest no longer matches the
     # one the evaluators stored: the input stays plain text.
     items = rendered["run"]["evidence"]["items"]
     assert len(items) == 3
     assert all(item["links"] == [] for item in items)
-    assert all(item["text"].startswith("manifest.json (evidence-manifest)") for item in items)
+    assert all(item["text"] == "Evidence indexJSON" for item in items)
+
+
+def test_similar_runs_names_runs_by_date_and_adds_the_time_for_a_same_day_pair(rendered):
+    similar = rendered["run"]["similar"]
+    tiles = {tile["date"] for tile in similar["tiles"]}
+    assert {"9 Dec, 09:05", "9 Dec, 09:09"} <= tiles
+    assert "11 Dec" in tiles
+    spoken = [tile["label"] for tile in similar["tiles"]]
+    assert any(label.startswith(f"{TWIN_LABELS[0]}, ") for label in spoken)
+    assert any(label.startswith("Latest, Run on 11 Dec, ") for label in spoken)
+    # No tile names itself by the stored run id.
+    assert not any(re.search(r"[0-9a-f]{8}-", label) for label in spoken)
+
+
+def test_the_run_page_never_prints_a_digest_outside_provenance(rendered):
+    visible = rendered["run"]["visible"]
+    pages = [visible["rest"], *visible["evaluators"]]
+    assert len(visible["evaluators"]) == 3
+    for text in pages:
+        assert not re.search(r"[0-9a-fA-F]{64}", text)
+    # Files carries labels and type chips and no buttons or digests at all.
+    assert visible["files"]["buttons"] == 0
+    assert not re.search(r"[0-9a-f]{8}\u2026", visible["files"]["text"])
+    # Provenance keeps every stored digest: eight characters and an ellipsis in
+    # view, the whole value in the tooltip and behind the copy button.
+    provenance = visible["provenance"]
+    assert not re.search(r"[0-9a-fA-F]{64}", provenance["text"])
+    full = [title for title in provenance["titles"] if re.fullmatch(r"[0-9a-f]{64}", title)]
+    assert len(full) >= 5
+    for short in provenance["shorts"]:
+        assert re.fullmatch(r"[0-9a-f]{8}\u2026|[0-9a-f-]{8}\u2026", short["text"]), short
+        assert short["label"].startswith("Copy ")
+    run_json = json.loads((_RESULTS[-1] / "runs" / RUN_ID / "run.json").read_text(encoding="utf-8"))
+    stored = {item["sha256"] for item in run_json["artifacts"] if item.get("sha256")}
+    shown = {short["title"] for short in provenance["shorts"]}
+    assert stored <= shown
+
+
+def test_the_run_page_writes_the_full_trial_name_once(rendered):
+    visible = rendered["run"]["visible"]
+    for text in (visible["rest"], *visible["evaluators"], visible["withProvenance"]):
+        assert text.count(TWENTY) == 1, text.count(TWENTY)
+    # Everywhere else it is the scenario in words and a chip.
+    assert SCENARIO in visible["rest"]
+
+
+def test_each_copy_button_has_its_own_label_and_no_row_has_two(rendered):
+    copies = rendered["run"]["visible"]["copy"]
+    assert copies
+    assert all(item["siblings"] == 1 for item in copies)
+    labels = [item["label"] for item in copies]
+    assert len(labels) == len(set(labels)), labels

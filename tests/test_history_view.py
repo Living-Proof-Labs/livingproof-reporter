@@ -153,7 +153,7 @@ def test_the_built_viewer_carries_the_history_page():
     css = (STATIC / "style.css").read_text(encoding="utf-8")
     for text in (
         "Run history",
-        "Trial names",
+        "Scenarios",
         "All runs, newest first",
         "Find a run",
         "View report",

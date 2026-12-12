@@ -170,3 +170,22 @@ export function storedClockText(value: unknown): string | null {
   }
   return parts.hour + ":" + parts.minute + " " + zoneName(new Date(Date.parse(value)));
 }
+
+// The reader's calendar day without the year, such as "11 Dec", or with it
+// when asked. Null when the value is missing or does not parse.
+export function storedDayShort(value: unknown, withYear: boolean): string | null {
+  const day = storedDayText(value);
+  return day === null || withYear ? day : day.replace(/\s+\d{4}$/, "");
+}
+
+// The reader's clock time without a zone, such as "09:06".
+export function storedClockPlain(value: unknown): string | null {
+  if (typeof value !== "string" || value === "") {
+    return null;
+  }
+  const parts = localParts(value, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (parts === null || !parts.hour || !parts.minute) {
+    return null;
+  }
+  return parts.hour + ":" + parts.minute;
+}

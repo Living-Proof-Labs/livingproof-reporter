@@ -14,6 +14,7 @@
   const localNote = document.getElementById("local-note");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
+  let printableUrl;
 
   function setLaunch(pageUrl) {
     for (const link of providers) {
@@ -43,7 +44,10 @@
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run ?? "")) return;
     report.search = "";
     report.hash = "run=" + run;
-    const prompt = "Help me evaluate this robot run: " + report.href;
+    // Use the host's advertised printable page only if it belongs to this run.
+    const expectedPrint = new URL("print/" + encodeURIComponent(run) + "/", report);
+    const reviewUrl = printableUrl === expectedPrint.href ? expectedPrint : report;
+    const prompt = "Help me evaluate this robot run: " + reviewUrl.href;
     promptField.value = prompt;
     for (const [link, address] of [
       [chatgpt, "https://chatgpt.com/"],
@@ -59,6 +63,13 @@
     copyPanel.hidden = false;
     unavailable.hidden = true;
     localNote.hidden = !loopback;
+  }
+
+  for (const link of providers) {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (link.hasAttribute("href")) send("open", { url: link.href });
+    });
   }
 
   document.getElementById("copy").addEventListener("click", async () => {
@@ -99,6 +110,7 @@
     if (event.source !== window.parent || message?.protocol !== protocol) return;
     if (message.type === "init") {
       applyTheme(message.theme);
+      printableUrl = message.printable_url;
       setLaunch(message.page_url);
       initialized = true;
       sendHeight("rendered");

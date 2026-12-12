@@ -42,6 +42,11 @@ timeline replayed with a slider, and a result told through images and a short
 clip. See [Evaluator views](evaluator-views.md) for how a view is shipped and
 loaded.
 
+Every published report also has printable pages, one per run at
+`print/<run-id>/`, written by a CI step after assembly. They render without
+JavaScript, so chat bots and `curl` can read every verdict, finding and file.
+See [Printable run pages](printable-pages.md).
+
 The history example report opens on its run history page. It lists the trial
 names, then every fictional run newest first, grouped by day. Each run's View
 report link opens that run's report.

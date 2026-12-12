@@ -8,11 +8,10 @@
 // DOM, so tests can load them under Node.
 
 export const VIEW_PROTOCOL = "livingproof-view/1";
-// Scripts, and links that open a new tab. A tab a view opens is not sandboxed
-// (a view's link to another site has to work there), but it cannot navigate the
-// report: there is no allow-top-navigation, no allow-same-origin, no allow-forms
-// and no allow-modals.
-export const VIEW_SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+// Scripts only. No allow-popups: a tab opened by the frame itself would be
+// able to run at the report's origin and reach back into the report. A view that
+// wants a link opened asks the reporter with an `open` message instead.
+export const VIEW_SANDBOX = "allow-scripts";
 export const VIEW_TIMEOUT_MS = 5000;
 export const VIEW_MIN_HEIGHT = 80;
 export const VIEW_MAX_HEIGHT = 4000;
@@ -86,6 +85,36 @@ export function viewMessage(data: unknown): Record<string, unknown> | null {
   }
   const message = data as Record<string, unknown>;
   return message.protocol === VIEW_PROTOCOL && typeof message.type === "string" ? message : null;
+}
+
+// The address a view asked the reporter to open, or null when it may not be
+// opened. Absolute https only (http only for localhost), no user name or
+// password, and nothing on the report's own origin except the report page
+// itself: pages under the report's origin can run view code with no sandbox.
+export function openableUrl(
+  raw: unknown,
+  page: { origin: string; pathname: string; search: string },
+): string | null {
+  if (typeof raw !== "string" || raw.length > 2048) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.username !== "" || url.password !== "") {
+    return null;
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    return null;
+  }
+  if (url.origin === page.origin && (url.pathname !== page.pathname || url.search !== page.search)) {
+    return null;
+  }
+  return url.href;
 }
 
 export interface ViewTheme {
@@ -179,6 +208,7 @@ export function mountView(options: {
   title: string;
   result: unknown;
   files: ViewFile[];
+  printablePath?: string;
 }): void {
   const { body, fields } = options;
   const frame = document.createElement("iframe");
@@ -202,12 +232,41 @@ export function mountView(options: {
     window.removeEventListener("message", onMessage);
     liveFrames.delete(frame);
     frame.remove();
+    body.querySelector(".eval-view-link")?.remove();
     fields.open = true;
     body.dataset.view = "fallback";
     const note = document.createElement("p");
     note.className = "eval-view-note";
     note.textContent = "The evaluator\u2019s own view did not load, so its stored fields show here.";
     body.insertBefore(note, fields);
+  };
+  // A view cannot open tabs itself. When it asks the reporter to, the reporter
+  // opens the link with no connection back to the report, but only while the
+  // reader's click is still fresh. Otherwise the panel shows the link as a
+  // button of its own, which the reader can click.
+  const openLink = function (raw: unknown): void {
+    const target = openableUrl(raw, window.location);
+    if (target === null) {
+      return;
+    }
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (activation === undefined || activation.isActive) {
+      const opened = window.open(target, "_blank", "noopener,noreferrer");
+      if (opened !== null) {
+        opened.opener = null;
+      }
+      return;
+    }
+    body.querySelector(".eval-view-link")?.remove();
+    const line = document.createElement("p");
+    line.className = "eval-view-note eval-view-link";
+    const link = document.createElement("a");
+    link.href = target;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Open link to " + new URL(target).host;
+    line.appendChild(link);
+    frame.after(line);
   };
   const timer = window.setTimeout(fallBack, VIEW_TIMEOUT_MS);
   const onMessage = async function (event: MessageEvent): Promise<void> {
@@ -224,6 +283,9 @@ export function mountView(options: {
       const url = pageUrl();
       if (url !== null) {
         init.page_url = url;
+        if (options.printablePath !== undefined) {
+          init.printable_url = new URL(options.printablePath, url).href;
+        }
       }
       send(init);
     } else if (message.type === "rendered" || message.type === "resize") {
@@ -234,7 +296,8 @@ export function mountView(options: {
       if (message.type === "rendered" && body.dataset.view === "loading") {
         window.clearTimeout(timer);
         body.dataset.view = "ready";
-        fields.open = false;
+        // Printing keeps every stored field open.
+        fields.open = document.documentElement.dataset.printExpanded === "true";
       }
     } else if (message.type === "read") {
       const file = options.files.find((item) => item.path === message.path);
@@ -255,6 +318,8 @@ export function mountView(options: {
       } catch (err) {
         send({ type: "file", id: message.id, path: file.path, ok: false, error: (err as Error).message });
       }
+    } else if (message.type === "open") {
+      openLink(message.url);
     } else if (message.type === "error") {
       fallBack();
     }

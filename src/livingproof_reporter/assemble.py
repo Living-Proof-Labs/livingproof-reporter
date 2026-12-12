@@ -26,6 +26,9 @@ from .viewer import SCHEMA_FILE, VIEWER_FILES, read_static_file
 from .views import VIEWS_DIR, ViewError, collect_views, stored_evaluator_ids
 
 RUNS_DIR = "runs"
+# Printable pages a CI step writes after assembly (tools/printable/).
+# Assemble never writes it; a new assemble drops it like the rest.
+PRINT_DIR = "print"
 INDEX_FILE = "index.json"
 NOJEKYLL_FILE = ".nojekyll"
 ROOT_FILES = VIEWER_FILES | {SCHEMA_FILE, INDEX_FILE}
@@ -209,7 +212,8 @@ def _refuse_unreplaceable(output: Path) -> None:
     A previous assemble has every viewer file, ``run.schema.json``,
     ``index.json`` and ``runs/``, and ``check_conformance`` accepts it. A
     regular ``.nojekyll`` beside those names is optional, including when an
-    older assemble has none, and so is the ``evaluators/`` folder of views. A ``.nojekyll`` directory or symlink, a results
+    older assemble has none, and so are the ``evaluators/`` folder of views
+    and the ``print/`` folder of printable pages a CI step adds. A ``.nojekyll`` directory or symlink, a results
     folder, a partial copy, or extra files under ``runs/`` are refused.
     """
     if not _lexists(output):
@@ -265,7 +269,7 @@ def _root_set_problems(entries: list[Path]) -> list[str]:
         mode = entry.lstat().st_mode
         if name in ROOT_FILES and stat.S_ISREG(mode):
             continue
-        if name in (RUNS_DIR, VIEWS_DIR) and stat.S_ISDIR(mode):
+        if name in (RUNS_DIR, VIEWS_DIR, PRINT_DIR) and stat.S_ISDIR(mode):
             continue
         if name == NOJEKYLL_FILE and stat.S_ISREG(mode):
             continue

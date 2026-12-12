@@ -53,12 +53,18 @@ def test_stored_identifiers_use_a_monospace_face():
         button = _between(text, "function runButtonLabel", "function loadSchema")
         assert "appendStoredId(label, trial || id)" in button
         assert "appendStoredId(label, id)" in button
+        # The legacy trials table keeps a digest only as a tooltip, never as text.
         trials = _between(text, "function trialsTable", "function renderTrialsBlock")
-        assert 'column.key === "digest"' in trials
-        assert "storedId(value)" in trials
-        evidence = _between(text, "function renderEvidence", "function renderStoredReport")
-        assert 'displayValue("Digest", row.digest)' in evidence
+        assert 'column.key === "digest"' not in trials
+        assert 'tr.title = "SHA-256 " + row.digest' in trials
+        # Provenance is the one place a digest or id is text: eight characters,
+        # in the monospace face, with the whole value behind a copy button.
         detail = _between(text, "function renderRunDetail", "function loadRun")
-        assert 'displayValue("Run ID", run.id)' in detail
+        assert 'shortIdNode(run.id, "run id")' in detail
+        assert 'shortIdNode(row.value, "config digest")' in detail
         assert "displayValue(row.label, row.value)" in detail
+        short = _between(text, "function shortIdNode", "function displayValue")
+        assert 'className = "stored-id"' in short
+        assert "shortHex(value, n)" in short
+        assert "copyButton(value, what)" in short
         assert "innerHTML" not in detail

@@ -89,7 +89,7 @@
       "evaluator": "ai-agent",
       "trial": "example-lantern-advisory",
       "path": "evaluators/ai-agent/output/review-instructions-v1.md",
-      "sha256": "42aa01a16da076343f394b8f69b19763c15993bfd6377b642887169d114133cb",
+      "sha256": "68eb1f6ba822866f0613060ed3688ebc44faca8d406d7cb1e80034a8f730b908",
       "media_type": "text/markdown"
     }
   ]

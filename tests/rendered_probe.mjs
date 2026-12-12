@@ -157,6 +157,11 @@ const history = await evaluate(`({
   crumbs: ${crumbs},
   rows: document.querySelectorAll(".history-row").length,
   names: [...document.querySelectorAll(".trial-name-row .compare-link")].map((a) => a.getAttribute("href")),
+  nameLabels: [...document.querySelectorAll(".trial-name-row .trial-name")].map((n) => ({ text: n.textContent, title: n.title })),
+  compareLinks: [...document.querySelectorAll(".trial-name-row .compare-link")].map((a) => ({ text: a.textContent, label: a.getAttribute("aria-label"), title: a.title })),
+  viewLabels: [...document.querySelectorAll(".history-row .view-report")].map((a) => a.getAttribute("aria-label")),
+  rowText: document.querySelector(".history-days").innerText,
+  placeholder: document.querySelector("#history-filter").placeholder,
   count: document.querySelector(".history-count").textContent,
 })`);
 const filtered = await evaluate(`(() => {
@@ -167,7 +172,20 @@ const filtered = await evaluate(`(() => {
     rows: document.querySelectorAll(".history-row").length,
     count: document.querySelector(".history-count").textContent,
     trials: [...new Set([...document.querySelectorAll(".history-row .trial-name")].map((n) => n.textContent))],
+    titles: [...new Set([...document.querySelectorAll(".history-row .trial-name")].map((n) => n.title))],
   };
+})()`);
+const filteredByWords = await evaluate(`(() => {
+  const field = document.querySelector("#history-filter");
+  const result = {};
+  for (const query of ["out and back \\u00d720", "OUT AND BACK"]) {
+    field.value = query;
+    field.dispatchEvent(new Event("input"));
+    result[query] = document.querySelectorAll(".history-row").length;
+  }
+  field.value = "";
+  field.dispatchEvent(new Event("input"));
+  return result;
 })()`);
 await evaluate(`location.hash = ${JSON.stringify("#compare=" + encodeURIComponent(input.trial))}; true`);
 await waitFor(".compare-table tbody tr");
@@ -180,6 +198,12 @@ const compare = await evaluate(`(() => {
     title: document.querySelector(".page-header h1").textContent,
     crumbs: ${crumbs},
     name: document.querySelector(".compare-name").textContent,
+    nameTitle: document.querySelector(".compare-name .trial-name").title,
+    runLinks: [...document.querySelectorAll(".compare-table tbody td.col-run a")].map((a) => ({ text: a.textContent, title: a.title, href: a.getAttribute("href") })),
+    started: [...document.querySelectorAll(".compare-table tbody td.col-started")].map((td) => td.textContent),
+    variants: document.querySelector(".compare-variants")?.innerText ?? null,
+    variantLinks: [...document.querySelectorAll(".compare-variants a")].map((a) => ({ text: a.textContent, label: a.getAttribute("aria-label"), title: a.title })),
+    pageText: document.getElementById("run-detail").innerText,
     rows: document.querySelectorAll(".compare-table tbody tr").length,
     failedRows: document.querySelectorAll(".compare-table tbody tr.is-failed").length,
     passRate: document.querySelector(".compare-stat-value").textContent,
@@ -227,6 +251,8 @@ if (input.run) {
         text: td.textContent,
         links: td.querySelectorAll("a").length,
         missing: td.querySelector(".is-missing") !== null || td.classList.contains("is-missing"),
+        titles: [...td.querySelectorAll("[title]")].map((el) => el.title),
+        buttons: td.querySelectorAll("button").length,
       };
     }
     const chip = details.querySelector(".trial-outcome");
@@ -268,6 +294,7 @@ if (input.run) {
       runDetails: cards.some((c) => ${cardTitle}(c) === "Run details"),
       scrollY: window.scrollY,
       evidenceTop: evidence === null ? null : Math.round(evidence.getBoundingClientRect().top),
+      scrollRoom: Math.round(document.documentElement.scrollHeight - window.innerHeight - window.scrollY),
       focusIsEvidenceHeading: heading !== null && document.activeElement === heading,
     };
   })()`);
@@ -383,6 +410,7 @@ if (input.run) {
       tiles: [...card.querySelectorAll(".sim-strip li > *")].map((t) => ({
         tag: t.tagName, href: t.getAttribute("href"), label: t.getAttribute("aria-label"),
         current: t.getAttribute("aria-current"), fail: t.classList.contains("is-fail"), tag_text: t.querySelector(".sim-tag").textContent,
+        date: t.querySelector(".sim-date").textContent,
       })),
       stripLabel: card.querySelector(".sim-label").textContent,
       lineLinks: [...card.querySelectorAll(".sim-line a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href") })),
@@ -390,6 +418,7 @@ if (input.run) {
         tr.querySelector("th").textContent.trim(),
         [...tr.querySelectorAll("td a")].map((a) => ({ text: a.textContent, href: a.getAttribute("href") })),
       ])),
+      text: card.innerText,
       cardWidth: card.getBoundingClientRect().width,
       scrollWidth: document.documentElement.scrollWidth,
     };
@@ -442,6 +471,41 @@ if (input.run) {
   await waitFor("#run-detail .eval-mark");
   await new Promise((resolve) => setTimeout(resolve, 300));
   const evidence = await evaluate(panelEvidence);
+  // What a reader can see: the page as it opens, with each evaluator open in
+  // turn, and with Provenance open. The lossless report is left closed: it
+  // holds run.json as stored, digests and all.
+  const visible = await evaluate(`(async () => {
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const marks = () => [...document.querySelectorAll("#run-detail .eval-mark")];
+    const detail = () => document.getElementById("run-detail");
+    const out = { rest: document.body.innerText, evaluators: [] };
+    for (let i = 0; i < marks().length; i += 1) {
+      marks()[i].click();
+      await sleep(150);
+      out.evaluators.push(detail().innerText);
+      marks()[i].click();
+      await sleep(100);
+    }
+    const files = detail().querySelector("#evidence");
+    out.files = { text: files.innerText, buttons: files.querySelectorAll("button").length, labels: [...files.querySelectorAll("a")].map((a) => ({ text: a.textContent, title: a.title })) };
+    const prov = detail().querySelector("details.provenance");
+    prov.open = true;
+    await sleep(100);
+    out.provenance = {
+      text: prov.innerText,
+      titles: [...prov.querySelectorAll("[title]")].map((el) => el.title),
+      shorts: [...prov.querySelectorAll(".short-id")].map((el) => ({ text: el.querySelector(".stored-id").textContent, title: el.querySelector(".stored-id").title, label: el.querySelector("button").getAttribute("aria-label") })),
+      rows: [...prov.querySelectorAll("tr")].map((tr) => tr.querySelector("th").textContent.trim()),
+    };
+    out.withProvenance = document.body.innerText;
+    prov.open = false;
+    out.copy = [...document.querySelectorAll("#run-detail .copy-btn")].map((button) => ({
+      label: button.getAttribute("aria-label"),
+      siblings: button.parentElement.querySelectorAll(".copy-btn").length,
+      row: button.closest("tr, li, p, .file-item") ? button.closest("tr, li, p, .file-item").textContent.trim().slice(0, 40) : null,
+    }));
+    return out;
+  })()`);
   let quietEvidence = null;
   if (input.quiet) {
     await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(input.quiet))}; true`);
@@ -451,9 +515,9 @@ if (input.run) {
   }
   run = {
     card, before, after, texts, atRest, openedFirst, openedSecond, closedAgain, keyboard,
-    similar, narrowOpen, narrowSimilar, narrowClosed, followed, lone, evidence, quietEvidence,
+    similar, narrowOpen, narrowSimilar, narrowClosed, followed, lone, evidence, quietEvidence, visible,
   };
 }
 
-process.stdout.write(JSON.stringify({ history, filtered, compare, sorted, back, run }));
+process.stdout.write(JSON.stringify({ history, filtered, filteredByWords, compare, sorted, back, run }));
 await shutdown(0);
