@@ -20,7 +20,7 @@ from pathlib import Path
 
 import livingproof_results
 
-from .viewer import SCHEMA_FILE, VIEWER_FILES, read_static_file
+from .viewer import REVIEW_GUIDE_FILE, SCHEMA_FILE, VIEWER_FILES, read_static_file
 
 RUNS_DIR = "runs"
 INDEX_FILE = "index.json"
@@ -197,10 +197,10 @@ def _refuse_unreplaceable(output: Path) -> None:
     """Replace only an empty directory or a conforming previous assemble.
 
     A directory that holds only a regular ``.nojekyll`` file counts as empty.
-    A previous assemble has every viewer file, ``run.schema.json``,
+    A previous assemble has the original viewer files, ``run.schema.json``,
     ``index.json`` and ``runs/``, and ``check_conformance`` accepts it. A
     regular ``.nojekyll`` beside those names is optional, including when an
-    older assemble has none. A ``.nojekyll`` directory or symlink, a results
+    older assemble has none. The review guide is optional on older output. A ``.nojekyll`` directory or symlink, a results
     folder, a partial copy, or extra files under ``runs/`` are refused.
     """
     if not _lexists(output):
@@ -244,7 +244,8 @@ def _root_set_problems(entries: list[Path]) -> list[str]:
     name is refused, and the file is not required, so an older assemble that
     has none still matches.
     """
-    required = ROOT_FILES | {RUNS_DIR}
+    # Older reports had no review guide; adding it must not block a safe rebuild.
+    required = (ROOT_FILES - {REVIEW_GUIDE_FILE}) | {RUNS_DIR}
     problems: list[str] = []
     names: set[str] = set()
     for entry in entries:

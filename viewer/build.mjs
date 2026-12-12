@@ -10,7 +10,8 @@ import { build } from "vite";
 const viewerRoot = dirname(fileURLToPath(import.meta.url));
 const defaultOut = resolve(viewerRoot, "../src/livingproof_reporter/static");
 const outDir = process.env.VIEWER_OUT_DIR ? resolve(process.env.VIEWER_OUT_DIR) : defaultOut;
-const expected = ["app.js", "dm-sans-latin.woff2", "index.html", "run-files.js", "style.css"];
+const reviewGuide = "review-instructions-v1.md";
+const expected = ["app.js", "dm-sans-latin.woff2", "index.html", reviewGuide, "run-files.js", "style.css"];
 
 if (outDir === viewerRoot || outDir.startsWith(viewerRoot + "/")) {
   throw new Error("Refusing to build the viewer into its own source tree: " + outDir);
@@ -81,6 +82,7 @@ try {
 
   await cp(resolve(viewerRoot, "index.html"), resolve(staging, "index.html"));
   await cp(resolve(viewerRoot, "style.css"), resolve(staging, "style.css"));
+  await cp(resolve(viewerRoot, reviewGuide), resolve(staging, reviewGuide));
   await cp(
     resolve(viewerRoot, "fonts/dm-sans-latin.woff2"),
     resolve(staging, "dm-sans-latin.woff2"),
