@@ -25,8 +25,8 @@ made-up evaluators only. So that one file was replaced. The folder now holds
 one fictional result, `example-clearance-check` (Example Clearance Check),
 written by `history-example/generate.py --g1-hallway`, and `run.json` lists it
 instead. The evidence manifest, the observation file, the provenance, the run
-id, and `index.json` are still the saved bytes. X
-digest, for reference to the artifact, was
+id, and `index.json` are still the saved bytes. The replaced result file's
+digest is kept here for reference to the artifact:
 `e64acda7376af19c6709b349f0b437128e384aff11fa5ad835424bcc4465b74c`.
 
 | File | sha256 |

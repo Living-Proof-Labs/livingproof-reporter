@@ -82,6 +82,18 @@ export function closestEarlier(rows: readonly CompareRow[], currentId: string): 
   return before === undefined ? null : before;
 }
 
+// The earlier runs' time beside this run's. One timed run is its own time,
+// not a median: "the 1 earlier run's time" or "1 of the 3 earlier runs has a
+// time". Two or more timed runs give their median.
+export function earlierTimeText(timed: number, runs: number, time: string): string {
+  const all = timed === runs;
+  if (timed === 1) {
+    return all ? "the 1 earlier run\u2019s time: " + time : "1 of the " + String(runs) + " earlier runs has a time: " + time;
+  }
+  const of = all ? "the " + String(runs) : String(timed) + " of the " + String(runs);
+  return "median of " + of + " earlier runs: " + time;
+}
+
 // "+2", "−4", or "no change". A true minus sign, not a hyphen.
 export function deltaText(delta: number): string {
   if (delta === 0) {
