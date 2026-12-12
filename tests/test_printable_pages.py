@@ -70,7 +70,14 @@ def printable(tmp_path_factory) -> dict:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
     profile = tempfile.mkdtemp(prefix="reporter-print-")
+    run_url = f"{base}history-example/index.html#run={SAMPLE}"
+    run_ready = f"document.documentElement.dataset.runReady === {json.dumps(SAMPLE)}"
+    history_url = f"{base}history-example/index.html"
+    history_ready = "document.querySelectorAll('.history-row').length > 0"
+    live = [{"url": run_url, "ready": run_ready}, {"url": history_url, "ready": history_ready}]
     try:
+        # Before the CI step: an assembled report alone has no printable pages.
+        before = json.loads(_node(PROBE, [], {"chrome": chrome, "urls": [], "live": live}))["live"]
         timings = {}
         for example in EXAMPLES:
             out = _node(
@@ -93,13 +100,23 @@ def printable(tmp_path_factory) -> dict:
             urls += [f"{base}{example}/print/{run['id']}/" for run in index["runs"]]
         # The negative control: today's interactive page with scripts off.
         urls.append(base + "history-example/index.html")
-        pages = json.loads(_node(PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls}))
+        probed = json.loads(
+            _node(PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls, "live": live})
+        )
+        pages, after = probed["pages"], probed["live"]
     finally:
         server.shutdown()
         server.server_close()
         shutil.rmtree(profile, ignore_errors=True)
     by_url = dict(zip(urls, pages, strict=True))
-    return {"site": site, "base": base, "pages": by_url, "timings": timings}
+    return {
+        "site": site,
+        "base": base,
+        "pages": by_url,
+        "timings": timings,
+        "links_before": before,
+        "links_after": after,
+    }
 
 
 def _runs(printable: dict):
@@ -212,3 +229,36 @@ def test_the_page_title_names_the_scenario(printable):
     page = printable["pages"][f"{printable['base']}history-example/print/{SAMPLE}/"]
     assert page["title"].startswith("Unitree G1 stock MuJoCo out and back")
     assert "printable run report" in page["title"]
+
+
+def test_the_page_waits_for_similar_runs_to_read_every_sibling(printable):
+    # Similar runs reads each sibling's findings after the run is drawn; the
+    # prerender waits for the network to settle, so the counts are all there.
+    text = printable["pages"][f"{printable['base']}history-example/print/{SAMPLE}/"]["text"]
+    assert "4 findings now, 5 in the previous run" in text
+    assert text.count(" findings") + text.count("no findings") >= 10
+
+
+def test_without_the_ci_step_the_viewer_shows_no_printable_links(printable):
+    run_page, history = printable["links_before"]
+    assert run_page == []
+    assert history == []
+
+
+def test_after_the_ci_step_every_printable_link_leads_to_a_page(printable):
+    run_page, history = printable["links_after"]
+    assert run_page == [f"print/{SAMPLE}/"]
+    index = json.loads((printable["site"] / "history-example" / "index.json").read_text())
+    assert sorted(history) == sorted(f"print/{run['id']}/" for run in index["runs"])
+    report = printable["site"] / "history-example"
+    for href in history:
+        assert (report / href / "index.html").is_file()
+
+
+def test_the_ci_step_lists_exactly_the_pages_it_wrote(printable):
+    for example in EXAMPLES:
+        report = printable["site"] / example
+        listed = json.loads((report / "print" / "index.json").read_text())["runs"]
+        runs = sorted(run["id"] for run in json.loads((report / "index.json").read_text())["runs"])
+        assert listed == runs
+        assert sorted(p.parent.name for p in (report / "print").glob("*/index.html")) == runs

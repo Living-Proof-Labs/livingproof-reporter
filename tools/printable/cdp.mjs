@@ -85,16 +85,30 @@ export async function openChrome(chromePath, { profile, javascript = true, timeo
     return result.result.value;
   }
 
-  // Navigate and wait for the load event of the new document.
+  // Navigate and wait for the load event of that navigation's own document,
+  // matched by loader id, so a late event from an earlier page cannot end
+  // the wait early.
+  await page("Page.setLifecycleEventsEnabled", { enabled: true });
   async function goto(url) {
-    const loaded = new Promise((resolve) => {
-      const fn = (msg) => {
-        if (msg.method === "Page.loadEventFired" && msg.sessionId === sessionId) { listeners.delete(fn); resolve(); }
-      };
-      listeners.add(fn);
-    });
-    await page("Page.navigate", { url });
-    await loaded;
+    let loaderId = null;
+    const seen = new Set();
+    let done = null;
+    const loaded = new Promise((resolve) => { done = resolve; });
+    const fn = (msg) => {
+      if (msg.sessionId !== sessionId || msg.method !== "Page.lifecycleEvent" || msg.params.name !== "load") return;
+      seen.add(msg.params.loaderId);
+      if (loaderId !== null && seen.has(loaderId)) done();
+    };
+    listeners.add(fn);
+    try {
+      const result = await page("Page.navigate", { url });
+      if (result.errorText) throw new Error("navigation failed: " + result.errorText);
+      loaderId = result.loaderId;
+      if (seen.has(loaderId)) done();
+      await loaded;
+    } finally {
+      listeners.delete(fn);
+    }
   }
 
   async function waitFor(expression, ms = 15000) {
@@ -106,5 +120,9 @@ export async function openChrome(chromePath, { profile, javascript = true, timeo
     throw new Error("waited " + ms + " ms for " + expression);
   }
 
-  return { page, evaluate, goto, waitFor, close };
+  function onEvent(fn) {
+    listeners.add(fn);
+  }
+
+  return { page, evaluate, goto, waitFor, close, onEvent };
 }

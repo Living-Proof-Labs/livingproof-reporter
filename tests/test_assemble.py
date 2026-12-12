@@ -337,6 +337,22 @@ def test_replaces_a_previous_assemble_without_nojekyll(tmp_path):
     assert _snapshot(folder) == before
 
 
+def test_replaces_a_previous_assemble_that_has_printable_pages(tmp_path):
+    # The CI step in tools/printable/ adds print/ after assembly. A later
+    # assemble replaces that report, and the stale pages go with it.
+    folder = copy_golden(tmp_path / "golden")
+    out = tmp_path / "out"
+    assert _invoke(folder, out).exit_code == 0
+    page = out / "print" / GOLDEN_RUN_ID / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<!doctype html><title>printable</title>\n")
+    (out / "print" / "index.json").write_text('{"runs": []}\n')
+    result = _invoke(folder, out)
+    assert result.exit_code == 0, _stderr(result)
+    assert not (out / "print").exists()
+    assert (out / "runs" / GOLDEN_RUN_ID / "run.json").is_file()
+
+
 def test_replaces_output_that_holds_only_nojekyll(tmp_path):
     folder = copy_golden(tmp_path / "golden")
     out = tmp_path / "out"

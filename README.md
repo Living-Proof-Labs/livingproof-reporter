@@ -141,13 +141,15 @@ The standing org rule also applies: `>=` floors state true minimums, and only `u
 
 `livingproof report assemble --results-dir DIR --output OUT` copies the static viewer and a local results folder into one directory and writes an empty `.nojekyll` file at its root, so GitHub Pages serves the directory as static files. stdout is the resolved `OUT` path, one line. `livingproof report serve --results-dir DIR` starts a local HTTP server on loopback and serves the bundled viewer together with the saved results in `DIR`. The browser reads `index.json` and the run files and renders the report. The command does not rerun or rewrite results. The results flag on both commands is `--results-dir`.
 
+**Printable pages (CI step).** `tools/printable/prerender.sh OUT` runs after `assemble` in CI and writes `OUT/print/<run-id>/index.html` for each run, plus `OUT/print/index.json`. Each page is the viewer's run page prerendered in headless Chrome with print media, saved without scripts, so it renders without JavaScript and chat bots can read it. The step needs Node and Chrome or Chromium and is not part of the package. The viewer shows its Printable links only for runs listed in `print/index.json`. See [Printable run pages](docs/printable-pages.md).
+
 Exit codes for `assemble`:
 
 - `0` — the directory was written.
 - `1` — refused. The results folder does not conform, a path is a symlink, the output path climbs through a missing directory, the output path ends in `..`, `DIR` and `OUT` overlap, `OUT` is not empty and not a conforming previous assemble, or a filesystem error stopped the write. stderr's first line names the reason, then one problem per line. `OUT` is left unchanged.
 - `2` — usage error, reported by Click.
 
-An existing directory is replaced only when it is empty, when it holds only a regular `.nojekyll` file, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, a regular `.nojekyll` file may also be present, and the directory conforms. A previous assemble that has no `.nojekyll` file, such as one written by an older release, is still replaced. A `.nojekyll` directory or symlink is refused. A directory that holds only other dotfiles, such as `.git/` or `.env`, is left unchanged. A results folder passed as `--output` is left unchanged.
+An existing directory is replaced only when it is empty, when it holds only a regular `.nojekyll` file, or when it is a previous assemble: every viewer file, `run.schema.json`, `index.json` and `runs/` are present, a regular `.nojekyll` file may also be present, as may the `evaluators/` folder of views and the `print/` folder of printable pages that the CI step in `tools/printable/` adds, and the directory conforms. A previous assemble that has no `.nojekyll` file, such as one written by an older release, is still replaced. A `.nojekyll` directory or symlink is refused. A directory that holds only other dotfiles, such as `.git/` or `.env`, is left unchanged. A results folder passed as `--output` is left unchanged.
 
 If assemble is killed while it swaps the new directory into place, `OUT` can be absent for a moment. A hidden directory whose name is `.` plus the output name plus `.assemble-` or `.replaced-` may remain beside it. Those directories are safe to delete.
 

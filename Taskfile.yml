@@ -49,6 +49,7 @@ tasks:
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
           cmp "$results/index.json" "$report/index.json"
           diff -r "$results/runs" "$report/runs"
+          tools/printable/prerender.sh "$report"
         done
         for example in g1-hallway history-example evaluator-views; do
           results="fixtures/design/$example"
@@ -56,7 +57,12 @@ tasks:
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
           cmp "$results/index.json" "$report/index.json"
           diff -r "$results/runs" "$report/runs"
+          tools/printable/prerender.sh "$report"
         done
+  report:printable:
+    desc: "Write printable pages into assembled reports: task report:printable -- <report-dir> ..."
+    cmds:
+      - tools/printable/prerender.sh {{.CLI_ARGS}}
   manual:verify:
     desc: Verify the built repository manual
     cmds:

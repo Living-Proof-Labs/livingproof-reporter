@@ -1298,7 +1298,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addText(verdict, "verdict-label", "Run verdict");
   verdict.appendChild(badge(run && run.verdict));
   head.appendChild(verdict);
-  if (typeof entry.id === "string" && entry.id !== "") {
+  if (typeof entry.id === "string" && (await printableRuns()).has(entry.id)) {
     const printable = document.createElement("a");
     printable.className = "printable-link";
     printable.href = "print/" + encodeURIComponent(entry.id) + "/";
@@ -1457,6 +1457,7 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
   const entryProblem = files.entryProblem(entry);
   if (entryProblem) {
     showDetailMessage("Cannot show run: " + entryProblem);
+    document.documentElement.dataset.runFailed = String(entry.id);
     return;
   }
   showDetailMessage("Loading " + entry.manifest + "…");
@@ -1479,6 +1480,7 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
     document.documentElement.dataset.runReady = String(entry.id);
   } catch (err) {
     showDetailMessage("Failed to load run: " + (err as Error).message);
+    document.documentElement.dataset.runFailed = String(entry.id);
   }
 }
 
@@ -1821,18 +1823,22 @@ function renderRunRows(container: HTMLElement, runs: HistoryRun[], data: History
       link.className = "view-report";
       link.href = runHref(run.id);
       link.textContent = "View report";
-      const printable = document.createElement("a");
-      printable.className = "printable-link history-printable";
-      printable.href = "print/" + encodeURIComponent(run.id) + "/";
-      printable.textContent = "Printable";
+      const printable = printableIds.has(run.id) ? document.createElement("a") : null;
+      if (printable !== null) {
+        printable.className = "printable-link history-printable";
+        printable.href = "print/" + encodeURIComponent(run.id) + "/";
+        printable.textContent = "Printable";
+      }
       const dated = run.trial === null ? undefined : datesFor(run.trial).get(run.id);
       link.setAttribute(
         "aria-label",
         "View report: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""),
       );
       row.appendChild(link);
-      printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
-      row.appendChild(printable);
+      if (printable !== null) {
+        printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
+        row.appendChild(printable);
+      }
       list.appendChild(row);
     }
     container.appendChild(list);
@@ -1875,9 +1881,37 @@ function renderAllRuns(data: HistoryData): HTMLElement {
   return section;
 }
 
+// Printable pages (print/<run-id>/index.html) are written by an optional CI
+// step after assembly, which lists them last in print/index.json. A report
+// assembled without that step has no list, so the page shows no Printable
+// links rather than links that lead nowhere.
+let printableIds = new Set<string>();
+let printablePromise: Promise<Set<string>> | null = null;
+
+function printableRuns(): Promise<Set<string>> {
+  if (printablePromise === null) {
+    printablePromise = (async function (): Promise<Set<string>> {
+      try {
+        const response = await fetch("print/index.json", { cache: "no-store" });
+        if (response.ok) {
+          const listed = await response.json();
+          if (listed && Array.isArray(listed.runs)) {
+            printableIds = new Set(listed.runs.filter((id: unknown) => typeof id === "string"));
+          }
+        }
+      } catch {
+        // No list: no links.
+      }
+      return printableIds;
+    })();
+  }
+  return printablePromise;
+}
+
 async function renderHistory(): Promise<void> {
   showDetailMessage("Loading run history…");
   const data = await loadHistory();
+  await printableRuns();
   clear(detailEl);
   detailEl.appendChild(renderTrialNames(data));
   detailEl.appendChild(renderAllRuns(data));

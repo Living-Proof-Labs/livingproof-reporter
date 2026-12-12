@@ -2,8 +2,11 @@
 // Opens printable run pages in headless Chrome with JavaScript turned off and
 // reports what a reader with no scripts gets: the visible text, headings,
 // links, and whether any script or frame is left.
-// stdin: {"chrome": path, "profile": folder, "urls": [url, ...]}
-// stdout: JSON list, one entry per url.
+// It also opens live viewer pages with JavaScript on and counts their
+// Printable links, which must only appear when the printable page exists.
+// stdin: {"chrome": path, "profile": folder, "urls": [url, ...],
+//         "live": [{"url": url, "ready": js expression}, ...]}
+// stdout: {"pages": [one entry per url], "live": [one entry per live url]}.
 import { openChrome } from "../tools/printable/cdp.mjs";
 
 const input = JSON.parse(await new Promise((resolve) => {
@@ -30,4 +33,18 @@ try {
 } finally {
   await chrome.close();
 }
-process.stdout.write(JSON.stringify(pages));
+const live = [];
+if ((input.live || []).length) {
+  const browser = await openChrome(input.chrome, { timeoutMs: 60000 });
+  try {
+    for (const item of input.live) {
+      await browser.goto("about:blank");
+      await browser.goto(item.url);
+      await browser.waitFor(item.ready);
+      live.push(await browser.evaluate(`[...document.querySelectorAll("a.printable-link")].map((a) => a.getAttribute("href"))`));
+    }
+  } finally {
+    await browser.close();
+  }
+}
+process.stdout.write(JSON.stringify({ pages, live }));

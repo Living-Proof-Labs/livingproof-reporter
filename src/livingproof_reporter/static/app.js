@@ -2321,7 +2321,7 @@
 		addText(verdict, "verdict-label", "Run verdict");
 		verdict.appendChild(badge(run && run.verdict));
 		head.appendChild(verdict);
-		if (typeof entry.id === "string" && entry.id !== "") {
+		if (typeof entry.id === "string" && (await printableRuns()).has(entry.id)) {
 			const printable = document.createElement("a");
 			printable.className = "printable-link";
 			printable.href = "print/" + encodeURIComponent(entry.id) + "/";
@@ -2433,6 +2433,7 @@
 		const entryProblem = files.entryProblem(entry);
 		if (entryProblem) {
 			showDetailMessage("Cannot show run: " + entryProblem);
+			document.documentElement.dataset.runFailed = String(entry.id);
 			return;
 		}
 		showDetailMessage("Loading " + entry.manifest + "…");
@@ -2448,6 +2449,7 @@
 			document.documentElement.dataset.runReady = String(entry.id);
 		} catch (err) {
 			showDetailMessage("Failed to load run: " + err.message);
+			document.documentElement.dataset.runFailed = String(entry.id);
 		}
 	}
 	var headerTitleEl = document.querySelector(".page-header h1");
@@ -2727,15 +2729,19 @@
 				link.className = "view-report";
 				link.href = runHref(run.id);
 				link.textContent = "View report";
-				const printable = document.createElement("a");
-				printable.className = "printable-link history-printable";
-				printable.href = "print/" + encodeURIComponent(run.id) + "/";
-				printable.textContent = "Printable";
+				const printable = printableIds.has(run.id) ? document.createElement("a") : null;
+				if (printable !== null) {
+					printable.className = "printable-link history-printable";
+					printable.href = "print/" + encodeURIComponent(run.id) + "/";
+					printable.textContent = "Printable";
+				}
 				const dated = run.trial === null ? void 0 : datesFor(run.trial).get(run.id);
 				link.setAttribute("aria-label", "View report: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
 				row.appendChild(link);
-				printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
-				row.appendChild(printable);
+				if (printable !== null) {
+					printable.setAttribute("aria-label", "Printable version: " + (run.trial === null ? run.id : scenarioText(run.trial)) + (dated ? ", " + dated.label : ""));
+					row.appendChild(printable);
+				}
 				list.appendChild(row);
 			}
 			container.appendChild(list);
@@ -2776,9 +2782,25 @@
 		update();
 		return section;
 	}
+	var printableIds = /* @__PURE__ */ new Set();
+	var printablePromise = null;
+	function printableRuns() {
+		if (printablePromise === null) printablePromise = (async function() {
+			try {
+				const response = await fetch("print/index.json", { cache: "no-store" });
+				if (response.ok) {
+					const listed = await response.json();
+					if (listed && Array.isArray(listed.runs)) printableIds = new Set(listed.runs.filter((id) => typeof id === "string"));
+				}
+			} catch {}
+			return printableIds;
+		})();
+		return printablePromise;
+	}
 	async function renderHistory() {
 		showDetailMessage("Loading run history…");
 		const data = await loadHistory();
+		await printableRuns();
 		clear(detailEl);
 		detailEl.appendChild(renderTrialNames(data));
 		detailEl.appendChild(renderAllRuns(data));
