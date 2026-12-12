@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish Reporter Pages preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: 'Open Reporter pull request number (same repository only)'
+        type: number
+        required: true
+      replace_live_pages:
+        description: 'Replace the live Reporter Pages site with this preview'
+        type: boolean
+        required: true
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: reporter-pages-preview
+  cancel-in-progress: false
+
+jobs:
+  build-preview:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Living-Proof-Labs/livingproof-reporter' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.replace_live_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      source-sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Resolve the exact same-repository pull request head
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq \
+            'select(.state == "open" and .base.repo.id == .head.repo.id) | .head.sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Select an open pull request from a branch in this repository."
+            exit 1
+          }
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Building Reporter PR #%s at `%s`.\n' "$PR_NUMBER" "$sha" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+      - name: Build the Reporter manual and gallery
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@d942a5584df569dfb89e616a67ed9e32c36b64ae # v1.2.0
+        with:
+          mode: preview
+          source-commit: ${{ steps.source.outputs.sha }}
+      - name: Package the preview site for Pages
+        run: |
+          set -euo pipefail
+          site=artifacts/manual/html
+          test -f "$site/index.html"
+          test -f "$site/gallery/history-example/index.html"
+          test -z "$(find "$site" -type l -print -quit)"
+          tar --directory "$site" --hard-dereference --create --file "$RUNNER_TEMP/artifact.tar" .
+      - name: Upload the preview Pages artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reporter-pages-preview-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/artifact.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy-preview:
+    needs: build-preview
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Living-Proof-Labs/livingproof-reporter' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.replace_live_pages &&
+      needs.build-preview.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Replace Reporter Pages with this preview
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        with:
+          artifact_name: reporter-pages-preview-${{ github.run_attempt }}
+      - name: Show the deployed revision and URL
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          SOURCE_SHA: ${{ needs.build-preview.outputs.source-sha }}
+        run: |
+          printf 'Published preview revision `%s` to [Reporter Pages](%s).\n' \
+            "$SOURCE_SHA" "$PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
