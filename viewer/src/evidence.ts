@@ -3,6 +3,7 @@
 // the open run already stores. It does not invent a path, a trial, a media
 // type, or a digest the artifact did not store. No DOM access, so tests can
 // load this file under Node.
+import { hasRole, ROLE_OBSERVATION } from "./roles.ts";
 
 export interface ObservationRow {
   path: string;
@@ -31,7 +32,7 @@ export function observationRows(artifacts: unknown): ObservationRow[] {
   const rows: ObservationRow[] = [];
   for (const item of artifacts) {
     const record = objectRecord(item);
-    if (record === null || record.role !== "observation") {
+    if (record === null || !hasRole(record, ROLE_OBSERVATION)) {
       continue;
     }
     const path = storedText(record.path);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION, ROLE_VIDEO } from "./roles.ts";
 import { storedClockPlain, storedDayShort, storedDayText } from "./time.ts";
 
 // Kind labels for the run report. Every function here is a pure display rule
@@ -119,9 +120,9 @@ export function shortHex(value: string, n = 8): string {
 // tooltip and behind the copy button.
 const ROLE_LABELS: Record<string, string> = {
   trial: "Trial setup",
-  observation: "Robot observations",
-  "evidence-manifest": "Evidence index",
-  video: "Screencast",
+  [ROLE_OBSERVATION]: "Robot observations",
+  [ROLE_EVIDENCE_MANIFEST]: "Evidence index",
+  [ROLE_VIDEO]: "Screencast",
 };
 
 function titleWords(text: string): string {
@@ -133,7 +134,7 @@ function titleWords(text: string): string {
 }
 
 export function fileLabel(role: string | null, evaluator: string | null): string {
-  if (role === "evaluator-result") {
+  if (role === ROLE_EVALUATOR_RESULT) {
     return evaluator === null ? "Evaluator result" : titleWords(evaluator) + " result";
   }
   if (role !== null && ROLE_LABELS[role] !== undefined) {
