@@ -372,7 +372,10 @@ def test_ai_agent_links_run_and_copies_antigravity_prompt(shown):
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
     assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
-    assert "The Gemini web app is not supported for submitting evaluations." in panel["content"]["text"]
+    assert (
+        "The Gemini web app is not supported for submitting evaluations."
+        in panel["content"]["text"]
+    )
     assert panel["localPage"].startswith("http://127.0.0.1:")
     local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
     assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
