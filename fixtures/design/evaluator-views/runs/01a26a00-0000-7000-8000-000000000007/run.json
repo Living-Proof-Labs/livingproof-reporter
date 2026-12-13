@@ -103,7 +103,7 @@
       "evaluator": "ai-agent",
       "trial": "example-mcp-evaluator-rich-review",
       "path": "evaluators/ai-agent/output/review-instructions-v3.md",
-      "sha256": "05d9899634f3782d23ae58ecaa5bb77dc72a645794b8f3db35b2a17d7504d853",
+      "sha256": "cc2e2e55af09af1286cae32215ced346e79002546dc6479d2ea00f77a2506cce",
       "media_type": "text/markdown"
     }
   ]

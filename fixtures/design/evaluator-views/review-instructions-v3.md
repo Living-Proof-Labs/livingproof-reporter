@@ -39,16 +39,43 @@ Reviewing evidence and drafting a verdict do not require a GitHub connection.
   [Testing MCP Actions - Personal](https://chatgpt.com/plugins/plugin_asdk_app_6b1b5cd91edc81919752e5c4bc8253f9),
   connect GitHub as `aroller`, and select the app in this chat. This personal
   plugin is available only to Aaron. The install page is not a server URL.
-- **Claude or another client that supports custom remote MCP:** in the client's
-  connector settings, choose **Add custom connector** (or equivalent). Use
-  GitHub's [Actions MCP endpoint](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md):
-  `https://api.githubcopilot.com/mcp/x/actions`. Do not use the default GitHub
-  endpoint, the ChatGPT plugin page, or the workflow file URL in that field.
-  Sign in with GitHub if the client offers a working OAuth connection. If the
-  client instead supports a personal access token, use only its secure
-  connector settings with a token scoped to this repository and Actions.
-  Never paste a token or password into a chat, draft, or report. If the client
-  cannot authenticate this connector, keep the review as a draft.
+
+### Claude: connect an existing Actions connector
+
+In **Customize → Connectors**, find your team's custom GitHub Actions
+connector, sign in with GitHub, then enable it in this chat. On Team and
+Enterprise, a workspace owner adds the shared connector first. The built-in
+GitHub connector did not expose Actions in this test.
+
+### Claude: create the custom connector if it doesn't exist
+
+Aaron's practice submission worked with a dedicated GitHub App and Claude's
+own-client OAuth option. Automatic client registration did not work for this
+setup. These are one-time administrator steps, not steps for every reviewer.
+
+1. In the GitHub organization that owns the receiving repository, register a
+   **GitHub App**. Set its callback URL to
+   `https://claude.ai/api/mcp/auth_callback`. Disable webhooks, leave unrelated
+   permissions unset, and grant repository **Actions: Read and write**.
+   Keep the app installable only on the owning account.
+2. Install the app on **only the repository that receives reviews**. For this
+   fixture that's `Living-Proof-Labs/livingproof-evaluator-mcp`. A reviewer
+   must still have write access through their own GitHub account.
+3. In Claude, add a custom connector with the
+   [GitHub Actions MCP endpoint](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md):
+   `https://api.githubcopilot.com/mcp/x/actions`. Under OAuth, choose
+   **Your own OAuth client**. Enter the GitHub App's Client ID and a generated
+   client secret in Claude's connector settings only. Never ask for or paste
+   a secret or token in chat, a report, or a repository.
+4. Connect as the reviewer, approve the GitHub authorization, and enable the
+   connector in the chat. See
+   [Claude's custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+   for the workspace and OAuth controls.
+
+Other MCP clients can use the same Actions endpoint if their connector
+supports a compatible GitHub sign-in. A plugin page or workflow file URL is
+not an MCP endpoint. If setup or authorization fails, keep the review as a
+draft rather than switching to a different account or write route.
 
 After setup, verify the tools available in **this chat**. A GitHub connector
 can expose issue and pull request writes without exposing Actions. Use
@@ -109,7 +136,7 @@ Prepare these inputs as strings:
 
 | Input | Value |
 | --- | --- |
-| `run_id` | Read the exact lowercase UUIDv7 from `run.json`. This fixture is `01a26a00-0000-7000-8000-000000000007`. Stop if it does not match. |
+| `run_id` | Read the exact lowercase UUIDv7 from `run.json`. This fixture is `01a26a00-0000-7000-8000-000000000007`. If the JSON is unreadable or its ID does not match, keep the review draft-only. Do not infer the ID for submission from the URL or report text. |
 | `request_id` | Generate one ID, 1–128 ASCII letters, digits, or `.`, `_`, `:`, `-`, starting with a letter or digit. |
 | `verdict` | The human's choice: `PASS`, `FAIL`, or `ADVISORY`. |
 | `rationale` | The agreed short explanation, nonempty and at most 2,000 characters. |
