@@ -31,26 +31,39 @@ Files labeled **Borrowed** are examples from another run. You can inspect them
 to practice reading binary media, but do not use them to judge this run.
 The evidence manifest names their source.
 
-## Connect ChatGPT to GitHub
+## Connect to GitHub only if the reviewer wants to submit
 
-Start the review without a connection. If the reviewer wants to submit, look
-for **Testing MCP Actions - Personal** in the current chat. If it is missing or
-disabled, ask Aaron to open the
-[personal plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b1b5cd91edc81919752e5c4bc8253f9),
-install or enable it if offered, connect GitHub as `aroller`, and select the
-app in this chat. Only Aaron's account can use this fixture's plugin. Never
-ask for a token or password in chat.
+Reviewing evidence and drafting a verdict do not require a GitHub connection.
 
-Use the plugin's `actions_list` with `method: list_workflows`, owner
-`Living-Proof-Labs`, and repo `livingproof-evaluator-mcp`. Find the active
-**Receive a review submission** workflow. Verify its path is
-`.github/workflows/practice-review.yml` (ID `449249770`).
-[Open the workflow on main](https://github.com/Living-Proof-Labs/livingproof-evaluator-mcp/blob/main/.github/workflows/practice-review.yml).
-Check that `actions_run_trigger` is available too. Listing proves read access,
-not write access. The connected GitHub account needs repository write access
-and dispatch permission; this intake accepts only `aroller`. If setup or
-permissions fail, explain what is missing and keep the draft. Do not use a
-different account, repository, or tool as a fallback.
+- **ChatGPT:** Aaron can install or enable
+  [Testing MCP Actions - Personal](https://chatgpt.com/plugins/plugin_asdk_app_6b1b5cd91edc81919752e5c4bc8253f9),
+  connect GitHub as `aroller`, and select the app in this chat. This personal
+  plugin is available only to Aaron. The install page is not a server URL.
+- **Claude or another client that supports custom remote MCP:** in the client's
+  connector settings, choose **Add custom connector** (or equivalent). Use
+  GitHub's [Actions MCP endpoint](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md):
+  `https://api.githubcopilot.com/mcp/x/actions`. Do not use the default GitHub
+  endpoint, the ChatGPT plugin page, or the workflow file URL in that field.
+  Sign in with GitHub if the client offers a working OAuth connection. If the
+  client instead supports a personal access token, use only its secure
+  connector settings with a token scoped to this repository and Actions.
+  Never paste a token or password into a chat, draft, or report. If the client
+  cannot authenticate this connector, keep the review as a draft.
+
+After setup, verify the tools available in **this chat**. A GitHub connector
+can expose issue and pull request writes without exposing Actions. Use
+`actions_list` (or the client's namespaced version) with method `list_workflows`,
+owner `Living-Proof-Labs`, and repo `livingproof-evaluator-mcp`. Find the active
+**Receive a review submission** workflow at `.github/workflows/practice-review.yml`
+(ID `449249770`). Check that the connector also exposes `actions_run_trigger`.
+Listing proves read access, not dispatch permission. The credential must
+permit workflow dispatch in the target repository; this practice intake
+accepts only `aroller`. See the [practice workflow on main](https://github.com/Living-Proof-Labs/livingproof-evaluator-mcp/blob/main/.github/workflows/practice-review.yml).
+
+If Actions tools are missing or permission cannot be established, say
+**Draft only. Nothing sent.** Do not substitute an issue, pull request, file
+write, or a different account or repository. Do not dispatch a workflow as an
+access test without explicit approval of the exact payload.
 
 ## Agree on the human's evaluation
 
