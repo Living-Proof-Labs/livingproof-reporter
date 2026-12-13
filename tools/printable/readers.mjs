@@ -21,7 +21,13 @@ const ITEMS = {
   ],
   run: (runId) => [
     { text: "All printable runs", href: "print/" },
-    { text: "Interactive version of this run", href: "index.html#run=" + encodeURIComponent(runId) },
+    { text: "Interactive version of this run", href: "run/" + encodeURIComponent(runId) + "/" },
+  ],
+  // The prerendered interactive page at run/<id>/. Its own nav points back at
+  // the report and, when the caller asks, at the printable page.
+  live: (runId) => [
+    { text: "All runs", href: "index.html" },
+    { text: "Printable version", href: "print/" + encodeURIComponent(runId) + "/" },
   ],
 };
 
@@ -29,6 +35,7 @@ const ITEMS = {
 export function pageDir(kind, runId) {
   if (kind === "report") return "";
   if (kind === "index") return "print/";
+  if (kind === "live") return "run/" + runId + "/";
   return "print/" + runId + "/";
 }
 

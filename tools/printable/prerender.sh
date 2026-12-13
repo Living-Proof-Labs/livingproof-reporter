@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# CI step: write print/<run-id>/index.html for each assembled report given.
+# CI step: write print/<run-id>/index.html and run/<run-id>/index.html for each
+# assembled report given.
 #   tools/printable/prerender.sh <report-dir> [<report-dir> ...]
 # Needs Node 20+ and Chrome or Chromium (GitHub's ubuntu runners ship both).
 # In CI (CI=true) a missing Chrome fails the build; elsewhere the step is

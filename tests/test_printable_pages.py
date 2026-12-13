@@ -172,8 +172,16 @@ def printable(tmp_path_factory) -> dict:
             urls += [f"{base}{example}/print/{run['id']}/" for run in index["runs"]]
         # The negative control: today's interactive page with scripts off.
         urls.append(base + "history-example/index.html")
+        # After the step, #run= redirects to run/<id>/. Open that page directly
+        # so the printable-link check is the address a person copies.
+        after_live = [
+            {"url": f"{base}history-example/run/{SAMPLE}/", "ready": run_ready},
+            {"url": history_url, "ready": history_ready},
+        ]
         probed = json.loads(
-            _node(PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls, "live": live})
+            _node(
+                PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls, "live": after_live}
+            )
         )
         pages, after = probed["pages"], probed["live"]
     finally:
@@ -221,10 +229,17 @@ def test_every_run_has_a_printable_page_on_disk(printable):
         assert "<script" not in page.read_text()
 
 
-def test_the_interactive_page_with_scripts_off_is_the_empty_shell(printable):
+def test_the_report_index_lists_every_run_without_javascript(printable):
+    # The negative control used to be an empty shell. The index now lists
+    # every run in the HTML, with a real link to its page and its print page.
     shell = printable["pages"][printable["base"] + "history-example/index.html"]
-    assert "Loading index.json" in shell["text"]
-    assert "FAIL" not in shell["text"] and "Provenance" not in shell["text"]
+    assert "Loading index.json" not in shell["text"]
+    index = json.loads((printable["site"] / "history-example" / "index.json").read_text())
+    for run in index["runs"]:
+        assert run["id"] in shell["text"]
+        assert run["verdict"] in shell["text"]
+        assert any(link["href"] == f"run/{run['id']}/" for link in shell["links"])
+        assert any(link["href"] == f"print/{run['id']}/" for link in shell["links"])
 
 
 def test_with_javascript_off_every_verdict_and_finding_is_in_the_page(printable):
@@ -321,7 +336,7 @@ def test_without_the_ci_step_the_viewer_shows_no_printable_links(printable):
 
 def test_after_the_ci_step_every_printable_link_leads_to_a_page(printable):
     run_page, history = printable["links_after"]
-    assert run_page == [f"print/{SAMPLE}/"]
+    assert run_page == [f"../../print/{SAMPLE}/"]
     index = json.loads((printable["site"] / "history-example" / "index.json").read_text())
     assert sorted(history) == sorted(f"print/{run['id']}/" for run in index["runs"])
     report = printable["site"] / "history-example"
@@ -490,7 +505,7 @@ def test_every_printable_page_carries_the_reader_links(printable):
             assert ("All printable runs", "../") in page.links, run_id
             assert (
                 "Interactive version of this run",
-                f"../../index.html#run={run_id}",
+                f"../../run/{run_id}/",
             ) in page.links
 
 

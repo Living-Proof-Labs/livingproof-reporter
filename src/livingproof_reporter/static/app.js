@@ -1508,9 +1508,42 @@
 		return label;
 	}
 	var files = window.LivingProofRun;
+	var RUN_PAGE = /\/run\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/;
+	function currentRunPageId() {
+		const match = window.location.pathname.replace(/\/index\.html$/, "").match(RUN_PAGE);
+		return match ? match[1] : null;
+	}
+	function reportPrefix() {
+		return currentRunPageId() === null ? "" : "../../";
+	}
+	function reportFile(path) {
+		return reportPrefix() + path;
+	}
+	function prerenderCapture() {
+		return new URLSearchParams(window.location.search).has("print");
+	}
+	var staticRunIds = /* @__PURE__ */ new Set();
+	async function loadStaticRunIds() {
+		try {
+			const response = await fetch(reportFile("run/index.json"), { cache: "no-store" });
+			if (!response.ok) return;
+			const body = await response.json();
+			const runs = body && Array.isArray(body.runs) ? body.runs : [];
+			staticRunIds = new Set(runs.filter((id) => typeof id === "string"));
+		} catch {
+			staticRunIds = /* @__PURE__ */ new Set();
+		}
+	}
+	function runAddress(id) {
+		if (staticRunIds.has(id)) return reportFile("run/" + encodeURIComponent(id) + "/");
+		return runHref(id);
+	}
+	function indexHash(hash) {
+		return currentRunPageId() === null ? hash : "../../index.html" + hash;
+	}
 	var schemaPromise = null;
 	function loadSchema() {
-		if (schemaPromise === null) schemaPromise = fetch("run.schema.json", { cache: "no-store" }).then(function(response) {
+		if (schemaPromise === null) schemaPromise = fetch(reportFile("run.schema.json"), { cache: "no-store" }).then(function(response) {
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			return response.json();
 		});
@@ -1819,7 +1852,7 @@
 			let result = null;
 			let problem = null;
 			try {
-				const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+				const response = await fetch(reportFile(files.artifactUrl(entry, artifact)), { cache: "no-store" });
 				if (!response.ok) throw new Error("HTTP " + response.status);
 				result = await response.json();
 			} catch (err) {
@@ -1853,18 +1886,18 @@
 		mountView({
 			body,
 			fields,
-			src,
+			src: reportFile(src),
 			title: card.title + " view",
 			result: firstResult,
 			files: viewFiles(run.artifacts || [], evaluator.id, card.inputs, function(artifact) {
-				return new URL(files.artifactUrl(entry, artifact), window.location.href).href;
+				return new URL(reportFile(files.artifactUrl(entry, artifact)), window.location.href).href;
 			})
 		});
 		return card;
 	}
 	var viewsPromise = null;
 	function loadViews() {
-		if (viewsPromise === null) viewsPromise = fetch("evaluators/views.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((record) => record && typeof record === "object" ? record.views : null).catch(() => null);
+		if (viewsPromise === null) viewsPromise = fetch(reportFile("evaluators/views.json"), { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((record) => record && typeof record === "object" ? record.views : null).catch(() => null);
 		return viewsPromise;
 	}
 	async function renderEvaluators(entry, run, host) {
@@ -2014,7 +2047,7 @@
 		let manifest = null;
 		let problem = null;
 		try {
-			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			const response = await fetch(reportFile(files.artifactUrl(entry, artifact)), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			manifest = await response.json();
 		} catch (err) {
@@ -2190,7 +2223,7 @@
 	}
 	async function loadIntegrityTrials(entry, artifact) {
 		try {
-			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			const response = await fetch(reportFile(files.artifactUrl(entry, artifact)), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			return integrityTrials(await response.json());
 		} catch {
@@ -2332,7 +2365,7 @@
 		if (typeof entry.id === "string" && (await printableRuns()).has(entry.id)) {
 			const printable = document.createElement("a");
 			printable.className = "printable-link";
-			printable.href = "print/" + encodeURIComponent(entry.id) + "/";
+			printable.href = reportFile("print/" + encodeURIComponent(entry.id) + "/");
 			printable.textContent = "Printable version";
 			verdict.appendChild(printable);
 		}
@@ -2451,7 +2484,7 @@
 		}
 		showDetailMessage("Loading " + entry.manifest + "…");
 		try {
-			const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
+			const response = await fetch(reportFile(files.manifestUrl(entry)), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			const stored = await response.text();
 			const run = JSON.parse(stored);
@@ -2510,13 +2543,13 @@
 			navCrumb(HISTORY_TITLE, null);
 			return;
 		}
-		navCrumb(HISTORY_TITLE, "#history");
+		navCrumb(HISTORY_TITLE, indexHash("#history"));
 		if (view === "compare") navCrumb("Compare", null);
 	}
 	async function fetchStoredRun(entry) {
 		if (files.entryProblem(entry)) return null;
 		try {
-			const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
+			const response = await fetch(reportFile(files.manifestUrl(entry)), { cache: "no-store" });
 			if (!response.ok) return null;
 			return await response.json();
 		} catch {
@@ -2532,7 +2565,7 @@
 				const artifact = files.artifactById(run, artifactId);
 				if (!hasRole(artifact, "evaluator-result")) continue;
 				try {
-					const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+					const response = await fetch(reportFile(files.artifactUrl(entry, artifact)), { cache: "no-store" });
 					if (response.ok) return evaluatorCard(evaluator, await response.json()).title;
 				} catch {}
 			}
@@ -2669,7 +2702,7 @@
 			row.appendChild(marks);
 			const link = document.createElement("a");
 			link.className = "compare-link";
-			link.href = compareHref(item.name);
+			link.href = indexHash(compareHref(item.name));
 			link.textContent = "Compare runs";
 			link.title = item.name;
 			link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
@@ -2740,12 +2773,12 @@
 				row.appendChild(verdict);
 				const link = document.createElement("a");
 				link.className = "view-report";
-				link.href = runHref(run.id);
+				link.href = runAddress(run.id);
 				link.textContent = "View report";
 				const printable = printableIds.has(run.id) ? document.createElement("a") : null;
 				if (printable !== null) {
 					printable.className = "printable-link history-printable";
-					printable.href = "print/" + encodeURIComponent(run.id) + "/";
+					printable.href = reportFile("print/" + encodeURIComponent(run.id) + "/");
 					printable.textContent = "Printable";
 				}
 				const dated = run.trial === null ? void 0 : datesFor(run.trial).get(run.id);
@@ -2800,7 +2833,7 @@
 	function printableRuns() {
 		if (printablePromise === null) printablePromise = (async function() {
 			try {
-				const response = await fetch("print/index.json", { cache: "no-store" });
+				const response = await fetch(reportFile("print/index.json"), { cache: "no-store" });
 				if (response.ok) {
 					const listed = await response.json();
 					if (listed && Array.isArray(listed.runs)) printableIds = new Set(listed.runs.filter((id) => typeof id === "string"));
@@ -2826,7 +2859,7 @@
 			const artifact = files.artifactById(run, artifactId);
 			if (!hasRole(artifact, "evaluator-result")) continue;
 			try {
-				const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+				const response = await fetch(reportFile(files.artifactUrl(entry, artifact)), { cache: "no-store" });
 				if (!response.ok) throw new Error("HTTP " + response.status);
 				loads.push({
 					findings: evaluatorCard(evaluator, await response.json()).findings.length,
@@ -2996,7 +3029,7 @@
 				item.appendChild(document.createTextNode(" · " + variantLine(rows) + " · this page"));
 			} else {
 				const link = document.createElement("a");
-				link.href = compareHref(name);
+				link.href = indexHash(compareHref(name));
 				link.textContent = "Compare " + chip + " runs";
 				link.title = name;
 				link.setAttribute("aria-label", "Compare runs of " + scenarioText(name));
@@ -3030,7 +3063,7 @@
 		if (summary.latest !== null) {
 			const latest = summary.latest;
 			const value = document.createElement("a");
-			value.href = runHref(latest.id);
+			value.href = runAddress(latest.id);
 			value.setAttribute("aria-label", "Latest run report, stored verdict " + (latest.verdict || "UNKNOWN"));
 			value.appendChild(badge(latest.verdict));
 			const bits = [runDates(allRows.get(trial) || []).get(latest.id)?.label ?? null];
@@ -3127,7 +3160,7 @@
 				const run = document.createElement("td");
 				run.className = "col-run";
 				const link = document.createElement("a");
-				link.href = runHref(row.id);
+				link.href = runAddress(row.id);
 				const dated = dates.get(row.id);
 				link.title = row.id;
 				link.textContent = dated === void 0 ? "Run (time not recorded)" : dated.label;
@@ -3228,7 +3261,7 @@
 			note.className = "card card-note";
 			note.appendChild(document.createTextNode("index.json lists no runs with the trial name " + trial + ". "));
 			const back = document.createElement("a");
-			back.href = "#history";
+			back.href = indexHash("#history");
 			back.textContent = "Back to run history";
 			note.appendChild(back);
 			detailEl.appendChild(note);
@@ -3287,7 +3320,7 @@
 			};
 			const runLink = (row, text, name = trial) => {
 				const link = document.createElement("a");
-				link.href = runHref(row.id);
+				link.href = runAddress(row.id);
 				link.textContent = text;
 				link.title = labelOf(row, name);
 				return link;
@@ -3356,7 +3389,7 @@
 			for (const name of repeatVariants(trial, [...byName.keys()])) {
 				const sibling = document.createElement("span");
 				const link = document.createElement("a");
-				link.href = compareHref(name);
+				link.href = indexHash(compareHref(name));
 				link.textContent = "Compare the " + (scenarioLabel(name).chip || "other") + " variant";
 				link.title = name;
 				link.setAttribute("aria-label", "Compare runs of " + scenarioText(name));
@@ -3386,7 +3419,7 @@
 				const tile = document.createElement(here ? "span" : "a");
 				tile.className = "sim-tile" + (row.verdict === "FAIL" ? " is-fail" : "") + (here ? " is-this" : "");
 				const tag = here ? "This run" : index === 0 ? "Latest" : "";
-				if (tile instanceof HTMLAnchorElement) tile.href = runHref(row.id);
+				if (tile instanceof HTMLAnchorElement) tile.href = runAddress(row.id);
 				else tile.setAttribute("aria-current", "true");
 				const spoken = (tag !== "" ? tag + ", " : "") + labelOf(row) + ", " + (row.verdict || "UNKNOWN") + (markLabel(row) === "" ? "" : ", " + markLabel(row)) + (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
 				tile.setAttribute("aria-label", spoken);
@@ -3423,7 +3456,7 @@
 			const more = document.createElement("p");
 			more.className = "sim-link";
 			const all = document.createElement("a");
-			all.href = compareHref(trial);
+			all.href = indexHash(compareHref(trial));
 			all.textContent = "Compare all " + String(view.total) + " runs";
 			all.title = trial;
 			more.appendChild(all);
@@ -3434,8 +3467,33 @@
 		}
 	}
 	async function showRoute() {
+		const pageId = currentRunPageId();
+		if (pageId !== null) {
+			const hashRoute = parseRoute(window.location.hash);
+			if (hashRoute.view === "compare") {
+				window.location.assign(indexHash(compareHref(hashRoute.trial)));
+				return;
+			}
+			if (window.location.hash === "#history") {
+				window.location.assign(indexHash("#history"));
+				return;
+			}
+			setHeader("run");
+			const entry = historyEntries.find((item) => item && item.id === pageId);
+			if (!entry) {
+				showDetailMessage("index.json lists no run with the id " + pageId + ".");
+				return;
+			}
+			await loadRun(entry, null);
+			window.scrollTo(0, 0);
+			return;
+		}
 		const route = parseRoute(window.location.hash);
 		if (route.view === "run") {
+			if (staticRunIds.has(route.id) && !prerenderCapture()) {
+				window.location.replace(runAddress(route.id));
+				return;
+			}
 			setHeader("run");
 			const entry = historyEntries.find((item) => item && item.id === route.id);
 			if (!entry) {
@@ -3457,10 +3515,11 @@
 	}
 	async function init() {
 		try {
-			const response = await fetch("index.json", { cache: "no-store" });
+			const response = await fetch(reportFile("index.json"), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
 			const index = await response.json();
 			const runs = files.listEntries(index);
+			await loadStaticRunIds();
 			if (runs.length === 0) {
 				statusEl.hidden = false;
 				statusEl.textContent = "No runs listed in index.json.";
@@ -3468,7 +3527,11 @@
 			}
 			statusEl.textContent = "";
 			statusEl.hidden = true;
-			if (runs.length > 1) {
+			if (currentRunPageId() === null && runs.length === 1 && staticRunIds.has(runs[0].id) && !prerenderCapture()) {
+				window.location.replace(runAddress(runs[0].id));
+				return;
+			}
+			if (currentRunPageId() !== null || runs.length > 1) {
 				historyEntries = runs;
 				window.addEventListener("hashchange", function() {
 					showRoute();

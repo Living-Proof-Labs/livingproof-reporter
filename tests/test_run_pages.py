@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Per-run pages: static HTML a fetch can read without running JavaScript."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import urlopen
+
+import pytest
+
+from livingproof_reporter.assemble import assemble
+
+ROOT = Path(__file__).resolve().parents[1]
+GENERATOR = ROOT / "tools" / "printable" / "run-pages.mjs"
+VIEWS = ROOT / "fixtures" / "design" / "evaluator-views"
+HISTORY = ROOT / "fixtures" / "design" / "history-example"
+PASS_ID = "01a26a00-0000-7000-8000-000000000001"
+FAIL_ID = "01a238ca-cac0-78b5-a7a7-67c76fb008f8"
+CAVEAT = "Fixture evidence, not robot safety certification."
+
+pytestmark = pytest.mark.usefixtures("node")
+
+
+def _generate(report: Path) -> None:
+    done = subprocess.run(
+        ["node", str(GENERATOR), "--report", str(report)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def _serve(directory: Path):
+    handler = partial(SimpleHTTPRequestHandler, directory=str(directory))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def test_a_fetch_without_javascript_contains_the_verdict_and_id(tmp_path):
+    report = tmp_path / "report"
+    assemble(VIEWS, report)
+    # The print page is written by the same CI step, before these pages.
+    printed = report / "print" / PASS_ID / "index.html"
+    printed.parent.mkdir(parents=True)
+    printed.write_text("<!doctype html><title>print</title>\n", encoding="utf-8")
+    _generate(report)
+    server = _serve(report)
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}/"
+        with urlopen(base + f"run/{PASS_ID}/", timeout=30) as response:
+            assert response.status == 200
+            page = response.read().decode("utf-8")
+        with urlopen(base, timeout=30) as response:
+            index = response.read().decode("utf-8")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert "PASS" in page
+    assert PASS_ID in page
+    assert "example-lantern-pass" in page
+    assert "Saved decision" in page
+    assert "Stored decisions; no regrading." in page
+    assert CAVEAT in page
+    assert "Environment and revision" in page
+    assert "Incompatible environments and revisions remain separate." in page
+    assert "Metrics" in page
+    assert "Notes" in page
+    assert "All five made-up lamps were lit in this example." in page
+    assert f'href="../../print/{PASS_ID}/"' in page
+    assert "<h1>example-lantern-pass</h1>" in page
+    assert 'name="description"' in page
+    assert 'href="../../style.css"' in page
+    assert 'src="../../app.js"' in page
+    assert 'id="theme-dark"' in page
+    assert "<header" in page and "<main" in page and "<footer" in page
+
+    assert f'href="run/{PASS_ID}/"' in index
+    assert f'href="print/{PASS_ID}/"' in index
+    assert PASS_ID in index
+    assert "PASS" in index
+    assert "example-lantern-pass" in index
+    assert "2026-12-11T01:00:00Z" in index
+    assert "Loading index.json" not in index
+
+
+def test_metrics_come_from_stored_facts(tmp_path):
+    report = tmp_path / "report"
+    assemble(HISTORY, report)
+    _generate(report)
+    page = (report / "run" / FAIL_ID / "index.html").read_text(encoding="utf-8")
+    assert "FAIL" in page
+    assert FAIL_ID in page
+    assert "Finishes within the allowed time" in page
+    assert "The fictional walk took longer than its allowance." in page
+    assert "Revision" in page
+    assert "9c41e07" in page
+    # No printable page was written, so the run page does not link to one.
+    assert "print/" not in page
+
+
+def test_redirect_target_for_a_fragment_link():
+    script = (
+        "import { redirectTarget } from " + json.dumps(GENERATOR.as_uri()) + ";"
+        "const ids = ['01a26a00-0000-7000-8000-000000000001'];"
+        "const id = ids[0];"
+        "console.log(JSON.stringify({"
+        "  hash: redirectTarget('/lab/index.html', '', '#run=' + id, ids),"
+        "  stay: redirectTarget('/lab/run/' + id + '/', '', '#run=' + id, ids),"
+        "  capture: redirectTarget('/lab/index.html', '?print=1', '#run=' + id, ids),"
+        "  unknown: redirectTarget('/lab/', '', '#run=01a26a00-0000-7000-8000-000000000099', ids),"
+        "  only: redirectTarget('/lab/', '', '', ids),"
+        "  many: redirectTarget('/lab/', '', '', ids.concat(['01a26a00-0000-7000-8000-000000000002'])),"
+        "}));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    found = json.loads(done.stdout)
+    assert found["hash"] == f"run/{PASS_ID}/"
+    assert found["stay"] is None
+    assert found["capture"] is None
+    assert found["unknown"] is None
+    assert found["only"] == f"run/{PASS_ID}/"
+    assert found["many"] is None
+
+
+def test_refuses_an_id_that_is_not_a_uuidv7(tmp_path):
+    report = tmp_path / "report"
+    assemble(VIEWS, report)
+    index_path = report / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    index["runs"][0]["id"] = "../escape"
+    index_path.write_text(json.dumps(index), encoding="utf-8")
+    done = subprocess.run(
+        ["node", str(GENERATOR), "--report", str(report)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1
+    assert "UUIDv7" in done.stderr
+    assert not (report / "run").exists()

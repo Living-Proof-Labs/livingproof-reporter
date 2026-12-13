@@ -7,9 +7,17 @@ Each run in a published report can have a printable page at
 `<report>/print/<run-id>/index.html`. It is a static HTML file. **It renders
 completely without JavaScript.** Every verdict, finding, run detail, file link
 and the Provenance is in the HTML itself, so chat bots, `curl`, screen
-readers and printers can read it. The interactive report draws everything with
-JavaScript after it loads `index.json`, so a reader that does not run scripts
-gets an empty page.
+readers and printers can read it.
+
+The same step also writes `run/<run-id>/index.html`. That is the page the
+interactive report opens for a run. The saved decision, trial, environment
+and revision, metrics, notes and the fixture-evidence caveat are in the HTML,
+with the viewer's scripts and styles still attached. `runs/<run-id>/run.json`
+stays the manifest; these pages do not go in that folder. The report index
+lists every run, with its id, trial name, verdict and started time, and links
+to `run/<run-id>/` and `print/<run-id>/`. An old `#run=<id>` link redirects
+there when the page exists. A report assembled without this step has neither
+folder, and the viewer keeps the `#run=` addresses.
 
 ## What is on the page
 

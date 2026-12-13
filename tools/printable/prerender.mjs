@@ -35,6 +35,7 @@ import { openChrome } from "./cdp.mjs";
 import { FORMAT_HINTS } from "./formats.mjs";
 import { buildIndex } from "./index-page.mjs";
 import { alternateLink, pageDir as readerDir, readerLinks, relativeTo } from "./readers.mjs";
+import { writeRunPages } from "./run-pages.mjs";
 import { snapshot } from "./snapshot.mjs";
 
 const { values } = parseArgs({
@@ -333,6 +334,10 @@ try {
   } else {
     writeFileSync(reportIndex, withoutReaderLinks(readFileSync(reportIndex, "utf8")));
   }
+  // After the printable pages exist, so each run page can link to its print
+  // view. The viewer ignores this during the capture above (?print=), and a
+  // report assembled without this step has no run/ folder.
+  writeRunPages(values.report);
   const sorted = [...times].sort((a, b) => a - b);
   process.stdout.write(JSON.stringify({
     runs: entries.length - skipped.length,
