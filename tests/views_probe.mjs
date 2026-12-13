@@ -530,7 +530,7 @@ if (aiAgent.ready) {
       return [link.id, { origin: url.origin, path: url.pathname, prompt: url.searchParams.get("q"),
         search: url.search, target: link.target, rel: link.rel }];
     }));
-    return { links };
+    return { links, copyPrompt: document.querySelector("#review-prompt").value };
   })()`, "/evaluators/ai-agent/view/index.html");
   const publicPage = "https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/?tracking=discard#run=" + input.advisory;
   async function sendPage(page_url) {
@@ -542,6 +542,7 @@ if (aiAgent.ready) {
     const panel = document.querySelector("#launch");
     return {
       visible: panel.getBoundingClientRect().height > 0,
+      copyVisible: !document.querySelector("#antigravity-copy").hidden,
       choices: [...panel.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("aria-disabled"), a.hasAttribute("href")]),
     };
   })()`, "/evaluators/ai-agent/view/index.html");
@@ -561,6 +562,39 @@ if (aiAgent.ready) {
     ${JSON.stringify({ protocol: "livingproof-view/1", type: "init", page_url: publicPage, printable_url: printable })}, "*"); true`);
   await sleep(100);
   aiAgent.printableLink = await readLaunch();
+  // Read back by pasting with a real browser shortcut, not by granting
+  // clipboard permission to the sandbox or trusting the status label.
+  await evaluate(`document.querySelector(${JSON.stringify(aiFrame)}).scrollIntoView({block:"center"}); true`);
+  await inFrame(`document.querySelector("#copy-prompt").scrollIntoView({block:"nearest"}); true`, "/evaluators/ai-agent/view/index.html");
+  const frameBox = await evaluate(`(() => {
+    const r = document.querySelector(${JSON.stringify(aiFrame)}).getBoundingClientRect();
+    return { x: r.left, y: r.top };
+  })()`);
+  const buttonBox = await inFrame(`(() => {
+    const r = document.querySelector("#copy-prompt").getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`, "/evaluators/ai-agent/view/index.html");
+  const x = frameBox.x + buttonBox.x;
+  const y = frameBox.y + buttonBox.y;
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  aiAgent.copyStatus = await inFrame(`document.querySelector("#copy-status").textContent`, "/evaluators/ai-agent/view/index.html");
+  await evaluate(`(() => {
+    const field = document.createElement("textarea");
+    field.id = "clipboard-probe";
+    document.body.prepend(field);
+    field.focus();
+    return true;
+  })()`);
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: 2, commands: ["Paste"] });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: 2 });
+  await sleep(100);
+  aiAgent.clipboard = await evaluate(`(() => {
+    const field = document.querySelector("#clipboard-probe");
+    const value = field.value;
+    field.remove();
+    return value;
+  })()`);
   await sendPage(publicPage.replace(input.advisory, "01a26a00-0000-7000-8000-000000000004"));
   aiAgent.otherRunLink = await readLaunch();
   await sendPage("http://private.example/internal/#run=" + input.advisory);

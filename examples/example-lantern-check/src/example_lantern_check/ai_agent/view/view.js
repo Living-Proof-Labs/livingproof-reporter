@@ -6,7 +6,12 @@
   const chatgpt = document.getElementById("chatgpt");
   const claude = document.getElementById("claude");
   const grok = document.getElementById("grok");
-  const providers = [chatgpt, claude, grok];
+  const antigravity = document.getElementById("antigravity");
+  const providers = [chatgpt, claude, grok, antigravity];
+  const copyPanel = document.getElementById("antigravity-copy");
+  const promptField = document.getElementById("review-prompt");
+  const copyButton = document.getElementById("copy-prompt");
+  const copyStatus = document.getElementById("copy-status");
   const localNote = document.getElementById("local-note");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
@@ -17,6 +22,9 @@
       link.removeAttribute("href");
       link.setAttribute("aria-disabled", "true");
     }
+    copyPanel.hidden = true;
+    promptField.value = "";
+    copyStatus.textContent = "";
     unavailable.hidden = false;
     localNote.hidden = true;
     if (typeof pageUrl !== "string") return;
@@ -50,6 +58,9 @@
       chat.searchParams.set("q", prompt);
       link.href = chat.href;
     }
+    antigravity.href = "https://antigravity.google.com/remote/";
+    promptField.value = prompt;
+    copyPanel.hidden = false;
     for (const link of providers) link.removeAttribute("aria-disabled");
     unavailable.hidden = true;
     localNote.hidden = !loopback;
@@ -61,6 +72,32 @@
       if (link.hasAttribute("href")) send("open", { url: link.href });
     });
   }
+
+  copyButton.addEventListener("click", async (event) => {
+    if (!event.isTrusted || copyPanel.hidden || !promptField.value) return;
+    const prompt = promptField.value;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      copied = true;
+    } catch {
+      // A sandboxed document may lack the async clipboard API. Use the user's
+      // click to copy the selected field instead of loosening iframe permissions.
+      if (promptField.value !== prompt || copyPanel.hidden) return;
+      promptField.focus();
+      promptField.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        // Leave the field selected for the reader to copy manually.
+      }
+    }
+    if (promptField.value !== prompt || copyPanel.hidden) return;
+    if (copied) copyButton.focus();
+    copyStatus.textContent = copied
+      ? "Copied. Paste it into Antigravity Remote."
+      : "Automatic copy is unavailable. Copy the selected prompt.";
+  });
 
   function send(type, fields = {}) {
     window.parent.postMessage({ protocol, type, ...fields }, "*");

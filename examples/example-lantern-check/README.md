@@ -24,6 +24,8 @@ The view follows the reporter's view contract,
 The same development-only distribution also registers `ai-agent`, with
 its own HTML in `src/example_lantern_check/ai_agent/view/`. Open **AI Agent**
 in the advisory run in the evaluator views gallery. ChatGPT, Claude, and Grok
-open with a draft prompt linking to the selected run. Gemini is not supported for submitting evaluations.
+open with a draft prompt linking to the selected run. For Antigravity Remote,
+use **Copy review prompt**, open Antigravity Remote and paste the prompt. The
+Gemini web app is not supported for submitting evaluations.
 No link submits an evaluation. The links also work on localhost so you can
 check the handoff; the assistant cannot open a report hosted on your computer.

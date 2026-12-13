@@ -16,9 +16,16 @@
       <a id="chatgpt" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Evaluate with ChatGPT</a>
       <a id="claude" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Evaluate with Claude</a>
       <a id="grok" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Evaluate with Grok</a>
+      <a id="antigravity" role="link" aria-disabled="true" target="_blank" rel="noopener noreferrer">Open Antigravity Remote</a>
+    </div>
+    <div id="antigravity-copy" hidden>
+      <label for="review-prompt">Review prompt for Antigravity</label>
+      <textarea id="review-prompt" rows="2" readonly></textarea>
+      <button id="copy-prompt" type="button">Copy review prompt</button>
+      <span id="copy-status" role="status"></span>
     </div>
   </section>
-  <p class="muted" id="provider-note">Gemini is not supported for submitting evaluations.</p>
+  <p class="muted" id="provider-note">The Gemini web app is not supported for submitting evaluations.</p>
   <p id="local-note" class="muted" hidden>This report is on your computer. The assistant cannot open its link.</p>
   <p id="launch-unavailable" class="muted">Publish this report to review it with an AI assistant.</p>
 </main>

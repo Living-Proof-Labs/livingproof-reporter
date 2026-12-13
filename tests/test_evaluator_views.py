@@ -364,7 +364,7 @@ def test_the_view_loads_in_a_sandboxed_frame(shown):
     assert inside["csp"] == views.CSP
 
 
-def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
+def test_ai_agent_links_run_and_copies_antigravity_prompt(shown):
     panel = shown["aiAgent"]
     assert "mcp evaluator" in panel["indexLabel"].lower()
     assert panel["ready"] is True
@@ -372,7 +372,7 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
     assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
-    assert "Gemini is not supported for submitting evaluations." in panel["content"]["text"]
+    assert "The Gemini web app is not supported for submitting evaluations." in panel["content"]["text"]
     assert panel["localPage"].startswith("http://127.0.0.1:")
     local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
     assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
@@ -381,10 +381,12 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert "cannot open its link" in panel["localNote"]
     assert panel["privateChoices"] == {
         "visible": True,
+        "copyVisible": False,
         "choices": [
             ["Evaluate with ChatGPT", "true", False],
             ["Evaluate with Claude", "true", False],
             ["Evaluate with Grok", "true", False],
+            ["Open Antigravity Remote", "true", False],
         ],
     }
     prompt = (
@@ -392,6 +394,9 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
         f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
     )
     print_prompt = prompt.replace(f"#run={ADVISORY}", f"print/{ADVISORY}/")
+    assert panel["printableLink"]["copyPrompt"] == print_prompt
+    assert panel["copyStatus"] == "Copied. Paste it into Antigravity Remote."
+    assert panel["clipboard"] == print_prompt
     for provider in ("chatgpt", "claude", "grok"):
         assert panel["printableLink"]["links"][provider]["prompt"] == print_prompt
     for provider in ("chatgpt", "claude", "grok"):
@@ -399,7 +404,19 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
             ADVISORY, "01a26a00-0000-7000-8000-000000000004"
         )
     links = panel["publicLink"]["links"]
-    assert set(links) == {"chatgpt", "claude", "grok"}
+    assert set(links) == {"chatgpt", "claude", "grok", "antigravity"}
+    assert panel["localLink"]["copyPrompt"] == local_prompt
+    assert panel["otherRunLink"]["copyPrompt"] == prompt.replace(
+        ADVISORY, "01a26a00-0000-7000-8000-000000000004"
+    )
+    assert links["antigravity"] == {
+        "origin": "https://antigravity.google.com",
+        "path": "/remote/",
+        "prompt": None,
+        "search": "",
+        "target": "_blank",
+        "rel": "noopener noreferrer",
+    }
     for provider, origin, path in (
         ("chatgpt", "https://chatgpt.com", "/"),
         ("claude", "https://claude.ai", "/new"),
