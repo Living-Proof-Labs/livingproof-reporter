@@ -144,7 +144,9 @@ RUNS = [
 
 # A fresh fixture keeps the original submission's run and guide intact.
 RUNS.append(
-    copy.deepcopy(next(spec for spec in RUNS if spec["id"] == "01a26a00-0000-7000-8000-000000000006"))
+    copy.deepcopy(
+        next(spec for spec in RUNS if spec["id"] == "01a26a00-0000-7000-8000-000000000006")
+    )
     | {
         "id": "01a26a00-0000-7000-8000-000000000007",
         "trial": "example-mcp-evaluator-rich-review",
