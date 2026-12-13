@@ -3479,6 +3479,7 @@
 				return;
 			}
 			setHeader("run");
+			if (switchEl) switchEl.hidden = true;
 			const entry = historyEntries.find((item) => item && item.id === pageId);
 			if (!entry) {
 				showDetailMessage("index.json lists no run with the id " + pageId + ".");

@@ -89,6 +89,7 @@ def test_a_fetch_without_javascript_contains_the_verdict_and_id(tmp_path):
     assert "PASS" in index
     assert "example-lantern-pass" in index
     assert "2026-12-11T01:00:00Z" in index
+    assert "11 Dec 2026, 01:00 UTC" in index
     assert "Loading index.json" not in index
 
 
@@ -118,6 +119,36 @@ def test_the_run_page_alternate_link_points_at_that_runs_print_page(tmp_path):
     assert 'href="print/"' not in page
     # The report index keeps the folder link.
     assert 'href="print/"' in (report / "index.html").read_text(encoding="utf-8")
+
+
+ADVISORY_ID = "01a26a00-0000-7000-8000-000000000003"
+REPLAY_ID = "01a26a00-0000-7000-8000-000000000004"
+FAIL_LANTERN = "01a26a00-0000-7000-8000-000000000002"
+
+
+def test_a_run_page_links_to_the_previous_and_next_run_not_every_run(tmp_path):
+    report = tmp_path / "report"
+    assemble(VIEWS, report)
+    _generate(report)
+    page = (report / "run" / ADVISORY_ID / "index.html").read_text(encoding="utf-8")
+    assert '<nav class="run-pager" aria-label="Run navigation"' in page
+    assert 'href="../../index.html">All runs</a>' in page
+    assert f'rel="prev" href="../{FAIL_LANTERN}/"' in page
+    assert "Previous run" in page
+    assert "example-lantern-fail" in page
+    assert "11 Dec 2026, 02:00 UTC" in page
+    assert ">FAIL</span>" in page
+    assert f'rel="next" href="../{REPLAY_ID}/"' in page
+    assert "Next run" in page
+    assert "example-lantern-replay" in page
+    assert "11 Dec 2026, 04:00 UTC" in page
+    # The other lantern runs are not listed on this page.
+    assert "example-lantern-pass" not in page
+    assert "example-lantern-media" not in page
+    assert 'id="run-switch" class="card run-switch" hidden' in page
+    earliest = (report / "run" / PASS_ID / "index.html").read_text(encoding="utf-8")
+    assert "Previous run" not in earliest
+    assert f'rel="next" href="../{FAIL_LANTERN}/"' in earliest
 
 
 def test_metrics_come_from_stored_facts(tmp_path):

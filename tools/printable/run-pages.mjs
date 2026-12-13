@@ -94,7 +94,8 @@ function redirectSnippet(ids) {
 function stripRunPageMarks(html) {
   return html
     .replace(/\s*<script\b[^>]*\bdata-run-pages-redirect\b[^>]*>[\s\S]*?<\/script>/g, "")
-    .replace(/\s*<section\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/section>/g, "");
+    .replace(/\s*<section\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/section>/g, "")
+    .replace(/\s*<nav\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/nav>/g, "");
 }
 
 function stripRedirect(html) {
@@ -314,20 +315,72 @@ export function articleHtml(entry, run, loaded, options) {
     </article>`;
 }
 
-function switcherHtml(runs, currentId) {
-  const items = runs
-    .map((entry) => {
-      const name = trialName(entry, null);
-      const verdict = verdictOf(entry, null);
-      const href = "../" + encodeURIComponent(entry.id) + "/";
-      const current = entry.id === currentId ? ` aria-current="page"` : "";
-      return `<li><a href="${href}"${current}>${escape(name)}</a> ${badge(verdict)}</li>`;
-    })
-    .join("");
-  return `<section id="run-switch" class="card run-switch" aria-labelledby="runs-heading">
-      <h2 id="runs-heading">Runs</h2>
-      <ul id="runs-list" class="runs-list">${items}</ul>
-    </section>`;
+// A stored instant, in the viewer's words, fixed to UTC so the page does not
+// depend on the machine that built it. "11 Dec 2026, 01:00 UTC".
+export function startedLabel(iso) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms) || typeof Intl === "undefined") return iso;
+  let parts;
+  try {
+    parts = {};
+    for (const part of new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(ms))) {
+      parts[part.type] = part.value;
+    }
+  } catch {
+    return iso;
+  }
+  if (!parts.day || !parts.month || !parts.year || !parts.hour || !parts.minute) return iso;
+  return parts.day + " " + parts.month + " " + parts.year + ", " + parts.hour + ":" + parts.minute + " UTC";
+}
+
+function startedText(entry) {
+  const started = textOrNull(entry && entry.started_at);
+  if (started === null) return { iso: null, label: "Time not stored" };
+  return { iso: started, label: startedLabel(started) };
+}
+
+function timeElement(entry) {
+  const when = startedText(entry);
+  if (when.iso === null) return `<span>${escape(when.label)}</span>`;
+  return `<time datetime="${escape(when.iso)}">${escape(when.label)}</time>`;
+}
+
+// Earlier runs first. A missing start time sorts after every stored time,
+// and equal times keep run-id order.
+function byStarted(a, b) {
+  const as = textOrNull(a && a.started_at);
+  const bs = textOrNull(b && b.started_at);
+  if (as === null && bs === null) return String(a.id) < String(b.id) ? -1 : 1;
+  if (as === null) return 1;
+  if (bs === null) return -1;
+  if (as !== bs) return as < bs ? -1 : 1;
+  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+}
+
+function stepLink(kind, entry) {
+  const name = trialName(entry, null);
+  const verdict = verdictOf(entry, null);
+  const href = "../" + encodeURIComponent(entry.id) + "/";
+  const rel = kind === "Previous" ? "prev" : "next";
+  return `<a class="run-pager-step" rel="${rel}" href="${href}"><span class="run-pager-kicker">${kind} run</span> <span class="run-pager-name">${escape(name)}</span> ${timeElement(entry)} ${badge(verdict)}</a>`;
+}
+
+// Compact movement between runs. The full list stays on the report index.
+function pagerHtml(runs, currentId) {
+  const ordered = [...runs].sort(byStarted);
+  const at = ordered.findIndex((entry) => entry.id === currentId);
+  const previous = at > 0 ? ordered[at - 1] : null;
+  const next = at >= 0 && at < ordered.length - 1 ? ordered[at + 1] : null;
+  const steps = [previous ? stepLink("Previous", previous) : "", next ? stepLink("Next", next) : ""].join("");
+  return `<nav class="run-pager" aria-label="Run navigation" data-run-pages><a class="run-pager-all" href="../../index.html">All runs</a>${steps}</nav>`;
 }
 
 function indexListHtml(reportDir, runs) {
@@ -336,14 +389,10 @@ function indexListHtml(reportDir, runs) {
       const id = entry.id;
       const name = trialName(entry, null);
       const verdict = verdictOf(entry, null);
-      const started = textOrNull(entry.started_at);
-      const when = started
-        ? `<time datetime="${escape(started)}">${escape(started)}</time>`
-        : `<span>Not stored</span>`;
       const print = hasPrint(reportDir, id)
         ? ` <a href="print/${encodeURIComponent(id)}/">Printable version</a>`
         : "";
-      return `<li><a href="run/${encodeURIComponent(id)}/">${escape(name)}</a> ${badge(verdict)} ${when} <span class="stored-id">${escape(id)}</span>${print}</li>`;
+      return `<li><a href="run/${encodeURIComponent(id)}/">${escape(name)}</a> ${timeElement(entry)} ${badge(verdict)} <span class="stored-id">${escape(id)}</span>${print}</li>`;
     })
     .join("");
   return `<section id="static-runs" class="card" aria-labelledby="static-runs-heading" data-run-pages>
@@ -364,12 +413,6 @@ function replaceRunDetail(html, inner) {
     `<div id="run-detail" class="report-cards">\n      ${inner}\n    </div>\n    ` +
     html.slice(end)
   );
-}
-
-function replaceSwitcher(html, inner) {
-  const replaced = html.replace(/<section id="run-switch"[\s\S]*?<\/section>/, inner);
-  if (replaced === html) throw new Error("index.html has no #run-switch");
-  return replaced;
 }
 
 function clearStatus(html) {
@@ -430,7 +473,11 @@ function renderRunPage(shell, reportDir, entry, run, runs) {
   html = clearStatus(html);
   html = html.replace(/<h1>[^<]*<\/h1>/, `<h1>${escape(name)}</h1>`);
   html = replaceRunDetail(html, articleHtml(entry, run, loaded, { hasPrint: printed }));
-  html = replaceSwitcher(html, switcherHtml(runs, id));
+  // Leave #run-switch hidden and empty. The script moves that block onto the
+  // page when it is visible, which is the full list this page does not show.
+  const status = html.indexOf('<p id="runs-status"');
+  if (status < 0) throw new Error("index.html has no runs status");
+  html = html.slice(0, status) + pagerHtml(runs, id) + "\n    " + html.slice(status);
   return withRedirect(html, runs.map((item) => item.id));
 }
 

@@ -2753,6 +2753,11 @@ async function showRoute(): Promise<void> {
       return;
     }
     setHeader("run");
+    // The per-run page carries previous and next links. The full run list
+    // stays on the report index, so this page does not open the run switcher.
+    if (switchEl) {
+      switchEl.hidden = true;
+    }
     const entry = historyEntries.find((item) => item && item.id === pageId);
     if (!entry) {
       showDetailMessage("index.json lists no run with the id " + pageId + ".");

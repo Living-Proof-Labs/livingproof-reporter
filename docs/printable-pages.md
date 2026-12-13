@@ -14,8 +14,10 @@ interactive report opens for a run. The saved decision, trial, environment
 and revision, metrics, notes and the fixture-evidence caveat are in the HTML,
 with the viewer's scripts and styles still attached. `runs/<run-id>/run.json`
 stays the manifest; these pages do not go in that folder. The report index
-lists every run, with its id, trial name, verdict and started time, and links
-to `run/<run-id>/` and `print/<run-id>/`. An old `#run=<id>` link redirects
+lists every run, with its id, trial name, verdict and started time (written
+out, with the zone), and links to `run/<run-id>/` and `print/<run-id>/`. A
+run page links back to that list and to the previous and next run by start
+time. It does not repeat the whole list. An old `#run=<id>` link redirects
 there when the page exists. A report assembled without this step has neither
 folder, and the viewer keeps the `#run=` addresses.
 
