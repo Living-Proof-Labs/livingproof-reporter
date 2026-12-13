@@ -74,8 +74,13 @@ Choose your own folder layout. Keep links to attached files relative to the
 Markdown file and inside the ZIP. Include exactly one Markdown file and any
 PNG, JPEG, GIF, or WebP images. Do not include HTML, SVG, recordings, hidden
 paths, or symlinks. The ZIP is limited to 40 KiB compressed, 2 MiB unpacked,
-and 32 entries. Base64-encode the ZIP as one standard base64 string without
-line breaks. If you cannot generate or inspect the bundle, explain what is
+and 32 entries. Before asking for approval, build the final ZIP and encode it
+as one standard base64 string without line breaks. Make sure those exact bytes
+are available to the tool that will dispatch the workflow. A download link
+from the chat's analysis tool is not itself a workflow input. If that tool
+cannot pass the bytes, you can build a small bundle where the MCP call can
+read it, then preview that bundle before asking for approval. If you cannot
+generate or inspect the bundle, explain what is
 missing rather than silently claiming a rich review was included. A text-only
 submission is still available if the reviewer explicitly chooses it.
 
@@ -103,7 +108,11 @@ rationale, the full Markdown, and each attachment's path and SHA-256, with
 previews where possible. Include the ZIP's SHA-256 instead of dumping base64
 into the chat. Then ask **Submit this exact evaluation?** Opening a report,
 connecting the plugin, or agreeing on a verdict is not approval. No explicit
-confirmation means **Not submitted**. Ask again if anything changes.
+confirmation means **Not submitted**. Approval applies only to the exact
+payload shown. If you regenerate, resize, replace, or omit an attachment,
+or change the Markdown or ZIP, show the updated preview and hashes and ask
+for fresh approval, even if the verdict and rationale did not change.
+If you cannot submit the approved bytes unchanged, stop and tell the human.
 
 After approval, call `actions_run_trigger` once with `method: run_workflow`,
 `owner: Living-Proof-Labs`, `repo: livingproof-evaluator-mcp`,
