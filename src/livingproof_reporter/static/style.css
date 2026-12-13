@@ -1287,6 +1287,46 @@ a.sim-tile:focus-visible {
   font-size: 0.95rem;
 }
 
+/* "Reading this report" links in the page header: plain HTML the build step
+   writes, so a reader without JavaScript finds the printable pages. Small, so
+   they do not compete with the live app. */
+.reader-links ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.page-header .reader-links a {
+  color: #b7c5d6;
+}
+
+.page-header .reader-links a:hover {
+  color: #f8fafc;
+}
+
+/* print/index.html: every printable run, by scenario. */
+.printable-scenario h3 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.printable-runs {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.printable-run {
+  margin: 0.25rem 0;
+}
+
+.printable-run .badge {
+  margin-left: 0.35rem;
+}
+
 /* The static, script-free page of a run: print/<run-id>/. */
 .printable-link {
   font-size: 0.85rem;
@@ -2164,5 +2204,16 @@ a.sim-tile:focus-visible {
 
   .short-id:has(.print-full) > .stored-id:not(.print-full) {
     display: none;
+  }
+
+  /* What a binary file is and how to read it (printable pages only). */
+  .print-hint {
+    display: block;
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+
+  .page-header .reader-links a {
+    color: var(--link);
   }
 }
