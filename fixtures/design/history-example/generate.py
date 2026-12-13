@@ -127,7 +127,7 @@ def _write_run(
         evaluators = []
         writer = RunWriter(folder, run_id=spec["id"])
         artifacts.append(writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial))
-        artifacts.append(writer.add_file(tmp / "trial.json", "trial", trial=trial, dest=trial_path))
+        artifacts.append(writer.add_file(tmp / "trial.json", "file", trial=trial, dest=trial_path))
         artifacts.append(writer.add_file(observation, "observation", trial=trial))
         for evaluator in spec["evaluators"]:
             stored_id = evaluator["id"]

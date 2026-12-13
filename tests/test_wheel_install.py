@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Clean wheel installation test: dependencies at their declared floors, entry point, serving a run."""
+"""Clean wheel installation test: dependencies at their declared floors, entry point, assembling and serving a run."""
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 from urllib.request import urlopen
 
+from livingproof_results import GOLDEN_RUN_ID, copy_golden
 from packaging.requirements import Requirement
 from packaging.version import Version
 
@@ -100,6 +102,34 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
     )
     _run([python, "-c", probe, schema_file], tmp_path)
 
+    # At the declared livingproof-results floor, assemble must accept a run.json that records
+    # the image the run ran in (provenance.image, added in results 3.1.0).
+    digest = "sha256:" + "0123456789abcdef" * 4
+    image = {
+        "version": "12.1.0",
+        "ref": f"ghcr.io/living-proof-labs/livingproof:12.1.0@{digest}",
+        "digest": digest,
+    }
+    with_image = copy_golden(tmp_path / "with-image")
+    manifest = with_image / "runs" / GOLDEN_RUN_ID / "run.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["provenance"]["image"] = image
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    with_image_out = tmp_path / "with-image-out"
+    _run(
+        [
+            bin_dir / "livingproof-reporter",
+            "assemble",
+            "--results-dir",
+            with_image,
+            "--output",
+            with_image_out,
+        ],
+        tmp_path,
+    )
+    assembled = with_image_out / "runs" / GOLDEN_RUN_ID / "run.json"
+    assert json.loads(assembled.read_text(encoding="utf-8"))["provenance"]["image"] == image
+
     ep_check = _run(
         [
             python,
@@ -126,6 +156,28 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
     assert "--results-dir" in _run([cli, "serve", "--help"], tmp_path)
     assert "--results-dir" in _run([cli, "assemble", "--help"], tmp_path)
     assert "--output" in _run([cli, "assemble", "--help"], tmp_path)
+
+    # At the declared livingproof-results floor, assemble must already refuse a run.json
+    # artifact role outside the closed results 3 list. Results 2.x accepted it, so this
+    # fails when the floor drops below 3.0.0.
+    accepted = tmp_path / "accepted"
+    shutil.copytree(ROOT / "fixtures/local", accepted)
+    _run(
+        [cli, "assemble", "--results-dir", accepted, "--output", tmp_path / "accepted-out"],
+        tmp_path,
+    )
+    refused = tmp_path / "refused"
+    shutil.copytree(ROOT / "fixtures/local", refused)
+    (manifest,) = refused.glob("runs/*/run.json")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["artifacts"][0]["role"] = "trial"
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    refused_out = tmp_path / "refused-out"
+    output = _run(
+        [cli, "assemble", "--results-dir", refused, "--output", refused_out], tmp_path, expected=1
+    )
+    assert "artifacts/0/role" in output
+    assert not refused_out.exists()
 
     proc = subprocess.Popen(
         [str(cli), "serve", "--results-dir", str(ROOT / "fixtures/local"), "--port", "0"],
