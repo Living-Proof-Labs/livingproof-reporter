@@ -530,7 +530,7 @@ if (aiAgent.ready) {
       return [link.id, { origin: url.origin, path: url.pathname, prompt: url.searchParams.get("q"),
         search: url.search, target: link.target, rel: link.rel }];
     }));
-    return { links, copyText: panel.querySelector("#prompt").value };
+    return { links };
   })()`, "/evaluators/ai-agent/view/index.html");
   const publicPage = "https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/?tracking=discard#run=" + input.advisory;
   async function sendPage(page_url) {
@@ -543,7 +543,6 @@ if (aiAgent.ready) {
     return {
       visible: panel.getBoundingClientRect().height > 0,
       choices: [...panel.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("aria-disabled"), a.hasAttribute("href")]),
-      copyHidden: panel.querySelector("#copy-panel").hidden,
     };
   })()`, "/evaluators/ai-agent/view/index.html");
   aiAgent.localLink = await readLaunch();
@@ -564,17 +563,6 @@ if (aiAgent.ready) {
   aiAgent.printableLink = await readLaunch();
   await sendPage(publicPage.replace(input.advisory, "01a26a00-0000-7000-8000-000000000004"));
   aiAgent.otherRunLink = await readLaunch();
-  await sendPage(publicPage);
-  aiAgent.copyFallback = await inFrame(`(async () => {
-    document.querySelector("#copy-panel").open = true;
-    document.querySelector("#copy").click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const field = document.querySelector("#prompt");
-    return {
-      selected: field.value.slice(field.selectionStart, field.selectionEnd),
-      status: document.querySelector("#copy-status").textContent,
-    };
-  })()`, "/evaluators/ai-agent/view/index.html");
   await sendPage("http://private.example/internal/#run=" + input.advisory);
   aiAgent.privateChoices = await readDisabled();
   await sendPage(null);

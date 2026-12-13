@@ -372,53 +372,44 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     assert panel["entry"] == "evaluators/ai-agent/view/index.html"
     assert panel["content"]["title"] == "Evaluate with an AI assistant"
     assert "Starting a conversation does not submit an evaluation." in panel["content"]["text"]
+    assert "Gemini is not supported for submitting evaluations." in panel["content"]["text"]
     assert panel["localPage"].startswith("http://127.0.0.1:")
     local_prompt = f"Help me evaluate this robot run: {panel['localPage']}"
     assert panel["localLink"]["links"]["chatgpt"]["prompt"] == local_prompt
     assert panel["localLink"]["links"]["claude"]["prompt"] == local_prompt
     assert panel["localLink"]["links"]["grok"]["prompt"] == local_prompt
-    assert panel["localLink"]["copyText"] == local_prompt
     assert "cannot open its link" in panel["localNote"]
     assert panel["privateChoices"] == {
         "visible": True,
         "choices": [
             ["Evaluate with ChatGPT", "true", False],
             ["Evaluate with Claude", "true", False],
-            ["Open Gemini", "true", False],
             ["Evaluate with Grok", "true", False],
         ],
-        "copyHidden": True,
     }
     prompt = (
         "Help me evaluate this robot run: "
         f"https://docs.livingprooflabs.com/livingproof-reporter/gallery/evaluator-views/#run={ADVISORY}"
     )
-    assert panel["publicLink"]["copyText"] == prompt
     print_prompt = prompt.replace(f"#run={ADVISORY}", f"print/{ADVISORY}/")
-    assert panel["printableLink"]["copyText"] == print_prompt
     for provider in ("chatgpt", "claude", "grok"):
         assert panel["printableLink"]["links"][provider]["prompt"] == print_prompt
-    assert panel["otherRunLink"]["copyText"] == prompt.replace(
-        ADVISORY, "01a26a00-0000-7000-8000-000000000004"
-    )
+    for provider in ("chatgpt", "claude", "grok"):
+        assert panel["otherRunLink"]["links"][provider]["prompt"] == prompt.replace(
+            ADVISORY, "01a26a00-0000-7000-8000-000000000004"
+        )
     links = panel["publicLink"]["links"]
-    assert set(links) == {"chatgpt", "claude", "gemini", "grok"}
+    assert set(links) == {"chatgpt", "claude", "grok"}
     for provider, origin, path in (
         ("chatgpt", "https://chatgpt.com", "/"),
         ("claude", "https://claude.ai", "/new"),
-        ("gemini", "https://gemini.google.com", "/app"),
         ("grok", "https://grok.com", "/"),
     ):
         link = links[provider]
         assert (link["origin"], link["path"]) == (origin, path)
         assert link["target"] == "_blank"
         assert link["rel"] == "noopener noreferrer"
-        if provider in {"chatgpt", "claude", "grok"}:
-            assert link["prompt"] == prompt
-        else:
-            assert link["search"] == ""
-    assert panel["copyFallback"]["selected"] == print_prompt
-    assert "Copy the selected text" in panel["copyFallback"]["status"]
+        assert link["prompt"] == prompt
     assert panel["unsetChoices"] == panel["privateChoices"]
     assert panel["guide"]["status"] == 200
     relative = "evaluators/ai-agent/output/review-instructions-v3.md"

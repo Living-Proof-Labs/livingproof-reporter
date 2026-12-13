@@ -3,14 +3,10 @@
   "use strict";
   const protocol = "livingproof-view/1";
   const panel = document.getElementById("view");
-  const copyPanel = document.getElementById("copy-panel");
   const chatgpt = document.getElementById("chatgpt");
   const claude = document.getElementById("claude");
-  const gemini = document.getElementById("gemini");
   const grok = document.getElementById("grok");
-  const providers = [chatgpt, claude, gemini, grok];
-  const promptField = document.getElementById("prompt");
-  const copyStatus = document.getElementById("copy-status");
+  const providers = [chatgpt, claude, grok];
   const localNote = document.getElementById("local-note");
   const unavailable = document.getElementById("launch-unavailable");
   let initialized = false;
@@ -21,9 +17,6 @@
       link.removeAttribute("href");
       link.setAttribute("aria-disabled", "true");
     }
-    promptField.value = "";
-    copyStatus.textContent = "";
-    copyPanel.hidden = true;
     unavailable.hidden = false;
     localNote.hidden = true;
     if (typeof pageUrl !== "string") return;
@@ -48,7 +41,6 @@
     const expectedPrint = new URL("print/" + encodeURIComponent(run) + "/", report);
     const reviewUrl = printableUrl === expectedPrint.href ? expectedPrint : report;
     const prompt = "Help me evaluate this robot run: " + reviewUrl.href;
-    promptField.value = prompt;
     for (const [link, address] of [
       [chatgpt, "https://chatgpt.com/"],
       [claude, "https://claude.ai/new"],
@@ -58,9 +50,7 @@
       chat.searchParams.set("q", prompt);
       link.href = chat.href;
     }
-    gemini.href = "https://gemini.google.com/app";
     for (const link of providers) link.removeAttribute("aria-disabled");
-    copyPanel.hidden = false;
     unavailable.hidden = true;
     localNote.hidden = !loopback;
   }
@@ -71,21 +61,6 @@
       if (link.hasAttribute("href")) send("open", { url: link.href });
     });
   }
-
-  document.getElementById("copy").addEventListener("click", async () => {
-    const prompt = promptField.value;
-    try {
-      await navigator.clipboard.writeText(prompt);
-      if (promptField.value === prompt && !copyPanel.hidden) {
-        copyStatus.textContent = "Copied. Paste it into Gemini.";
-      }
-    } catch {
-      if (promptField.value !== prompt || copyPanel.hidden) return;
-      promptField.focus();
-      promptField.select();
-      copyStatus.textContent = "Automatic copy is unavailable. Copy the selected text.";
-    }
-  });
 
   function send(type, fields = {}) {
     window.parent.postMessage({ protocol, type, ...fields }, "*");
