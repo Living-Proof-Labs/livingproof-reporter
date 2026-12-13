@@ -15,7 +15,14 @@
 //
 // Without --base it serves the report itself on 127.0.0.1 for the duration.
 // Prints one JSON line of timings to stdout.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+//
+// A page is saved only when every data read the viewer made for it succeeded.
+// A read that fails (a dropped connection, or an error status for a file the
+// report has) counts as a failed attempt even when the viewer carries on, and
+// the run is loaded again, three times at most. A run whose reads still fail
+// gets no page and is not listed, with a warning. With CI=true the step then
+// exits 1, as it does for a missing Chrome; elsewhere it exits 0.
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, normalize, resolve, sep } from "node:path";
 import { join } from "node:path";
@@ -110,6 +117,8 @@ const t0 = performance.now();
 const chrome = await openChrome(chromePath, { profile: values.profile });
 const times = [];
 const skipped = [];
+// Runs left out because their data reads kept failing.
+const unreadable = [];
 let loads = 0;
 try {
   await chrome.page("Emulation.setEmulatedMedia", {
@@ -124,8 +133,24 @@ try {
   await chrome.page("Network.enable");
   const mainFrame = (await chrome.page("Page.getFrameTree")).frameTree.frame.id;
   const inflight = new Map();
+  // Data reads that failed during the current attempt.
+  const failedReads = [];
+  // The page's own scripts that did not load during the current attempt.
+  // Chrome sometimes aborts them on a fresh load; the viewer then never runs.
+  const scriptRequests = new Map();
+  const failedScripts = [];
   let lastChange = performance.now();
   chrome.onEvent((msg) => {
+    if (msg.method === "Network.requestWillBeSent" && msg.params.type === "Script") {
+      if (msg.params.frameId === mainFrame && msg.params.request.url.startsWith(base)) {
+        scriptRequests.set(msg.params.requestId, msg.params.request.url);
+      }
+      return;
+    }
+    if (msg.method === "Network.loadingFailed" && scriptRequests.has(msg.params.requestId)) {
+      failedScripts.push(`${scriptRequests.get(msg.params.requestId)} ${msg.params.errorText}`);
+      return;
+    }
     if (msg.method === "Network.requestWillBeSent") {
       // Evaluator views load in their own frames and never reach the saved
       // page, so only the report's own frame counts. Fonts and images do not
@@ -134,9 +159,19 @@ try {
       if (msg.params.type !== "Fetch" && msg.params.type !== "XHR") return;
       if (msg.params.frameId !== mainFrame) return;
       inflight.set(msg.params.requestId, msg.params.request.url);
+    } else if (msg.method === "Network.responseReceived") {
+      // An error status is a failed read, except a 404 for a file the report
+      // does not have (an optional file such as evaluators/views.json).
+      const url = inflight.get(msg.params.requestId);
+      const status = msg.params.response.status;
+      if (url !== undefined && (status < 200 || status > 299) && !(status === 404 && !inReport(url))) {
+        failedReads.push(`${url} HTTP ${status}`);
+      }
+      return;
     } else if (msg.method === "Network.loadingFinished" || msg.method === "Network.loadingFailed") {
       if (msg.method === "Network.loadingFailed" && !msg.params.canceled && inflight.has(msg.params.requestId)) {
         process.stderr.write(`prerender: request failed: ${inflight.get(msg.params.requestId)} ${msg.params.errorText}\n`);
+        failedReads.push(`${inflight.get(msg.params.requestId)} ${msg.params.errorText}`);
       }
       if (!inflight.delete(msg.params.requestId)) return;
     } else return;
@@ -154,19 +189,52 @@ try {
   for (const entry of entries) {
     const t = performance.now();
     // A fresh document per run: the viewer reads the hash once at load. A load
-    // that stalls is retried, twice at most, before the step fails.
+    // that stalls is retried, twice at most, before the step fails. A load in
+    // which any data read failed is retried the same way, even when the viewer
+    // drew the run anyway; after the third it is left out (see below).
     const id = JSON.stringify(entry.id);
+    const viewerSawFailedRead = `/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/.test(document.body.textContent)`;
     const ready = `document.documentElement.dataset.runReady === ${id} || document.documentElement.dataset.runFailed === ${id}`;
+    let unread = [];
+    let readFailures = 0;
+    let scriptFailures = 0;
     for (let attempt = 1; ; attempt += 1) {
       try {
         inflight.clear();
+        failedReads.length = 0;
+        scriptRequests.clear();
+        failedScripts.length = 0;
         // A query that changes each time makes every load a new document;
         // the viewer ignores it.
         await chrome.goto(base + "index.html?print=" + (++loads) + "#run=" + encodeURIComponent(entry.id));
-        await chrome.waitFor(ready, 10000);
+        if (failedScripts.length) {
+          // Not the run's fault: load the page again, twice more at most.
+          scriptFailures += 1;
+          throw new Error("the page's own scripts did not load: " + failedScripts.join(", "));
+        }
+        // Wait until the viewer has drawn the run, or a data read has failed
+        // (a failed index.json read, for one, leaves the viewer waiting).
+        const end = performance.now() + 10000;
+        while (!(failedReads.length && inflight.size === 0) && !(await chrome.evaluate(`(${ready}) || (${viewerSawFailedRead})`))) {
+          if (performance.now() > end) throw new Error("waited 10000 ms for the run to be drawn");
+          await new Promise((r) => setTimeout(r, 25));
+        }
         await settle();
-        // A failed fetch is retried like a stall; a run the viewer still
-        // cannot show after three tries is skipped below.
+        // Chrome does not always report a failed fetch over the protocol; the
+        // viewer's own "Failed to fetch" message counts too.
+        if (!failedReads.length && (await chrome.evaluate(viewerSawFailedRead))) {
+          failedReads.push("a read the viewer reported as failed: " + (await chrome.evaluate(`(document.body.textContent.match(/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/) || [""])[0]`)).trim().slice(0, 200));
+        }
+        // Any failed data read is retried like a stall: the viewer survives
+        // some (a view list, an evaluator result) and would draw an
+        // incomplete page. Reads still failing after three tries, or a run
+        // the viewer still cannot show, leave the run out below.
+        if (failedReads.length) {
+          readFailures += 1;
+          if (readFailures < 3) throw new Error("a data read failed: " + failedReads.join(", "));
+          unread = [...failedReads];
+          break;
+        }
         if (attempt < 3 && (await chrome.evaluate(`document.documentElement.dataset.runFailed === ${id}`))) {
           throw new Error("the viewer could not show the run");
         }
@@ -174,8 +242,16 @@ try {
       } catch (error) {
         const state = await chrome.evaluate(`document.readyState + " | " + location.href + " | " + (document.getElementById("runs-status")?.innerText || "") + " | " + performance.getEntriesByType("resource").map((e) => e.name.split("/").pop() + ":" + Math.round(e.duration)).join(",") + " | " + (document.getElementById("run-detail")?.innerText || "").slice(0, 80)`).catch(() => "unknown");
         process.stderr.write(`prerender: ${entry.id} attempt ${attempt}: ${error.message} (${state})\n`);
-        if (attempt >= 3) throw error;
+        // Three tries, plus up to two more for a load whose scripts Chrome
+        // aborted.
+        if (attempt >= 3 + Math.min(scriptFailures, 2)) throw error;
       }
+    }
+    if (unread.length) {
+      process.stderr.write(`prerender: warning: ${entry.id} left out: data reads failed three times: ${unread.join(", ")}\n`);
+      skipped.push(entry.id);
+      unreadable.push(entry.id);
+      continue;
     }
     if (await chrome.evaluate(`document.documentElement.dataset.runFailed === ${id}`)) {
       // The viewer cannot show this run (for example a dropped format). It
@@ -195,6 +271,7 @@ try {
   const listed = new Set(values.run.length ? readListed() : []);
   for (const entry of entries) if (!skipped.includes(entry.id)) listed.add(entry.id);
   for (const id of skipped) listed.delete(id);
+  mkdirSync(printRoot, { recursive: true });
   writeFileSync(join(values.report, "print", "index.json"), JSON.stringify({ format: "livingproof-printable-index/1", runs: [...listed].sort() }, null, 2) + "\n");
   const sorted = [...times].sort((a, b) => a - b);
   process.stdout.write(JSON.stringify({
@@ -205,6 +282,10 @@ try {
     perRunMaxMs: Math.round(sorted[sorted.length - 1] || 0),
     totalMs: Math.round(performance.now() - t0),
   }) + "\n");
+  if (unreadable.length && process.env.CI === "true") {
+    process.stderr.write(`prerender: ${unreadable.length} run(s) left out because their data could not be read; failing because CI=true\n`);
+    process.exitCode = 1;
+  }
 } finally {
   await chrome.close();
   server?.close();
@@ -216,4 +297,13 @@ function readListed() {
   } catch {
     return [];
   }
+}
+
+// Whether a URL the viewer read names a file in the report on disk.
+function inReport(url) {
+  if (!url.startsWith(base)) return false;
+  const rel = decodeURIComponent(url.slice(base.length).split(/[?#]/)[0]);
+  const path = resolve(values.report, rel);
+  if (path !== resolve(values.report) && !path.startsWith(resolve(values.report) + sep)) return false;
+  return existsSync(path) && statSync(path).isFile();
 }

@@ -76,7 +76,19 @@ Measured with one Chrome per report (Chrome 157, 8 cores):
 
 A run the viewer cannot show, for example one in a dropped format, gets no
 page and is left out of `print/index.json`, with a note on stderr. A load
-that stalls is retried twice before the step fails. The step refuses an `index.json` whose
+that stalls is retried twice before the step fails.
+
+A page is saved only when every data read the viewer made for it succeeded:
+`index.json`, the run's files, `evaluators/views.json` and the evaluator
+results. A read that fails counts as a failed attempt, even when the viewer
+carries on and draws a page without it. That covers a dropped connection, an
+error status for a file the report has, or a "Failed to fetch" the viewer
+shows. A 404 for a file the report does not have, such as
+`evaluators/views.json` in a report without views, is not a failure. A failed
+attempt is retried twice. If the reads still fail, the run gets no page and is
+left out of `print/index.json`, with a warning on stderr. In CI (`CI=true`)
+the step then exits 1, as it does when Chrome is missing, so the build fails.
+Elsewhere it exits 0. The step refuses an `index.json` whose
 run ids are not lowercase UUIDv7, the pattern `assemble` enforces, before it
 writes anything.
 
