@@ -189,7 +189,7 @@ def test_pasted_gallery_url_supplies_a_printable_route_with_javascript_off(print
     alternate = printable["pages"][print_url]
     assert alternate["scripts"] == 0
     assert "INCONCLUSIVE" in alternate["text"]
-    assert "Provenance" in alternate["text"]
+    assert any(link["href"].endswith(f"/{run_id}/run.json") for link in alternate["links"])
 
 
 def test_with_javascript_off_every_verdict_and_finding_is_in_the_page(printable):
