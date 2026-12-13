@@ -92,22 +92,32 @@ def test_a_fetch_without_javascript_contains_the_verdict_and_id(tmp_path):
     assert "Loading index.json" not in index
 
 
-def test_the_report_alternate_link_is_rewritten_on_the_run_page(tmp_path):
-    # prerender adds href="print/" to the report index before these pages are
-    # written. From run/<id>/ that address has to climb back to the report.
+def test_the_run_page_alternate_link_points_at_that_runs_print_page(tmp_path):
+    # prerender adds a rel=alternate link to print/ on the report index. On
+    # run/<id>/ that same tag has to name this run's printable page.
     report = tmp_path / "report"
     assemble(VIEWS, report)
+    printed = report / "print" / PASS_ID / "index.html"
+    printed.parent.mkdir(parents=True)
+    printed.write_text("<!doctype html><title>print</title>\n", encoding="utf-8")
     index = report / "index.html"
     html = index.read_text(encoding="utf-8")
-    html = html.replace(
-        "</head>",
-        '  <link rel="alternate" type="text/html" href="print/" title="Printable version">\n</head>',
+    alternate = (
+        '<link rel="alternate" type="text/html" href="print/" '
+        'title="Printable version for reading without JavaScript" data-printable-step>'
     )
-    index.write_text(html, encoding="utf-8")
+    index.write_text(html.replace("</head>", f"  {alternate}\n</head>"), encoding="utf-8")
     _generate(report)
     page = (report / "run" / PASS_ID / "index.html").read_text(encoding="utf-8")
-    assert 'href="print/' not in page
-    assert 'href="../../print/"' in page
+    assert (
+        '<link rel="alternate" type="text/html" '
+        f'href="../../print/{PASS_ID}/" '
+        'title="Printable version for reading without JavaScript" data-printable-step>'
+    ) in page
+    assert 'href="../../print/"' not in page
+    assert 'href="print/"' not in page
+    # The report index keeps the folder link.
+    assert 'href="print/"' in (report / "index.html").read_text(encoding="utf-8")
 
 
 def test_metrics_come_from_stored_facts(tmp_path):

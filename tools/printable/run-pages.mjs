@@ -419,9 +419,14 @@ function renderRunPage(shell, reportDir, entry, run, runs) {
   html = retitle(html, title, description);
   html = retargetAssets(html);
   html = placeNav(html, id, printed);
-  // The report index's alternate link is href="print/", which is correct
-  // there and one directory too high on this page.
-  html = html.replaceAll('href="print/', 'href="../../print/');
+  // The report index's alternate link is href="print/" (the print folder).
+  // On this page it names this run's printable page. A run with no printable
+  // page does not keep a link to the folder.
+  if (printed) {
+    html = html.replaceAll('href="print/"', `href="../../print/${encodeURIComponent(id)}/"`);
+  } else {
+    html = html.replace(/\s*<link\b[^>]*\bhref="print\/"[^>]*>/g, "");
+  }
   html = clearStatus(html);
   html = html.replace(/<h1>[^<]*<\/h1>/, `<h1>${escape(name)}</h1>`);
   html = replaceRunDetail(html, articleHtml(entry, run, loaded, { hasPrint: printed }));
