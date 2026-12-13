@@ -127,11 +127,12 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@eb4f41d1b6e7eb2aff9db02deff67074a69342d4 # v4.8.7
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@b953c80151184a9ee9cb9dddb7198659d85dcc1d # v12.0.0
     permissions:
       contents: read
       actions: read
     with:
+      image-ref: ghcr.io/living-proof-labs/livingproof:12.0.0@sha256:a01409100feab105b1c00b9b26cbf4edfdf51dae67e8d79cce3203fdc680e2e1
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
       summary-label: Reporter candidate
       artifact-prefix: reporter-candidate
