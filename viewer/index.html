@@ -32,7 +32,14 @@
   <main class="report">
     <p id="runs-status" class="status" role="status">Loading index.json…</p>
     <div id="run-detail" class="report-cards">
-      <p class="card">Select a run to inspect its saved result.</p>
+      <div class="card">
+        <p>Select a run to inspect its saved result.</p>
+        <p><strong>Reading without JavaScript?</strong> If the shared URL ends in
+          <code>#run=&lt;run-id&gt;</code>, open <code>print/&lt;run-id&gt;/</code>
+          relative to this report’s directory for the printable report.
+          If no printable page was built, use the <a href="index.json">run index</a>
+          to find the matching run’s saved result.</p>
+      </div>
     </div>
     <section id="run-switch" class="card run-switch" hidden aria-labelledby="runs-heading">
       <h2 id="runs-heading">Runs</h2>

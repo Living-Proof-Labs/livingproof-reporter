@@ -29,6 +29,7 @@ PRERENDER = ROOT / "tools" / "printable" / "prerender.mjs"
 PROBE = Path(__file__).with_name("printable_probe.mjs")
 EXAMPLES = ("history-example", "evaluator-views")
 SAMPLE = "01a2528f-9800-7813-b02e-a68ef786e4d3"
+RICH_REVIEW = "01a26a00-0000-7000-8000-000000000007"
 HEX64 = re.compile(r"\b[0-9a-f]{64}\b")
 
 pytestmark = pytest.mark.usefixtures("node")
@@ -101,8 +102,8 @@ def printable(tmp_path_factory) -> dict:
         for example in EXAMPLES:
             index = json.loads((site / example / "index.json").read_text())
             urls += [f"{base}{example}/print/{run['id']}/" for run in index["runs"]]
-        # The negative control: today's interactive page with scripts off.
-        urls.append(base + "history-example/index.html")
+        # Exercise a pasted interactive gallery URL with scripts off.
+        urls.append(f"{base}evaluator-views/index.html#run={RICH_REVIEW}")
         probed = json.loads(
             _node(PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls, "live": live})
         )
@@ -174,10 +175,21 @@ def test_mcp_example_links_to_borrowed_binary_media(printable):
         assert role.replace("-", " ").capitalize() in html
 
 
-def test_the_interactive_page_with_scripts_off_is_the_empty_shell(printable):
-    shell = printable["pages"][printable["base"] + "history-example/index.html"]
-    assert "Loading index.json" in shell["text"]
-    assert "FAIL" not in shell["text"] and "Provenance" not in shell["text"]
+def test_pasted_gallery_url_supplies_a_printable_route_with_javascript_off(printable):
+    gallery = f"{printable['base']}evaluator-views/index.html#run={RICH_REVIEW}"
+    shell = printable["pages"][gallery]
+    assert "Reading without JavaScript?" in shell["text"]
+    assert "#run=<run-id>" in shell["text"]
+    assert "print/<run-id>/" in shell["text"]
+    assert "Provenance" not in shell["text"]
+
+    fragment = urllib.parse.urlsplit(gallery).fragment
+    run_id = urllib.parse.parse_qs(fragment)["run"][0]
+    print_url = urllib.parse.urljoin(gallery, f"print/{run_id}/")
+    alternate = printable["pages"][print_url]
+    assert alternate["scripts"] == 0
+    assert "INCONCLUSIVE" in alternate["text"]
+    assert "Provenance" in alternate["text"]
 
 
 def test_with_javascript_off_every_verdict_and_finding_is_in_the_page(printable):
