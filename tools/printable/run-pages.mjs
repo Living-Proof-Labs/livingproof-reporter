@@ -95,7 +95,9 @@ function stripRunPageMarks(html) {
   return html
     .replace(/\s*<script\b[^>]*\bdata-run-pages-redirect\b[^>]*>[\s\S]*?<\/script>/g, "")
     .replace(/\s*<section\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/section>/g, "")
-    .replace(/\s*<nav\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/nav>/g, "");
+    .replace(/\s*<nav\b[^>]*\bdata-run-pages\b[^>]*>[\s\S]*?<\/nav>/g, "")
+    .replace(/\s*<script\b[^>]*\bdata-run-pages-boot\b[^>]*>[\s\S]*?<\/script>/g, "")
+    .replace(/\s*<style\b[^>]*\bdata-run-pages-boot\b[^>]*>[\s\S]*?<\/style>/g, "");
 }
 
 function stripRedirect(html) {
@@ -520,6 +522,14 @@ export function writeRunPages(reportDir) {
     indexHtml = clearStatus(indexHtml);
     indexHtml = replaceRunDetail(indexHtml, indexListHtml(root, runs));
     indexHtml = withRedirect(indexHtml, ids);
+    // The list stays in the HTML for a reader without JavaScript. A browser
+    // that runs scripts marks <html> before the body is parsed, and this
+    // rule hides the list so it is never painted.
+    indexHtml = indexHtml.replace(
+      "</head>",
+      '  <script data-run-pages-boot>document.documentElement.classList.add("js")</script>\n' +
+        "  <style data-run-pages-boot>html.js #static-runs{display:none !important}</style>\n</head>",
+    );
   }
   writeFileSync(join(root, "index.html"), indexHtml);
   return ids;
