@@ -277,7 +277,7 @@ export function articleHtml(entry, run, loaded, options) {
     : `<p>Not stored.</p>`;
   const noteBody = notes.length ? `<ul>${notes.map((note) => `<li>${escape(note)}</li>`).join("")}</ul>` : `<p>Not stored.</p>`;
   const print = options.hasPrint
-    ? `<p><a href="${printHref(id)}">Printable version</a></p>`
+    ? `<p><a class="printable-link" href="${printHref(id)}">Printable version</a></p>`
     : "";
   const startedRow = started
     ? `<tr><th scope="row">Started</th><td><time datetime="${escape(started)}">${escape(started)}</time></td></tr>`

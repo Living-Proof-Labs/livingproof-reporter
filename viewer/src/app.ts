@@ -2794,6 +2794,27 @@ async function showRoute(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  // A per-run page already holds the run. Drawing the app over it clears that
+  // HTML and, while the fetches run, shows the run list. Leave the page as
+  // it was written. The theme control is the stylesheet. Print capture still
+  // draws from the report index, which is not this path.
+  const pageId = currentRunPageId();
+  if (pageId !== null && !prerenderCapture()) {
+    if (switchEl) {
+      switchEl.hidden = true;
+    }
+    const hashRoute = parseRoute(window.location.hash);
+    if (hashRoute.view === "compare") {
+      window.location.replace(indexHash(compareHref(hashRoute.trial)));
+      return;
+    }
+    if (window.location.hash === "#history") {
+      window.location.replace(indexHash("#history"));
+      return;
+    }
+    document.documentElement.dataset.runReady = pageId;
+    return;
+  }
   try {
     const response = await fetch(reportFile("index.json"), { cache: "no-store" });
     if (!response.ok) {

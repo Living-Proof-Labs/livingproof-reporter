@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import threading
 from functools import partial
@@ -164,6 +166,69 @@ def test_metrics_come_from_stored_facts(tmp_path):
     assert "9c41e07" in page
     # No printable page was written, so the run page does not link to one.
     assert "print/" not in page
+
+
+def _chrome() -> str:
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    message = "Chrome or Chromium is needed to check the run page with JavaScript"
+    if os.environ.get("CI") == "true":
+        pytest.fail(message)
+    pytest.skip(message)
+
+
+def test_javascript_leaves_the_prerendered_run_in_place(tmp_path):
+    # The app used to clear the prerendered run and draw the history list
+    # while it fetched. The static article has to still be the page after
+    # the script has started.
+    chrome = _chrome()
+    report = tmp_path / "report"
+    assemble(VIEWS, report)
+    _generate(report)
+    server = _serve(report)
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/run/{PASS_ID}/"
+        script = (
+            "import { openChrome } from "
+            + json.dumps((ROOT / "tools/printable/cdp.mjs").as_uri())
+            + ";"
+            "const browser = await openChrome(process.argv[1], { timeoutMs: 30000 });"
+            "const id = process.argv[2];"
+            "try {"
+            "  await browser.goto(process.argv[3]);"
+            "  await browser.waitFor('document.documentElement.dataset.runReady === ' + JSON.stringify(id));"
+            "  await new Promise((r) => setTimeout(r, 500));"
+            "  const info = await browser.evaluate(`(() => ({"
+            "    staticStillThere: !!document.querySelector('#run-detail article.run-static'),"
+            "    loading: (document.getElementById('run-detail')?.innerText || '').includes('Loading '),"
+            "    listItems: document.querySelectorAll('#runs-list li').length,"
+            "    switchHidden: document.getElementById('run-switch')?.hidden ?? null,"
+            "    replay: document.body.innerText.includes('example-lantern-replay'),"
+            "    history: document.body.innerText.includes('Loading run history'),"
+            "  }))()`);"
+            "  process.stdout.write(JSON.stringify(info));"
+            "} finally { await browser.close(); }"
+        )
+        done = subprocess.run(
+            ["node", "--input-type=module", "-e", script, chrome, PASS_ID, url],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=40,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert done.returncode == 0, done.stderr
+    info = json.loads(done.stdout)
+    assert info["staticStillThere"] is True
+    assert info["loading"] is False
+    assert info["listItems"] == 0
+    assert info["switchHidden"] is True
+    assert info["replay"] is False
+    assert info["history"] is False
 
 
 def test_redirect_target_for_a_fragment_link():

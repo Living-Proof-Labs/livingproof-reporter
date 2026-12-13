@@ -3515,6 +3515,21 @@
 		await renderHistory();
 	}
 	async function init() {
+		const pageId = currentRunPageId();
+		if (pageId !== null && !prerenderCapture()) {
+			if (switchEl) switchEl.hidden = true;
+			const hashRoute = parseRoute(window.location.hash);
+			if (hashRoute.view === "compare") {
+				window.location.replace(indexHash(compareHref(hashRoute.trial)));
+				return;
+			}
+			if (window.location.hash === "#history") {
+				window.location.replace(indexHash("#history"));
+				return;
+			}
+			document.documentElement.dataset.runReady = pageId;
+			return;
+		}
 		try {
 			const response = await fetch(reportFile("index.json"), { cache: "no-store" });
 			if (!response.ok) throw new Error("HTTP " + response.status);
