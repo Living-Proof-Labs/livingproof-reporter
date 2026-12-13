@@ -607,10 +607,12 @@ def _dropping_server(directory: Path, path: str, times: int) -> ThreadingHTTPSer
     return server
 
 
-def _prerender_with_drops(tmp_path: Path, path: str, times: int, ci: bool):
+def _prerender_with_drops(tmp_path: Path, path: str, times: int, ci: bool, edit=None):
     chrome = _chrome()
     report = tmp_path / "report"
     assemble(ROOT / "fixtures" / "design" / "evaluator-views", report)
+    if edit is not None:
+        edit(report)
     server = _dropping_server(report, path, times)
     env = {key: value for key, value in os.environ.items() if key != "CI"}
     if ci:
@@ -668,3 +670,28 @@ def test_a_read_that_keeps_failing_leaves_the_run_out(tmp_path, ci):
     )
     assert not page.exists()
     assert listed == []
+
+
+QUOTED_ERROR = "Could not load the evaluator result: Failed to fetch"
+
+
+def test_stored_evidence_quoting_a_fetch_error_still_builds(tmp_path):
+    # Vera's L1 on PR 106: the viewer's "Failed to fetch" fallback must read
+    # only the viewer's own error elements. A stored fact whose text is that
+    # exact message is evidence, not a failed read.
+    def quote_the_error(report: Path) -> None:
+        result_path = report / VIEW_RESULT
+        result = json.loads(result_path.read_text())
+        result["descriptor"]["facts"][0]["detail"] = QUOTED_ERROR
+        result_path.write_text(json.dumps(result))
+
+    done, page, listed = _prerender_with_drops(tmp_path, "", times=0, ci=True, edit=quote_the_error)
+    assert done.returncode == 0, done.stderr
+    assert listed == [VIEW_RUN], done.stderr
+    assert "a data read failed" not in done.stderr
+    assert "left out" not in done.stderr
+    html = page.read_text()
+    # The quoted text is on the page, as stored, and is not one of the
+    # viewer's error messages.
+    assert QUOTED_ERROR in html
+    assert 'class="evaluator-error"' not in html

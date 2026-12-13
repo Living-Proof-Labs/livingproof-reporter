@@ -17,6 +17,7 @@ import {
   type RunDate,
 } from "./friendly";
 import { observationRows } from "./evidence";
+import { hasRole, ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -659,7 +660,7 @@ async function fillEvaluatorPanel(
   let firstResult: unknown = null;
   for (const id of evaluator.artifacts || []) {
     const artifact = files.artifactById(run, id);
-    if (!artifact || artifact.role !== "evaluator-result") {
+    if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
       continue;
     }
     let result: unknown = null;
@@ -1144,9 +1145,9 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   const details: HTMLElement[] = [];
   const blocks: HTMLElement[] = [];
   const digests: { label: string; value: string }[] = [];
-  const hasFiles = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+  const hasFiles = observationRows(files.findArtifacts(run, { role: ROLE_OBSERVATION })).length > 0;
   const name = runTrialName(run);
-  for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
+  for (const artifact of files.findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })) {
     const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
     if (loaded.card) {
       details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
@@ -1164,7 +1165,7 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
     details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
   }
   const integrity: HTMLElement[] = [];
-  for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
+  for (const artifact of files.findArtifacts(run, { role: ROLE_EVALUATOR_RESULT })) {
     const rows = await loadIntegrityTrials(entry, artifact);
     if (rows !== null && rows.length > 0) {
       integrity.push(renderIntegrityTrials(rows));
@@ -1594,7 +1595,7 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
     }
     for (const artifactId of evaluator.artifacts || []) {
       const artifact = files.artifactById(run, artifactId);
-      if (!artifact || artifact.role !== "evaluator-result") {
+      if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
         continue;
       }
       try {
@@ -1937,7 +1938,7 @@ async function storedFindings(entry: any, run: any): Promise<number | null> {
   for (const evaluator of run.evaluators || []) {
     for (const artifactId of (evaluator && evaluator.artifacts) || []) {
       const artifact = files.artifactById(run, artifactId);
-      if (!artifact || artifact.role !== "evaluator-result") {
+      if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
         continue;
       }
       try {

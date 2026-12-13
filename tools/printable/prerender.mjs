@@ -200,7 +200,7 @@ try {
     // which any data read failed is retried the same way, even when the viewer
     // drew the run anyway; after the third it is left out (see below).
     const id = JSON.stringify(entry.id);
-    const viewerSawFailedRead = `/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/.test(document.body.textContent)`;
+    const viewerSawFailedRead = `(${viewerFetchError})() !== ""`;
     const ready = `document.documentElement.dataset.runReady === ${id} || document.documentElement.dataset.runFailed === ${id}`;
     let unread = [];
     let readFailures = 0;
@@ -228,9 +228,10 @@ try {
         }
         await settle();
         // Chrome does not always report a failed fetch over the protocol; the
-        // viewer's own "Failed to fetch" message counts too.
+        // viewer's own "Failed to fetch" message, in its error elements only,
+        // counts too (see viewerFetchError).
         if (!failedReads.length && (await chrome.evaluate(viewerSawFailedRead))) {
-          failedReads.push("a read the viewer reported as failed: " + (await chrome.evaluate(`(document.body.textContent.match(/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/) || [""])[0]`)).trim().slice(0, 200));
+          failedReads.push("a read the viewer reported as failed: " + (await chrome.evaluate(`(${viewerFetchError})()`)).slice(0, 200));
         }
         // Any failed data read is retried like a stall: the viewer survives
         // some (a view list, an evaluator result) and would draw an
@@ -375,6 +376,23 @@ function withReaderLinks(html) {
   if (!subtitle) throw new Error("index.html has no header subtitle to put the reader links after");
   const at = subtitle.index + subtitle[0].length;
   return out.slice(0, at) + "\n      " + readerLinks("report") + out.slice(at);
+}
+
+// Runs in the page: the viewer's own "Failed to fetch" message, or "". Only
+// the elements the viewer writes its errors into are read, and each must hold
+// the whole message, so stored evidence that quotes such a message (a finding,
+// a fact, a file) never counts as a failed read.
+//   #runs-status                 "Cannot load index.json: …"
+//   #run-detail > p.card-note    "Failed to load run: …"
+//   .evaluator-error             "Could not load the evaluator result: …",
+//                                "Could not load the evidence manifest: …"
+function viewerFetchError() {
+  const message = /^(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch$/;
+  for (const el of document.querySelectorAll("#runs-status, #run-detail > p.card-note, .evaluator-error")) {
+    const text = (el.textContent || "").trim();
+    if (message.test(text)) return text;
+  }
+  return "";
 }
 
 // Whether a URL the viewer read names a file in the report on disk.
