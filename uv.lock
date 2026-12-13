@@ -134,7 +134,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
-    { name = "livingproof-results", specifier = ">=3.0.0" },
+    { name = "livingproof-results", specifier = ">=3.1.0" },
 ]
 
 [package.metadata.requires-dev]

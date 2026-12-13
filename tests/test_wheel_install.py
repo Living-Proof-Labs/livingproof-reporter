@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from urllib.request import urlopen
 
+from livingproof_results import GOLDEN_RUN_ID, copy_golden
 from packaging.requirements import Requirement
 from packaging.version import Version
 
@@ -99,6 +100,34 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
         "open(sys.argv[1], 'wb').write(schema_text().encode('utf-8'))"
     )
     _run([python, "-c", probe, schema_file], tmp_path)
+
+    # At the declared livingproof-results floor, assemble must accept a run.json that records
+    # the image the run ran in (provenance.image, added in results 3.1.0).
+    digest = "sha256:" + "0123456789abcdef" * 4
+    image = {
+        "version": "12.1.0",
+        "ref": f"ghcr.io/living-proof-labs/livingproof:12.1.0@{digest}",
+        "digest": digest,
+    }
+    with_image = copy_golden(tmp_path / "with-image")
+    manifest = with_image / "runs" / GOLDEN_RUN_ID / "run.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["provenance"]["image"] = image
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    with_image_out = tmp_path / "with-image-out"
+    _run(
+        [
+            bin_dir / "livingproof-reporter",
+            "assemble",
+            "--results-dir",
+            with_image,
+            "--output",
+            with_image_out,
+        ],
+        tmp_path,
+    )
+    assembled = with_image_out / "runs" / GOLDEN_RUN_ID / "run.json"
+    assert json.loads(assembled.read_text(encoding="utf-8"))["provenance"]["image"] == image
 
     ep_check = _run(
         [
