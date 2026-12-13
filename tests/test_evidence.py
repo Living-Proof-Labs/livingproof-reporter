@@ -169,7 +169,7 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
         # note points at the Files card.
         assert 'sectionCard("Evidence")' not in text
         assert 'sectionCard("Files")' in text
-        assert 'findArtifacts(run, { role: "observation" })' in text
+        assert "findArtifacts(run, { role: ROLE_OBSERVATION })" in text
         assert "observationRows(" in text
         assert "textContent" in text
         assert "innerHTML" not in text
@@ -179,7 +179,7 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
         assert "shortIdNode" not in files_card
         assert "copyButton" not in files_card
         assert 'createElement("video")' not in files_card
-    assert 'record.role !== "observation"' in helper
+    assert "hasRole(record, ROLE_OBSERVATION)" in helper
     assert "sha256" in helper
     assert "media_type" in helper
     assert "video" not in helper

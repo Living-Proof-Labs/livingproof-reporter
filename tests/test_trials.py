@@ -333,7 +333,7 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
     helper = (ROOT / "viewer" / "src" / "trials.ts").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
-    assert 'findArtifacts(run, { role: "evidence-manifest" })' in app
+    assert "findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })" in app
     assert "No trial results were saved." in app
     assert "section === null" in app
     assert "trials-table" in app
@@ -356,8 +356,8 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
         trials = text[
             text.index("async function renderTrials") : text.index("function renderStoredReport")
         ]
-        assert 'role: "evidence-manifest"' in trials
-        assert 'role: "evaluator-result"' in trials
+        assert "role: ROLE_EVIDENCE_MANIFEST" in trials
+        assert "role: ROLE_EVALUATOR_RESULT" in trials
         assert "rows.length > 0" in trials
         assert "innerHTML" not in text
     body = helper[helper.index("export function integrityTrials") :]
