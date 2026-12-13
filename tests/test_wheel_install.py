@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Clean wheel installation test: dependencies at their declared floors, entry point, serving a run."""
+"""Clean wheel installation test: dependencies at their declared floors, entry point, assembling and serving a run."""
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -126,6 +127,28 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
     assert "--results-dir" in _run([cli, "serve", "--help"], tmp_path)
     assert "--results-dir" in _run([cli, "assemble", "--help"], tmp_path)
     assert "--output" in _run([cli, "assemble", "--help"], tmp_path)
+
+    # At the declared livingproof-results floor, assemble must already refuse a run.json
+    # artifact role outside the closed results 3 list. Results 2.x accepted it, so this
+    # fails when the floor drops below 3.0.0.
+    accepted = tmp_path / "accepted"
+    shutil.copytree(ROOT / "fixtures/local", accepted)
+    _run(
+        [cli, "assemble", "--results-dir", accepted, "--output", tmp_path / "accepted-out"],
+        tmp_path,
+    )
+    refused = tmp_path / "refused"
+    shutil.copytree(ROOT / "fixtures/local", refused)
+    (manifest,) = refused.glob("runs/*/run.json")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["artifacts"][0]["role"] = "trial"
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    refused_out = tmp_path / "refused-out"
+    output = _run(
+        [cli, "assemble", "--results-dir", refused, "--output", refused_out], tmp_path, expected=1
+    )
+    assert "artifacts/0/role" in output
+    assert not refused_out.exists()
 
     proc = subprocess.Popen(
         [str(cli), "serve", "--results-dir", str(ROOT / "fixtures/local"), "--port", "0"],
