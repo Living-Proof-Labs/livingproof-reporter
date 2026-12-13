@@ -417,6 +417,31 @@ function replaceRunDetail(html, inner) {
   );
 }
 
+const HISTORY_TITLE = "Run history";
+const HISTORY_SUBTITLE =
+  "Every run these results hold, newest first, across scenarios. Find a run here, or pick a scenario to compare its runs.";
+
+// The heading the history view will set, written now so it does not change
+// when the script starts. The report's own words stay on the elements.
+function historyShell(html) {
+  const h1 = /<h1>([^<]*)<\/h1>/.exec(html);
+  const subtitle = /<p class="subtitle">([^<]*)<\/p>/.exec(html);
+  let out = html;
+  if (h1) {
+    out = out.replace(
+      /<h1>[^<]*<\/h1>/,
+      `<h1 data-report-title="${escape(h1[1])}">${HISTORY_TITLE}</h1>`,
+    );
+  }
+  if (subtitle) {
+    out = out.replace(
+      /<p class="subtitle">[^<]*<\/p>/,
+      `<p class="subtitle" data-report-subtitle="${escape(subtitle[1])}">${escape(HISTORY_SUBTITLE)}</p>`,
+    );
+  }
+  return out.replace(/<title>[^<]*<\/title>/, "<title>Run history · Living Proof Labs</title>");
+}
+
 function clearStatus(html) {
   return html.replace(/(<p id="runs-status"[^>]*>)[\s\S]*?(<\/p>)/, "$1$2");
 }
@@ -522,14 +547,16 @@ export function writeRunPages(reportDir) {
     indexHtml = clearStatus(indexHtml);
     indexHtml = replaceRunDetail(indexHtml, indexListHtml(root, runs));
     indexHtml = withRedirect(indexHtml, ids);
-    // The list stays in the HTML for a reader without JavaScript. A browser
-    // that runs scripts marks <html> before the body is parsed, and this
-    // rule hides the list so it is never painted.
-    indexHtml = indexHtml.replace(
-      "</head>",
-      '  <script data-run-pages-boot>document.documentElement.classList.add("js")</script>\n' +
-        "  <style data-run-pages-boot>html.js #static-runs{display:none !important}</style>\n</head>",
-    );
+    indexHtml = historyShell(indexHtml);
+    // Before the stylesheet, so the class is set before the first paint.
+    // The list stays in the HTML for a reader without JavaScript.
+    const boot =
+      '<script data-run-pages-boot>document.documentElement.classList.add("js")</script>\n' +
+      "  <style data-run-pages-boot>html.js #static-runs{display:none}</style>\n  ";
+    const head = indexHtml.indexOf("<head>");
+    if (head < 0) throw new Error("index.html has no <head>");
+    const at = head + "<head>".length;
+    indexHtml = indexHtml.slice(0, at) + "\n  " + boot + indexHtml.slice(at);
   }
   writeFileSync(join(root, "index.html"), indexHtml);
   return ids;

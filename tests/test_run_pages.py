@@ -242,44 +242,18 @@ def test_javascript_never_paints_the_static_index_list(tmp_path):
     assert 'id="static-runs"' in raw
     assert PASS_ID in raw
     assert 'document.documentElement.classList.add("js")' in raw
-    assert "html.js #static-runs{display:none !important}" in raw
+    assert "html.js #static-runs{display:none}" in raw
+    head = raw.split("</head>", 1)[0]
+    assert head.index('classList.add("js")') < head.index('rel="stylesheet"')
+    assert "<h1 data-report-title=" in raw
+    assert ">Run history</h1>" in raw
     run_page = (report / "run" / PASS_ID / "index.html").read_text(encoding="utf-8")
     assert 'id="static-runs"' not in run_page
     server = _serve(report)
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/"
-        script = (
-            "import { openChrome } from "
-            + json.dumps((ROOT / "tools/printable/cdp.mjs").as_uri())
-            + ";"
-            "const browser = await openChrome(process.argv[1], { timeoutMs: 30000 });"
-            "try {"
-            "  await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: `"
-            "    window.__samples = [];"
-            "    const tick = () => {"
-            "      const el = document.getElementById('static-runs');"
-            "      if (el) {"
-            "        const style = getComputedStyle(el);"
-            "        const rect = el.getBoundingClientRect();"
-            "        window.__samples.push(style.display !== 'none' && rect.height > 0);"
-            "      }"
-            "      if ((window.__samples.length) < 30) requestAnimationFrame(tick);"
-            "    };"
-            "    requestAnimationFrame(tick);"
-            "  ` });"
-            "  await browser.goto(process.argv[2]);"
-            "  await browser.waitFor(\"document.querySelectorAll('.history-row').length > 0\");"
-            "  await new Promise((r) => setTimeout(r, 200));"
-            "  const info = await browser.evaluate(`({"
-            "    n: window.__samples.length,"
-            "    visible: window.__samples.filter(Boolean).length,"
-            "    article: !!document.querySelector('article.run-static'),"
-            "  })`);"
-            "  process.stdout.write(JSON.stringify(info));"
-            "} finally { await browser.close(); }"
-        )
         done = subprocess.run(
-            ["node", "--input-type=module", "-e", script, chrome, url],
+            ["node", str(ROOT / "tests/index_list_paint.mjs"), chrome, url],
             capture_output=True,
             text=True,
             check=False,
@@ -290,9 +264,13 @@ def test_javascript_never_paints_the_static_index_list(tmp_path):
         server.server_close()
     assert done.returncode == 0, done.stderr
     info = json.loads(done.stdout)
-    assert info["n"] > 0
-    assert info["visible"] == 0
-    assert info["article"] is False
+    assert info["withJs"]["n"] > 0
+    assert info["withJs"]["visible"] == 0
+    assert info["withJs"]["firstHeading"] == "Run history"
+    assert info["withJs"]["heading"] == "Run history"
+    assert info["off"]["height"] > 0
+    assert PASS_ID in info["off"]["text"]
+    assert "example-lantern-pass" in info["off"]["text"]
 
 
 def test_redirect_target_for_a_fragment_link():

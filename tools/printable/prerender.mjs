@@ -377,7 +377,7 @@ function withReaderLinks(html) {
   let out = withoutReaderLinks(html);
   if (!out.includes("</head>")) throw new Error("index.html has no </head>");
   out = out.replace("</head>", "  " + alternateLink() + "\n</head>");
-  const subtitle = /<p class="subtitle">[\s\S]*?<\/p>/.exec(out);
+  const subtitle = /<p class="subtitle"[^>]*>[\s\S]*?<\/p>/.exec(out);
   if (!subtitle) throw new Error("index.html has no header subtitle to put the reader links after");
   const at = subtitle.index + subtitle[0].length;
   return out.slice(0, at) + "\n      " + readerLinks("report") + out.slice(at);

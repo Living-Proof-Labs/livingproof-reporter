@@ -2501,8 +2501,8 @@
 	var headerTitleEl = document.querySelector(".page-header h1");
 	var headerSubtitleEl = document.querySelector(".page-header .subtitle");
 	var siteNavEl = document.querySelector(".site-nav");
-	var reportTitle = headerTitleEl ? headerTitleEl.textContent || "" : "";
-	var reportSubtitle = headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
+	var reportTitle = headerTitleEl && headerTitleEl.getAttribute("data-report-title") || (headerTitleEl ? headerTitleEl.textContent || "" : "");
+	var reportSubtitle = headerSubtitleEl && headerSubtitleEl.getAttribute("data-report-subtitle") || (headerSubtitleEl ? headerSubtitleEl.textContent || "" : "");
 	var HISTORY_TITLE = "Run history";
 	var HISTORY_SUBTITLE = "Every run these results hold, newest first, across scenarios. Find a run here, or pick a scenario to compare its runs.";
 	var COMPARE_TITLE = "Compare runs";

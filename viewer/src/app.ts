@@ -1555,8 +1555,14 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
 const headerTitleEl = document.querySelector(".page-header h1") as HTMLElement | null;
 const headerSubtitleEl = document.querySelector(".page-header .subtitle") as HTMLElement | null;
 const siteNavEl = document.querySelector(".site-nav") as HTMLElement | null;
-const reportTitle = headerTitleEl ? headerTitleEl.textContent || "" : "";
-const reportSubtitle = headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
+// The generated index shows "Run history" from the first paint. The report's
+// own title stays on the element so a run drawn in this page can restore it.
+const reportTitle =
+  (headerTitleEl && headerTitleEl.getAttribute("data-report-title")) ||
+  (headerTitleEl ? headerTitleEl.textContent || "" : "");
+const reportSubtitle =
+  (headerSubtitleEl && headerSubtitleEl.getAttribute("data-report-subtitle")) ||
+  (headerSubtitleEl ? headerSubtitleEl.textContent || "" : "");
 const HISTORY_TITLE = "Run history";
 const HISTORY_SUBTITLE =
   "Every run these results hold, newest first, across scenarios. Find a run here, or pick a scenario to compare its runs.";
