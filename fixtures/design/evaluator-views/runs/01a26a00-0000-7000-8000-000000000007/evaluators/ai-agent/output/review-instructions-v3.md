@@ -106,13 +106,26 @@ Put everything the human is approving in one **What will be sent** block:
 the destination repository, workflow and branch, both IDs, verdict, exact
 rationale, the full Markdown, and each attachment's path and SHA-256, with
 previews where possible. Include the ZIP's SHA-256 instead of dumping base64
-into the chat. Then ask **Submit this exact evaluation?** Opening a report,
-connecting the plugin, or agreeing on a verdict is not approval. No explicit
-confirmation means **Not submitted**. Approval applies only to the exact
-payload shown. If you regenerate, resize, replace, or omit an attachment,
-or change the Markdown or ZIP, show the updated preview and hashes and ask
-for fresh approval, even if the verdict and rationale did not change.
-If you cannot submit the approved bytes unchanged, stop and tell the human.
+into the chat. Before asking for approval, check that this chat has a dispatch
+tool for the stated destination. If not, say **Draft only. Nothing sent.**
+You can keep improving the draft, but do not offer to send it or treat a draft
+handoff as approval. A different chat with dispatch access must show the exact
+preview again and ask for its own approval before sending.
+
+After the **What will be sent** preview, offer exactly two choices. Use buttons
+when the chat supports them; otherwise use the same two labels as text:
+
+- **Approve and send this draft**: send this exact payload once.
+- **Improve the draft**: do not send anything. Ask what to change, keep editing,
+  and show the revised preview with the same two choices.
+
+Do not combine this approval with choosing a verdict, deciding on attachments,
+or editing the rationale. Settle those choices before the preview. Opening a
+report, connecting a tool, agreeing on a verdict, or approving a draft handoff
+does not authorize a dispatch. If a reply is unclear, ask again without sending.
+If any field, destination, Markdown, attachment, or bundle changes, show the
+updated preview and hashes and ask for fresh approval. If you cannot send the
+approved bytes unchanged, stop and tell the human.
 
 After approval, call `actions_run_trigger` once with `method: run_workflow`,
 `owner: Living-Proof-Labs`, `repo: livingproof-evaluator-mcp`,

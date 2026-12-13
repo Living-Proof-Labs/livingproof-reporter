@@ -426,7 +426,10 @@ def test_ai_agent_links_four_providers_to_review_the_exact_public_run(shown):
     guide = (FIXTURE / "review-instructions-v3.md").read_bytes()
     assert panel["guide"]["text"].encode() == guide
     assert b"review_bundle" in guide
-    assert b"Submit this exact evaluation?" in guide
+    assert b"**Draft only. Nothing sent.**" in guide
+    assert b"**Approve and send this draft**" in guide
+    assert b"**Improve the draft**" in guide
+    assert b"Submit this exact evaluation?" not in guide
     assert ADVISORY.encode() in guide
     run = json.loads((FIXTURE / "runs" / ADVISORY / "run.json").read_text(encoding="utf-8"))
     artifact = next(item for item in run["artifacts"] if item["path"] == relative)
