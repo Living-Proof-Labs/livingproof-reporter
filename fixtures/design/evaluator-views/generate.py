@@ -37,8 +37,8 @@ LANTERN = "example-lantern-check"
 AI_AGENT = "ai-agent"
 REVIEW_GUIDE = "review-instructions-v2.md"
 EXAMPLE_MEDIA = {
-    "example-g1-hallway.mcap": "borrowed-robot-observations",
-    "example-g1-hallway.mp4": "borrowed-screencast",
+    "example-g1-hallway.mcap": "x-borrowed-robot-observations",
+    "example-g1-hallway.mp4": "x-borrowed-screencast",
 }
 EXAMPLE_MEDIA_SOURCE = (
     "https://docs.livingprooflabs.com/verification-reports-action/reports/"

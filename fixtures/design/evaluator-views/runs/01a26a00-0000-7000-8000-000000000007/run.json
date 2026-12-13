@@ -58,14 +58,14 @@
     },
     {
       "id": "examples/example-g1-hallway.mcap",
-      "role": "borrowed-robot-observations",
+      "role": "x-borrowed-robot-observations",
       "path": "examples/example-g1-hallway.mcap",
       "sha256": "7c32e85d5020a0c16ab70c6e8a551bc35ac7c8e1c9b9b3b3caf8442b38a3eca6",
       "media_type": "application/x-mcap"
     },
     {
       "id": "examples/example-g1-hallway.mp4",
-      "role": "borrowed-screencast",
+      "role": "x-borrowed-screencast",
       "path": "examples/example-g1-hallway.mp4",
       "sha256": "fbe2f320810b5b0bc116a99b5e3edbf63f6d6a83a5d359c2eee0a6d98cb2c037",
       "media_type": "video/mp4"

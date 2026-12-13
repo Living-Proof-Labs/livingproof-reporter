@@ -162,8 +162,8 @@ def test_mcp_example_links_to_borrowed_binary_media(printable):
     assert "Neither file is evidence" in borrowed["note"]
     assert manifest["verdict"] == "INCONCLUSIVE"
     for role, signature, media_type in (
-        ("borrowed-robot-observations", b"\x89MCAP0\r\n", "application/x-mcap"),
-        ("borrowed-screencast", b"ftyp", "video/mp4"),
+        ("x-borrowed-robot-observations", b"\x89MCAP0\r\n", "application/x-mcap"),
+        ("x-borrowed-screencast", b"ftyp", "video/mp4"),
     ):
         artifact = next(item for item in manifest["artifacts"] if item["role"] == role)
         assert artifact["path"] in borrowed["files"]
