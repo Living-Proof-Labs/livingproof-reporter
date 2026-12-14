@@ -103,7 +103,7 @@
 				severity: textOrNull$2(finding.severity)
 			});
 		}
-		const title = descriptor && textOrNull$2(descriptor.title) || id || "Evaluator";
+		const title = descriptor && textOrNull$2(descriptor.title) || textOrNull$2(record.title) || id || "Evaluator";
 		const facts = storedFacts(descriptor);
 		const scenarioSummary = scenario ? textOrNull$2(scenario.summary) : null;
 		const line = scenarioSummary || descriptor && textOrNull$2(descriptor.success_copy) || (findings.length > 0 ? findings[0].text : null) || descriptor && textOrNull$2(descriptor.details_copy) || null;
@@ -526,7 +526,6 @@
 			if (path === null) continue;
 			rows.push({
 				path,
-				trial: storedText(record.trial),
 				mediaType: storedText(record.media_type),
 				digest: storedText(record.sha256)
 			});
@@ -945,7 +944,7 @@
 		const chosen = [];
 		for (const artifact of artifacts) {
 			if (artifact === null || typeof artifact !== "object" || typeof artifact.path !== "string") continue;
-			const own = artifact.evaluator === evaluatorId;
+			const own = artifact.producer === evaluatorId;
 			const read = typeof artifact.sha256 === "string" && digests.has(artifact.sha256);
 			if (!own && !read) continue;
 			chosen.push({
@@ -1596,7 +1595,7 @@
 		const artifacts = files.findArtifacts(run);
 		const labels = uniqueFileLabels(artifacts.map((artifact) => ({
 			role: artifact.role || null,
-			evaluator: artifact.evaluator || null,
+			evaluator: files.artifactEvaluator(artifact),
 			path: artifact.path
 		})));
 		const map = /* @__PURE__ */ new Map();
@@ -1605,7 +1604,7 @@
 		return map;
 	}
 	function artifactLabel(run, artifact) {
-		return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+		return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, files.artifactEvaluator(artifact));
 	}
 	function runTrialName(run) {
 		return run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
@@ -1813,9 +1812,7 @@
 		generic.className = "eval-generic";
 		let card = null;
 		let firstResult = null;
-		for (const id of evaluator.artifacts || []) {
-			const artifact = files.artifactById(run, id);
-			if (!hasRole(artifact, "evaluator-result")) continue;
+		for (const artifact of files.evaluatorResults(run, evaluator.id)) {
 			let result = null;
 			let problem = null;
 			try {
@@ -2029,7 +2026,7 @@
 			block: null,
 			card
 		};
-		const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
+		const trialName = runTrialName(run);
 		if (section === null) {
 			const block = document.createElement("section");
 			block.className = "trials";
@@ -2528,14 +2525,10 @@
 			if (run === null) continue;
 			const evaluator = (run.evaluators || []).find((item) => item && item.id === id);
 			if (!evaluator) continue;
-			for (const artifactId of evaluator.artifacts || []) {
-				const artifact = files.artifactById(run, artifactId);
-				if (!hasRole(artifact, "evaluator-result")) continue;
-				try {
-					const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-					if (response.ok) return evaluatorCard(evaluator, await response.json()).title;
-				} catch {}
-			}
+			for (const artifact of files.evaluatorResults(run, evaluator.id)) try {
+				const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+				if (response.ok) return evaluatorCard(evaluator, await response.json()).title;
+			} catch {}
 			return evaluatorCard(evaluator, null).title;
 		}
 		return id;
@@ -2822,22 +2815,18 @@
 	async function storedFindings(entry, run) {
 		if (run === null) return null;
 		const loads = [];
-		for (const evaluator of run.evaluators || []) for (const artifactId of evaluator && evaluator.artifacts || []) {
-			const artifact = files.artifactById(run, artifactId);
-			if (!hasRole(artifact, "evaluator-result")) continue;
-			try {
-				const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-				if (!response.ok) throw new Error("HTTP " + response.status);
-				loads.push({
-					findings: evaluatorCard(evaluator, await response.json()).findings.length,
-					loaded: true
-				});
-			} catch {
-				loads.push({
-					findings: 0,
-					loaded: false
-				});
-			}
+		for (const evaluator of run.evaluators || []) for (const artifact of files.evaluatorResults(run, evaluator && evaluator.id)) try {
+			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			if (!response.ok) throw new Error("HTTP " + response.status);
+			loads.push({
+				findings: evaluatorCard(evaluator, await response.json()).findings.length,
+				loaded: true
+			});
+		} catch {
+			loads.push({
+				findings: 0,
+				loaded: false
+			});
 		}
 		if (loads.length === 0) return 0;
 		const counted = countedFindings(loads);

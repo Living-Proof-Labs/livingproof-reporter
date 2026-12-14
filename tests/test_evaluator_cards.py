@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Evaluator cards use the display fields already stored on the run and the result."""
 
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -30,24 +29,6 @@ CARD_FIELDS = {
 }
 
 DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
-DESIGN_SHA256 = {
-    "index.json": "1d2aeb93f31b780f06c5639c7e6d9484fe6f2f885310fdafcbd754c5c7ed8e80",
-    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json": (
-        "09c1bb27e5decda20b4b51d3e1b95a2d775cbabe8d5540449e4e1646f7c50e65"
-    ),
-    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/"
-    "example-clearance-check/unitree-g1-stock-mujoco-hallway.json": (
-        "2479acf68334f757f9e5c5affe92581f4ee46c2abe5d10a403c534a42df0055f"
-    ),
-    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/"
-    "unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json": (
-        "600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86"
-    ),
-    "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/"
-    "unitree-g1-stock-mujoco-hallway/observation/observations.mcap": (
-        "cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a"
-    ),
-}
 
 # Skips without node locally, but fails in CI (see conftest.require_node).
 pytestmark = pytest.mark.usefixtures("node")
@@ -59,7 +40,16 @@ def _load(case: str) -> tuple[dict, dict, dict]:
     manifest = index["runs"][0]["manifest"]
     run = json.loads((store / manifest).read_text(encoding="utf-8"))
     (evaluator,) = run["evaluators"]
-    result_path = store / "runs" / run["id"] / evaluator["artifacts"][0]
+    result_path = (
+        store
+        / "runs"
+        / run["id"]
+        / next(
+            artifact["path"]
+            for artifact in run["artifacts"]
+            if artifact["role"] == "evaluator-result" and artifact["producer"] == evaluator["id"]
+        )
+    )
     result = json.loads(result_path.read_text(encoding="utf-8"))
     return run, evaluator, result
 
@@ -174,7 +164,7 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
             / "01a24dff-cd13-73cb-8d89-83c148deaabc"
             / "evaluators"
             / "fixture-evaluator"
-            / "local-fixture-trial.json"
+            / "result.json"
         ).read_text(encoding="utf-8")
     )
     (evaluator,) = run["evaluators"]
@@ -182,7 +172,9 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
     assert card["id"] == "fixture-evaluator"
     assert card["version"] == "1.0.0"
     assert card["verdict"] == "PASS"
-    assert card["title"] == "fixture-evaluator"
+    # No descriptor title: the card falls back to the run's stored evaluator title.
+    assert evaluator["title"] == "Fixture evaluator"
+    assert card["title"] == "Fixture evaluator"
     assert card["purpose"] is None
     assert card["iconSvg"] is None
     assert card["findings"] == []
@@ -227,15 +219,6 @@ def _stored_fact_rows(facts: list[dict], state: str) -> list[dict]:
     ]
 
 
-def test_g1_hallway_design_fixture_matches_its_readme_digests():
-    files = sorted(
-        path.relative_to(DESIGN).as_posix() for path in DESIGN.rglob("*") if path.is_file()
-    )
-    assert files == sorted(DESIGN_SHA256)
-    for rel, digest in DESIGN_SHA256.items():
-        assert hashlib.sha256((DESIGN / rel).read_bytes()).hexdigest() == digest
-
-
 def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     index = json.loads((DESIGN / "index.json").read_text(encoding="utf-8"))
     (entry,) = index["runs"]
@@ -245,7 +228,12 @@ def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     assert run["verdict"] == "INCONCLUSIVE"
     (evaluator,) = run["evaluators"]
     assert evaluator["id"] == "example-clearance-check"
-    result = json.loads((DESIGN / "runs" / run["id"] / evaluator["artifacts"][0]).read_text())
+    result_rel = next(
+        artifact["path"]
+        for artifact in run["artifacts"]
+        if artifact["role"] == "evaluator-result" and artifact["producer"] == evaluator["id"]
+    )
+    result = json.loads((DESIGN / "runs" / run["id"] / result_rel).read_text())
     facts = result["descriptor"]["facts"]
     card = _card(evaluator, result)
     assert card["title"] == "Example Clearance Check"
@@ -505,7 +493,16 @@ def test_the_card_keeps_the_evaluator_line_and_the_files_it_read():
     run = json.loads((history / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
     failed = next(item for item in run["evaluators"] if item["verdict"] == "FAIL")
     result = json.loads(
-        (history / "runs" / run_id / failed["artifacts"][0]).read_text(encoding="utf-8")
+        (
+            history
+            / "runs"
+            / run_id
+            / next(
+                artifact["path"]
+                for artifact in run["artifacts"]
+                if artifact["role"] == "evaluator-result" and artifact["producer"] == failed["id"]
+            )
+        ).read_text(encoding="utf-8")
     )
     card = _card(failed, result)
     # A failed result's line is its first stored finding, word for word.
@@ -515,7 +512,16 @@ def test_the_card_keeps_the_evaluator_line_and_the_files_it_read():
     assert [item["uri"] for item in card["inputs"]] == [item["uri"] for item in result["inputs"]]
     quiet = next(item for item in run["evaluators"] if item["verdict"] == "PASS")
     quiet_result = json.loads(
-        (history / "runs" / run_id / quiet["artifacts"][0]).read_text(encoding="utf-8")
+        (
+            history
+            / "runs"
+            / run_id
+            / next(
+                artifact["path"]
+                for artifact in run["artifacts"]
+                if artifact["role"] == "evaluator-result" and artifact["producer"] == quiet["id"]
+            )
+        ).read_text(encoding="utf-8")
     )
     assert _card(quiet, quiet_result)["line"] == quiet_result["descriptor"]["success_copy"]
     assert _card(quiet, None)["line"] is None

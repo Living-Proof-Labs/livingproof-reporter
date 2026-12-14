@@ -32,10 +32,16 @@ digest is kept here for reference to the artifact:
 | File | sha256 |
 | --- | --- |
 | `index.json` | `1d2aeb93f31b780f06c5639c7e6d9484fe6f2f885310fdafcbd754c5c7ed8e80` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json` | `09c1bb27e5decda20b4b51d3e1b95a2d775cbabe8d5540449e4e1646f7c50e65` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/example-clearance-check/unitree-g1-stock-mujoco-hallway.json` | `2479acf68334f757f9e5c5affe92581f4ee46c2abe5d10a403c534a42df0055f` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json` | `600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86` |
-| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/trials/unitree-g1-stock-mujoco-hallway/observation/observations.mcap` | `cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json` | `7180084ac903faf41c47349bc5029fbb491a980b07a10419fbe79db3863cd783` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evaluators/example-clearance-check/result.json` | `2479acf68334f757f9e5c5affe92581f4ee46c2abe5d10a403c534a42df0055f` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/evidence-manifest/manifest.json` | `600c923f7a9809ec6afc3e371579adf85a979abe888a940d999204957ccf3c86` |
+| `runs/01a25f2c-0fd3-7286-9922-c10e236e02be/observation/observations.mcap` | `cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a` |
+
+The run was moved to the `livingproof-results` 4.0.0 layout: the files left
+`trials/<trial>/` for their default folders, the result became
+`evaluators/<id>/result.json`, and `run.json` gained each file's title,
+description, size and producer and the evaluator's title. File bytes other
+than `run.json` are unchanged.
 
 ## History example
 

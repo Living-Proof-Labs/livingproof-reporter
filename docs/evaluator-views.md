@@ -167,8 +167,8 @@ From the reporter:
 | `file` | `id`, `path`, `ok`, `text` or `error` | The answer to a `read`. |
 | `theme` | `theme` | Sent when the reader changes the page theme. |
 
-`files` holds the files the run lists for this evaluator (its results and
-anything under `evaluators/<id>/output/`) and the files its result names as
+`files` holds the files the run lists with this evaluator as their `producer`
+(its results and anything under `evaluators/<id>/output/`) and the files its result names as
 `inputs`, matched by digest. A `read` for any other path is refused.
 
 `page_url` is the full address of the page around the view as it is right now,

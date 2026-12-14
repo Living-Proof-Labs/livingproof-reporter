@@ -64,7 +64,7 @@ def _results_with_a_trial_record(dest: Path) -> Path:
     results = dest / "history-example"
     shutil.copytree(HISTORY, results)
     run_dir = results / "runs" / RUN_ID
-    manifest_rel = f"trials/{TWENTY}/evidence-manifest/manifest.json"
+    manifest_rel = "evidence-manifest/manifest.json"
     manifest = run_dir / manifest_rel
     record = json.loads(manifest.read_text(encoding="utf-8"))
     record["trial"] = {"name": TWENTY, "path": TRIAL_PATH, "outcome": "time_limit"}
@@ -74,6 +74,7 @@ def _results_with_a_trial_record(dest: Path) -> Path:
     for artifact in run["artifacts"]:
         if artifact["path"] == manifest_rel:
             artifact["sha256"] = _sha256(manifest)
+            artifact["size_bytes"] = manifest.stat().st_size
     run_json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     _give_one_run_a_name_of_its_own(results)
     _give_a_run_the_same_day(results)
@@ -577,7 +578,7 @@ def test_similar_runs_links_the_previous_run_and_the_sibling_run(rendered):
 
 
 def test_an_evaluator_input_links_to_the_runs_own_copy_only_when_the_digest_matches(rendered):
-    manifest = "trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json"
+    manifest = "evidence-manifest/manifest.json"
     quiet = rendered["run"]["quietEvidence"]
     assert quiet["notes"] == ["Evaluators"]
     (item,) = quiet["items"]

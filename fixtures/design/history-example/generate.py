@@ -107,7 +107,7 @@ def _write_run(
 
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
-        trial_path = f"trials/{trial}/trial.json"
+        trial_path = "trial.json"
         trial_sha = _trial_file(tmp / "trial.json", trial, label)
         outcome = OUTCOMES[spec.get("reason")] if spec["verdict"] != "INCONCLUSIVE" else "stopped"
         manifest_sha = _write_json(
@@ -126,9 +126,31 @@ def _write_run(
         artifacts = []
         evaluators = []
         writer = RunWriter(folder, run_id=spec["id"])
-        artifacts.append(writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial))
-        artifacts.append(writer.add_file(tmp / "trial.json", "file", trial=trial, dest=trial_path))
-        artifacts.append(writer.add_file(observation, "observation", trial=trial))
+        artifacts.append(
+            writer.add_file(
+                tmp / "manifest.json",
+                "evidence-manifest",
+                title="Evidence manifest",
+                description=f"{label}. A made-up record of the trial's evidence, as JSON.",
+            )
+        )
+        artifacts.append(
+            writer.add_file(
+                tmp / "trial.json",
+                "file",
+                title="Trial definition",
+                description=f"{label}. A made-up trial definition, as JSON.",
+                dest=trial_path,
+            )
+        )
+        artifacts.append(
+            writer.add_file(
+                observation,
+                "observation",
+                title="Trial observations",
+                description="Robot state recorded during the trial, as an MCAP file.",
+            )
+        )
         for evaluator in spec["evaluators"]:
             stored_id = evaluator["id"]
             verdict = evaluator["verdict"]
@@ -144,19 +166,21 @@ def _write_run(
             )
             path = tmp / f"{stored_id}.json"
             _write_json(path, payload)
+            title = payload["descriptor"]["title"]
             artifact = writer.add_file(
                 path,
                 "evaluator-result",
-                evaluator=stored_id,
-                trial=trial,
+                title=f"{title} result",
+                description=f"{label}. The verdict and findings from {title}, as JSON.",
+                producer=stored_id,
             )
             artifacts.append(artifact)
             evaluators.append(
                 writer.add_evaluator(
                     stored_id,
+                    title=title,
                     version=payload["evaluator"]["version"],
                     verdict=verdict,
-                    artifacts=[artifact],
                     grading="none",
                     result_format=payload["format"],
                 )
@@ -217,9 +241,8 @@ def convert_hallway(run_dir: Path = HALLWAY_RUN) -> None:
     run_path = run_dir / "run.json"
     run = _load(run_path)
     manifest = next(a for a in run["artifacts"] if a["role"] == "evidence-manifest")
-    trial = run["trial"]["name"]
     evaluator_id = CLEARANCE_ID
-    result_rel = f"evaluators/{evaluator_id}/{trial}.json"
+    result_rel = f"evaluators/{evaluator_id}/result.json"
     old = [a for a in run["artifacts"] if a["role"] == "evaluator-result"]
     for artifact in old:
         shutil.rmtree((run_dir / artifact["path"]).parent, ignore_errors=True)
@@ -236,24 +259,26 @@ def convert_hallway(run_dir: Path = HALLWAY_RUN) -> None:
     target = run_dir / result_rel
     target.parent.mkdir(parents=True, exist_ok=True)
     digest = _write_json(target, payload)
+    title = payload["descriptor"]["title"]
     artifact = {
-        "id": result_rel,
-        "role": "evaluator-result",
-        "evaluator": evaluator_id,
-        "trial": trial,
         "path": result_rel,
         "sha256": digest,
         "media_type": "application/json",
+        "size_bytes": target.stat().st_size,
+        "title": f"{title} result",
+        "description": f"The verdict and findings from {title}, as JSON.",
+        "role": "evaluator-result",
+        "producer": evaluator_id,
     }
     run["artifacts"] = [a for a in run["artifacts"] if a["role"] != "evaluator-result"] + [artifact]
     run["evaluators"] = [
         {
             "id": evaluator_id,
+            "title": title,
             "version": payload["evaluator"]["version"],
             "grading": "none",
             "verdict": run["verdict"],
             "result_format": payload["format"],
-            "artifacts": [result_rel],
         }
     ]
     _write_json(run_path, run)

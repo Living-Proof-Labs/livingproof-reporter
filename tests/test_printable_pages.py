@@ -584,7 +584,7 @@ def test_a_video_file_gets_a_hint(tmp_path):
 
 
 VIEW_RUN = "01a26a00-0000-7000-8000-000000000002"
-VIEW_RESULT = f"runs/{VIEW_RUN}/evaluators/example-path-check/example-lantern-fail.json"
+VIEW_RESULT = f"runs/{VIEW_RUN}/evaluators/example-path-check/result.json"
 
 
 def _dropping_server(directory: Path, path: str, times: int) -> ThreadingHTTPServer:

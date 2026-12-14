@@ -76,12 +76,7 @@ def test_golden_run_is_listed_from_index_and_result_opened_through_artifacts(ser
     assert (
         _get(base, result["url"])
         == (
-            FIXTURE
-            / "runs"
-            / RUN_ID
-            / "evaluators"
-            / "fixture-evaluator"
-            / "local-fixture-trial.json"
+            FIXTURE / "runs" / RUN_ID / "evaluators" / "fixture-evaluator" / "result.json"
         ).read_bytes()
     )
     assert record["byQuery"] == [result["url"]]
@@ -95,16 +90,18 @@ def test_result_is_found_wherever_run_json_says_it_is(tmp_path, served):
     moved = writer.add_file(
         sources / "r.json",
         "evaluator-result",
-        evaluator="odd one",
-        trial="t",
+        title="Odd one result",
+        description="A result stored away from the default layout.",
+        producer="odd one",
         dest="somewhere/else/my result.json",
     )
-    writer.add_evaluator("odd one", version="1", verdict="FAIL", artifacts=[moved])
+    assert moved.path == "somewhere/else/my result.json"
+    writer.add_evaluator("odd one", title="Odd one", version="1", verdict="FAIL")
     writer.finish(trial="t", verdict="FAIL")
     store = tmp_path / "store"
     save_run(store, tmp_path / "run")
 
-    (record,) = _probe(store, query={"evaluator": "odd one"})
+    (record,) = _probe(store, query={"producer": "odd one"})
     (result,) = record["results"]
     assert result["url"].endswith("/somewhere/else/my%20result.json")
     assert result["url"] == f"runs/{writer.id}/somewhere/else/{quote('my result.json')}"

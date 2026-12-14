@@ -39,7 +39,17 @@ def _failed_card() -> tuple[dict, dict, dict]:
     run = json.loads((HISTORY / "runs" / FAILED_RUN / "run.json").read_text(encoding="utf-8"))
     evaluator = next(item for item in run["evaluators"] if item["verdict"] == "FAIL")
     result = json.loads(
-        (HISTORY / "runs" / FAILED_RUN / evaluator["artifacts"][0]).read_text(encoding="utf-8")
+        (
+            HISTORY
+            / "runs"
+            / FAILED_RUN
+            / next(
+                artifact["path"]
+                for artifact in run["artifacts"]
+                if artifact["role"] == "evaluator-result"
+                and artifact["producer"] == evaluator["id"]
+            )
+        ).read_text(encoding="utf-8")
     )
     return run, evaluator, result
 
@@ -85,9 +95,17 @@ def test_the_page_counts_stored_findings_and_adds_no_satisfaction_line():
     assert set(opened) == {"title", "time", "cardFindings", "counted"}
     passed = _run(PASS)
     passed_result = json.loads(
-        (PASS / "runs" / passed["id"] / passed["evaluators"][0]["artifacts"][0]).read_text(
-            encoding="utf-8"
-        )
+        (
+            PASS
+            / "runs"
+            / passed["id"]
+            / next(
+                artifact["path"]
+                for artifact in passed["artifacts"]
+                if artifact["role"] == "evaluator-result"
+                and artifact["producer"] == passed["evaluators"][0]["id"]
+            )
+        ).read_text(encoding="utf-8")
     )
     passed_count = _page({"card": {"evaluator": passed["evaluators"][0], "result": passed_result}})
     assert passed_count["cardFindings"] == 0
