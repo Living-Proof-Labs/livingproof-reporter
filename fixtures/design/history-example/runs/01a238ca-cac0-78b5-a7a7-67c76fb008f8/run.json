@@ -17,86 +17,89 @@
   "evaluators": [
     {
       "id": "example-path-check",
+      "title": "Example Path Check",
       "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-20.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "example-timing-check",
+      "title": "Example Timing Check",
       "version": "1.1.0",
       "grading": "none",
       "verdict": "FAIL",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-20.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "example-clearance-check",
+      "title": "Example Clearance Check",
       "version": "0.9.2",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-20.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     }
   ],
   "artifacts": [
     {
-      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/evidence-manifest/manifest.json",
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "be51502fc4e8264de09b0527aa3f5556da29abea07a187213cf3f5f84cd53d63",
+      "media_type": "application/json",
+      "size_bytes": 313,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
       "role": "evidence-manifest",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/evidence-manifest/manifest.json",
-      "sha256": "84e15c0c30a330dca8b456de5004e466fd1f635e66d7ac9baaecc98ab68cbb71",
-      "media_type": "application/json"
+      "producer": "verifier"
     },
     {
-      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json",
-      "role": "file",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/trial.json",
+      "path": "trial.json",
       "sha256": "0897f438587a16f645673a6102c56df8a246866ec4d6f1f5efbcf8768bfdd715",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 194,
+      "title": "Trial definition",
+      "description": "Example data \u2014 fictional runs for design. A made-up trial definition, as JSON.",
+      "role": "file",
+      "producer": "verifier"
     },
     {
-      "id": "trials/unitree-g1-stock-mujoco-out-and-back-20/observation/observations.mcap",
-      "role": "observation",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "trials/unitree-g1-stock-mujoco-out-and-back-20/observation/observations.mcap",
+      "path": "observation/observations.mcap",
       "sha256": "cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a",
-      "media_type": "application/x-mcap"
+      "media_type": "application/x-mcap",
+      "size_bytes": 927,
+      "title": "Trial observations",
+      "description": "Robot state recorded during the trial, as an MCAP file.",
+      "role": "observation",
+      "producer": "verifier"
     },
     {
-      "id": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "path": "evaluators/example-path-check/result.json",
+      "sha256": "df87e184f2f37e2c944facf000b9c89ef59c47071d81deaf4457f17e5e876e61",
+      "media_type": "application/json",
+      "size_bytes": 2127,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
       "role": "evaluator-result",
-      "evaluator": "example-path-check",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "evaluators/example-path-check/unitree-g1-stock-mujoco-out-and-back-20.json",
-      "sha256": "f77b66a191f037d45ee381b191d4a1d6b4fd9e955f6bc2f9d9d3fb1126293039",
-      "media_type": "application/json"
+      "producer": "example-path-check"
     },
     {
-      "id": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "path": "evaluators/example-timing-check/result.json",
+      "sha256": "47eac9f67877e819468cb49af4dc5bef79d8e02fd6ff6dccc1b7823271d40a93",
+      "media_type": "application/json",
+      "size_bytes": 2564,
+      "title": "Example Timing Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Timing Check, as JSON.",
       "role": "evaluator-result",
-      "evaluator": "example-timing-check",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "evaluators/example-timing-check/unitree-g1-stock-mujoco-out-and-back-20.json",
-      "sha256": "f76f482ff04ef6ae1b1763f92aeac26a74f89ae4999c1a2b00fed755ad364b52",
-      "media_type": "application/json"
+      "producer": "example-timing-check"
     },
     {
-      "id": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-20.json",
+      "path": "evaluators/example-clearance-check/result.json",
+      "sha256": "5565726eb0102d801f51d0d39461b3510a9dbb45e716d6b03c574e85c270f226",
+      "media_type": "application/json",
+      "size_bytes": 2018,
+      "title": "Example Clearance Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Clearance Check, as JSON.",
       "role": "evaluator-result",
-      "evaluator": "example-clearance-check",
-      "trial": "unitree-g1-stock-mujoco-out-and-back-20",
-      "path": "evaluators/example-clearance-check/unitree-g1-stock-mujoco-out-and-back-20.json",
-      "sha256": "11032cdf67e60344e3b7d610d3fde71d5d4045efb36d051277905ce87b6ccdc1",
-      "media_type": "application/json"
+      "producer": "example-clearance-check"
     }
   ]
 }

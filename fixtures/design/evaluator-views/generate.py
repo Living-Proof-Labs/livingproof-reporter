@@ -190,7 +190,12 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             tmp / "manifest.json", {"format": "example-evidence/0", "id": trial, "note": LABEL}
         )
         writer = RunWriter(folder, run_id=spec["id"])
-        writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial)
+        writer.add_file(
+            tmp / "manifest.json",
+            "evidence-manifest",
+            title="Evidence manifest",
+            description=f"{LABEL}. A made-up record of the trial's evidence, as JSON.",
+        )
         for name, kind in spec.get("outputs", {}).items():
             if kind == "events":
                 source = tmp / name
@@ -208,8 +213,9 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             writer.add_file(
                 source,
                 "evaluator-output",
-                evaluator=LANTERN,
-                trial=trial,
+                title=Path(name).stem.replace("-", " ").capitalize(),
+                description=f"{LABEL}. A made-up output file from Example Lantern Check.",
+                producer=LANTERN,
                 dest=f"{OUTPUT}/{name}",
             )
         evaluators = []
@@ -230,13 +236,20 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
         ):
             source = tmp / f"{stored_id}.json"
             _write_json(source, payload)
-            artifact = writer.add_file(source, "evaluator-result", evaluator=stored_id, trial=trial)
+            title = payload["descriptor"]["title"]
+            writer.add_file(
+                source,
+                "evaluator-result",
+                title=f"{title} result",
+                description=f"{LABEL}. The verdict and findings from {title}, as JSON.",
+                producer=stored_id,
+            )
             evaluators.append(
                 writer.add_evaluator(
                     stored_id,
+                    title=title,
                     version=payload["evaluator"]["version"],
                     verdict=verdict,
-                    artifacts=[artifact],
                     grading="none",
                     result_format=payload["format"],
                 )

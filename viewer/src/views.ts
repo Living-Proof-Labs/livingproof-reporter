@@ -56,7 +56,7 @@ export function viewFiles(
     if (artifact === null || typeof artifact !== "object" || typeof artifact.path !== "string") {
       continue;
     }
-    const own = artifact.evaluator === evaluatorId;
+    const own = artifact.producer === evaluatorId;
     const read = typeof artifact.sha256 === "string" && digests.has(artifact.sha256);
     if (!own && !read) {
       continue;

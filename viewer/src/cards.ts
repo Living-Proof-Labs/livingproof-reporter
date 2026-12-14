@@ -202,7 +202,7 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     }
     findings.push({ text: text, severity: textOrNull(finding.severity) });
   }
-  const title = (descriptor && textOrNull(descriptor.title)) || id || "Evaluator";
+  const title = (descriptor && textOrNull(descriptor.title)) || textOrNull(record.title) || id || "Evaluator";
   const facts = storedFacts(descriptor);
   const scenarioSummary = scenario ? textOrNull(scenario.summary) : null;
   const line =

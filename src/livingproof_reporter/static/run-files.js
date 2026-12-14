@@ -29,13 +29,19 @@
 	function findArtifacts(run, query) {
 		const wanted = query || {};
 		return (run && Array.isArray(run.artifacts) ? run.artifacts : []).filter(function(artifact) {
-			return (wanted.role === void 0 || artifact.role === wanted.role) && (wanted.evaluator === void 0 || artifact.evaluator === wanted.evaluator) && (wanted.trial === void 0 || artifact.trial === wanted.trial);
+			return (wanted.role === void 0 || artifact.role === wanted.role) && (wanted.producer === void 0 || artifact.producer === wanted.producer);
 		});
 	}
-	function artifactById(run, id) {
-		return findArtifacts(run).find(function(artifact) {
-			return artifact.id === id;
-		}) || null;
+	function artifactEvaluator(artifact) {
+		const producer = artifact ? artifact.producer : void 0;
+		return typeof producer === "string" && producer !== "" && producer !== "verifier" ? producer : null;
+	}
+	function evaluatorResults(run, evaluatorId) {
+		if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") return [];
+		return findArtifacts(run, {
+			role: "evaluator-result",
+			producer: evaluatorId
+		});
 	}
 	function artifactUrl(entry, artifact) {
 		const manifest = safeRelative(entry.manifest);
@@ -60,9 +66,10 @@
 			return encodeURIComponent(part);
 		}).join("/");
 	}
-	exports.artifactById = artifactById;
+	exports.artifactEvaluator = artifactEvaluator;
 	exports.artifactUrl = artifactUrl;
 	exports.entryProblem = entryProblem;
+	exports.evaluatorResults = evaluatorResults;
 	exports.findArtifacts = findArtifacts;
 	exports.formatProblem = formatProblem;
 	exports.listEntries = listEntries;

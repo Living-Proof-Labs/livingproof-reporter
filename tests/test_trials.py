@@ -13,9 +13,7 @@ PROBE = ROOT / "tests" / "trials_probe.mjs"
 STATIC = ROOT / "src" / "livingproof_reporter" / "static"
 DESIGN = ROOT / "fixtures" / "design" / "g1-hallway"
 G1_RUN = DESIGN / "runs" / "01a25f2c-0fd3-7286-9922-c10e236e02be"
-G1_MANIFEST = (
-    G1_RUN / "trials" / "unitree-g1-stock-mujoco-hallway" / "evidence-manifest" / "manifest.json"
-)
+G1_MANIFEST = G1_RUN / "evidence-manifest" / "manifest.json"
 # The saved hallway folder no longer holds a result with integrity.trials, because
 # fixtures use made-up evaluators. This is that stored shape, written out by hand.
 LEGACY_STATUS_RESULT = {
@@ -133,7 +131,7 @@ def test_the_local_fixture_result_stores_no_integrity_trials():
         / "01a24dff-cd13-73cb-8d89-83c148deaabc"
         / "evaluators"
         / "fixture-evaluator"
-        / "local-fixture-trial.json"
+        / "result.json"
     )
     view = _result_view(json.loads(local.read_text(encoding="utf-8")))
     assert view["integrity"] is None
@@ -206,8 +204,6 @@ def test_an_empty_manifest_and_the_local_fixture_do_not_add_a_trials_section():
         / "local"
         / "runs"
         / "01a24dff-cd13-73cb-8d89-83c148deaabc"
-        / "trials"
-        / "local-fixture-trial"
         / "evidence-manifest"
         / "manifest.json"
     )
@@ -303,10 +299,7 @@ def test_trial_count_labels_stay_off_the_report():
         for label in COUNT_LABELS:
             assert label not in text
     shown = 'addText(block, "trials-name", trialName)'
-    copied = (
-        'const trialName = typeof artifact.trial === "string" && '
-        'artifact.trial !== "" ? artifact.trial : null;'
-    )
+    copied = "const trialName = runTrialName(run);"
     assert shown in page
     assert copied in page
     assert "trialName.slice" not in page
@@ -314,7 +307,9 @@ def test_trial_count_labels_stay_off_the_report():
     assert 'if (trialName) addText(block, "trials-name", trialName);' in shipped
     run = json.loads((G1_RUN / "run.json").read_text(encoding="utf-8"))
     (artifact,) = [item for item in run["artifacts"] if item["role"] == "evidence-manifest"]
-    assert artifact["trial"] == run["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+    # results 4.0.0: the trial name lives on the run only, not on each file.
+    assert "trial" not in artifact
+    assert run["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
 
 
 def test_a_plan_without_a_results_list_does_not_invent_rows():

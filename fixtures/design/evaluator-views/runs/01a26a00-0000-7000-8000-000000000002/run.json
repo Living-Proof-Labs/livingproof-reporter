@@ -17,51 +17,51 @@
   "evaluators": [
     {
       "id": "example-lantern-check",
+      "title": "Example Lantern Check",
       "version": "0.1.0",
       "grading": "none",
       "verdict": "FAIL",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-lantern-check/example-lantern-fail.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "example-path-check",
+      "title": "Example Path Check",
       "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-path-check/example-lantern-fail.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     }
   ],
   "artifacts": [
     {
-      "id": "trials/example-lantern-fail/evidence-manifest/manifest.json",
-      "role": "evidence-manifest",
-      "trial": "example-lantern-fail",
-      "path": "trials/example-lantern-fail/evidence-manifest/manifest.json",
+      "path": "evidence-manifest/manifest.json",
       "sha256": "fa6dc2a68b290e93703994cb1392263a59e8a6ec63a9c7fc579dfd4d2054f05c",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 125,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
     },
     {
-      "id": "evaluators/example-lantern-check/example-lantern-fail.json",
-      "role": "evaluator-result",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-fail",
-      "path": "evaluators/example-lantern-check/example-lantern-fail.json",
+      "path": "evaluators/example-lantern-check/result.json",
       "sha256": "52b05fd6eeb797c97940d81365240886520ffa93bf8c1289019b63f15d73b03b",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 2231,
+      "title": "Example Lantern Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Lantern Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-path-check/example-lantern-fail.json",
-      "role": "evaluator-result",
-      "evaluator": "example-path-check",
-      "trial": "example-lantern-fail",
-      "path": "evaluators/example-path-check/example-lantern-fail.json",
+      "path": "evaluators/example-path-check/result.json",
       "sha256": "b6c9ad9be79ea8d6679bb9a8995dc56f330a32fec9cf81a5e3c9219a6e736324",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 2127,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-path-check"
     }
   ]
 }

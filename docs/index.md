@@ -6,7 +6,8 @@ Displays stored results in a browser.
 
 Open a saved mock run to inspect its verdict, evaluator cards, and observations.
 Each Reporter release renders the same three results from
-[system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074).
+[system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074),
+moved to the `livingproof-results` 4.0.0 layout.
 
 - <a href="examples/pass/">Passing report</a>
 - <a href="examples/fail/">Failing report</a>

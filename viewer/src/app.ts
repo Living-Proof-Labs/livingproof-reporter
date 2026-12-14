@@ -17,7 +17,7 @@ import {
   type RunDate,
 } from "./friendly";
 import { observationRows } from "./evidence";
-import { hasRole, ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
+import { ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -361,7 +361,7 @@ function runFileLabels(run: any): Map<string, string> {
   const labels = uniqueFileLabels(
     artifacts.map((artifact: any) => ({
       role: artifact.role || null,
-      evaluator: artifact.evaluator || null,
+      evaluator: files.artifactEvaluator(artifact),
       path: artifact.path,
     })),
   );
@@ -374,7 +374,7 @@ function runFileLabels(run: any): Map<string, string> {
 }
 
 function artifactLabel(run: any, artifact: any): string {
-  return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+  return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, files.artifactEvaluator(artifact));
 }
 
 // The run's stored trial name, or null.
@@ -658,11 +658,7 @@ async function fillEvaluatorPanel(
   generic.className = "eval-generic";
   let card: EvaluatorCard | null = null;
   let firstResult: unknown = null;
-  for (const id of evaluator.artifacts || []) {
-    const artifact = files.artifactById(run, id);
-    if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
-      continue;
-    }
+  for (const artifact of files.evaluatorResults(run, evaluator.id)) {
     let result: unknown = null;
     let problem: string | null = null;
     try {
@@ -943,7 +939,7 @@ async function loadTrialsBlock(entry: any, run: any, artifact: any, namedElsewhe
   }
   // The Run details card writes the run's trial name. The block repeats it
   // only when the run itself stores no name.
-  const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
+  const trialName = runTrialName(run);
   if (section === null) {
     const block = document.createElement("section");
     block.className = "trials";
@@ -1593,11 +1589,7 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
     if (!evaluator) {
       continue;
     }
-    for (const artifactId of evaluator.artifacts || []) {
-      const artifact = files.artifactById(run, artifactId);
-      if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
-        continue;
-      }
+    for (const artifact of files.evaluatorResults(run, evaluator.id)) {
       try {
         const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
         if (response.ok) {
@@ -1936,11 +1928,7 @@ async function storedFindings(entry: any, run: any): Promise<number | null> {
   }
   const loads: { findings: number; loaded: boolean }[] = [];
   for (const evaluator of run.evaluators || []) {
-    for (const artifactId of (evaluator && evaluator.artifacts) || []) {
-      const artifact = files.artifactById(run, artifactId);
-      if (!hasRole(artifact, ROLE_EVALUATOR_RESULT)) {
-        continue;
-      }
+    for (const artifact of files.evaluatorResults(run, evaluator && evaluator.id)) {
       try {
         const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
         if (!response.ok) {
