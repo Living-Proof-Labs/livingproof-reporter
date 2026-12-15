@@ -13,14 +13,5 @@
     "custom.regex",
     "pep621",
     "devcontainer"
-  ],
-  "packageRules": [
-    {
-      "description": "Require review until this repository has a required CI gate.",
-      "matchPackageNames": [
-        "*"
-      ],
-      "automerge": false
-    }
   ]
 }
