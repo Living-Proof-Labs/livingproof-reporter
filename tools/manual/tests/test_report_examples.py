@@ -127,7 +127,7 @@ def test_home_links_to_saved_results(tmp_path, prefix):
             thread.join()
 
 
-def test_run_integrity_gallery_shows_view_and_printable_page() -> None:
+def test_run_integrity_gallery_shows_view_and_printable_page(tmp_path: Path) -> None:
     import os
     import shutil
     import subprocess
@@ -176,6 +176,7 @@ def test_run_integrity_gallery_shows_view_and_printable_page() -> None:
             for c in (
                 os.environ.get("CHROME_BIN"),
                 shutil.which("google-chrome"),
+                shutil.which("google-chrome-stable"),
                 shutil.which("chromium"),
                 shutil.which("chromium-browser"),
             )
@@ -185,54 +186,61 @@ def test_run_integrity_gallery_shows_view_and_printable_page() -> None:
     )
     assert node and chrome, "Node and Chrome are required to verify the Run Integrity view"
 
+    profile_dir = tmp_path / "chrome-profile"
+    profile_dir.mkdir()
     probe = """
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-const [chromePath, url] = process.argv.slice(1);
-const dir = mkdtempSync(join(tmpdir(), "ri-manual-probe-"));
-const chrome = spawn(chromePath, [
-  "--headless=new",
-  "--no-sandbox",
-  "--disable-gpu",
-  "--no-first-run",
-  "--no-default-browser-check",
-  "--remote-debugging-port=0",
-  "--window-size=1280,900",
-  "--disable-features=IsolateSandboxedIframes",
-  "--disable-site-isolation-trials",
-  "--user-data-dir=" + dir,
-  "about:blank",
-], { stdio: ["ignore", "ignore", "pipe"] });
-const wsUrl = await new Promise((resolve, reject) => {
-  let buf = "";
-  chrome.stderr.on("data", (d) => {
-    buf += d;
-    const m = /DevTools listening on (ws:\\/\\/\\S+)/.exec(buf);
-    if (m) resolve(m[1]);
-  });
-  chrome.on("exit", (code) => reject(new Error("chrome exited early: " + code + " " + buf)));
-});
-const ws = new WebSocket(wsUrl);
-await new Promise((res, rej) => { ws.addEventListener("open", res, { once: true }); ws.addEventListener("error", rej, { once: true }); });
-let seq = 0;
-const pending = new Map();
-ws.addEventListener("message", (ev) => {
-  const m = JSON.parse(ev.data);
-  if (m.id !== undefined && pending.has(m.id)) {
-    const p = pending.get(m.id);
-    pending.delete(m.id);
-    if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result);
-  }
-});
-const call = (method, params = {}, sessionId) => new Promise((res, rej) => {
-  const id = ++seq;
-  pending.set(id, { res, rej });
-  ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
-});
+const [chromePath, url, profileDir] = process.argv.slice(1);
+let chrome = null;
+let ws = null;
+const cleanExit = () => {
+  if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL");
+};
+process.on("exit", cleanExit);
 try {
+  chrome = spawn(chromePath, [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    "--window-size=1280,900",
+    "--disable-features=IsolateSandboxedIframes",
+    "--disable-site-isolation-trials",
+    "--user-data-dir=" + profileDir,
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  const wsUrl = await new Promise((resolve, reject) => {
+    let buf = "";
+    chrome.stderr.on("data", (d) => {
+      buf += d;
+      const m = /DevTools listening on (ws:\\/\\/\\S+)/.exec(buf);
+      if (m) resolve(m[1]);
+    });
+    chrome.on("exit", (code) => reject(new Error("chrome exited early: " + code + " " + buf)));
+  });
+  ws = new WebSocket(wsUrl);
+  await new Promise((res, rej) => {
+    ws.addEventListener("open", res, { once: true });
+    ws.addEventListener("error", rej, { once: true });
+  });
+  let seq = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id !== undefined && pending.has(m.id)) {
+      const p = pending.get(m.id);
+      pending.delete(m.id);
+      if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result);
+    }
+  });
+  const call = (method, params = {}, sessionId) => new Promise((res, rej) => {
+    const id = ++seq;
+    pending.set(id, { res, rej });
+    ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
+  });
   const { targetId } = await call("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
   await call("Page.enable", {}, sessionId);
@@ -249,8 +257,10 @@ try {
   }
   if (!opened) throw new Error("Timed out waiting for Run Integrity view iframe");
   const tree = await call("Page.getFrameTree", {}, sessionId);
-  const child = tree.frameTree.childFrames?.[0]?.frame;
-  if (!child) throw new Error("Expected child iframe in frame tree");
+  const child = (tree.frameTree.childFrames || [])
+    .map((node) => node.frame)
+    .find((frame) => (frame.url || "").includes("evaluators/livingproof-run-integrity/view/index.html"));
+  if (!child) throw new Error("Expected Run Integrity child iframe in frame tree");
   const world = await call("Page.createIsolatedWorld", { frameId: child.id, worldName: "inspect" }, sessionId);
   let view = null;
   for (let i = 0; i < 40; i++) {
@@ -267,9 +277,14 @@ try {
     throw new Error("Unexpected Run Integrity iframe content: " + JSON.stringify(view));
   }
 } finally {
-  try { ws.close(); } catch {}
-  chrome.kill("SIGKILL");
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  process.off("exit", cleanExit);
+  try { ws?.close(); } catch {}
+  if (chrome && chrome.exitCode === null) {
+    const exited = new Promise((resolve) => chrome.once("exit", resolve));
+    chrome.kill("SIGTERM");
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
+    if (chrome.exitCode === null) chrome.kill("SIGKILL");
+  }
 }
 """
     handler = partial(_QuietHandler, directory=str(report))
@@ -280,7 +295,7 @@ try {
         try:
             url = f"http://127.0.0.1:{port}/index.html#run={run_id}"
             done = subprocess.run(
-                [node, "--input-type=module", "-e", probe, chrome, url],
+                [node, "--input-type=module", "-e", probe, chrome, url, str(profile_dir)],
                 capture_output=True,
                 text=True,
                 timeout=30,
