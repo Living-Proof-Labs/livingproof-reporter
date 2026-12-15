@@ -24,14 +24,15 @@ styles use relative links.
 ## Gallery
 
 Open a saved run rendered by the current viewer. Design examples hold made-up
-evaluators only, while the Run Integrity entry holds a real evaluation of a
-saved simulation; every folder stays separate from the system-test reports
-above.
+evaluators only, while the Run Integrity and Scenario entries hold real
+evaluations of saved simulations; every folder stays separate from the
+system-test reports above.
 
 - <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
 - <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
 - <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
 - <a href="gallery/run-integrity/">Run Integrity report</a>. Real saved Unitree G1 hallway simulation run evaluated by Run Integrity — shows Run Integrity's own report view and its recording timeline on the printable page.
+- <a href="gallery/scenario/">Scenario report</a>. Real saved Unitree G1 hallway simulation runs (passing and failing) evaluated by Scenario — shows Scenario's own report view and path map on the printable page.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
@@ -40,7 +41,10 @@ examples use made-up evaluators only (Example Path Check, Example Timing Check
 and Example Clearance Check), so they never read as output from a real
 evaluator. `fixtures/design/README.md` records that artifact and its checksums.
 The Run Integrity entry pairs a saved simulation run (`fixtures/run-integrity/`)
-with the real Run Integrity evaluator and its recording timeline view.
+with the real Run Integrity evaluator and its recording timeline view. The
+Scenario entry pairs two real saved simulation runs (`fixtures/scenario/`,
+one failing and one passing) with the real Scenario evaluator, its view, and
+its path maps.
 
 The evaluator views example shows five runs of Example Lantern Check, a
 made-up evaluator that ships its own view: pass, fail and advisory variants, a

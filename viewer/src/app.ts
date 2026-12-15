@@ -17,7 +17,7 @@ import {
   type RunDate,
 } from "./friendly";
 import { observationRows } from "./evidence";
-import { ROLE_EVALUATOR_OUTPUT, ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
+import { ROLE_EVALUATOR_OUTPUT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -51,7 +51,6 @@ import {
 import { mountView, viewEntry, viewFiles } from "./views";
 import { closestEarlier, deltaText, earlierTimeText, similarView } from "./similar";
 import {
-  integrityTrials,
   goToCardInPlace,
   omittedResultsNote,
   RUN_DETAILS_HEADING,
@@ -59,7 +58,6 @@ import {
   trialCard,
   trialsSection,
   trialsSummary,
-  type IntegrityTrialRow,
   type RunPageCard,
   type TrialCard,
   type TrialResultRow,
@@ -508,20 +506,6 @@ function renderCard(
     }
     findings.appendChild(list);
     article.appendChild(findings);
-  }
-  if (card.scenarioVerdict || card.scenarioSummary) {
-    const scenario = document.createElement("section");
-    scenario.className = "evaluator-scenario";
-    const scenarioHeading = document.createElement("h4");
-    scenarioHeading.textContent = "Scenario";
-    scenario.appendChild(scenarioHeading);
-    if (card.scenarioVerdict) {
-      scenario.appendChild(badge(card.scenarioVerdict));
-    }
-    if (card.scenarioSummary) {
-      addText(scenario, "scenario-summary", card.scenarioSummary);
-    }
-    article.appendChild(scenario);
   }
   renderEvaluatorEvidence(card.inputs, open, article, name);
   container.appendChild(article);
@@ -1120,67 +1104,6 @@ function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean, runName
   return section;
 }
 
-// The stored test-system status, as text. It is not a scenario verdict, so
-// it does not use the PASS, FAIL, or INCONCLUSIVE badge.
-function renderIntegrityTrials(rows: IntegrityTrialRow[]): HTMLElement {
-  const block = document.createElement("section");
-  block.className = "trials";
-  const title = document.createElement("h3");
-  title.className = "trials-status-heading";
-  title.textContent = "Test-system status";
-  block.appendChild(title);
-  addText(
-    block,
-    "trials-note",
-    "Stored on the evaluator result. These are the evaluator\u2019s own status entries, not extra trials of this run.",
-  );
-  const labels = ["Entry", "Test-system status"];
-  const table = document.createElement("table");
-  table.className = "trials-table";
-  const head = document.createElement("thead");
-  const headRow = document.createElement("tr");
-  for (const label of labels) {
-    const cell = document.createElement("th");
-    cell.scope = "col";
-    cell.textContent = label;
-    headRow.appendChild(cell);
-  }
-  head.appendChild(headRow);
-  table.appendChild(head);
-  const body = document.createElement("tbody");
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    const fields = [
-      { label: "Entry", value: row.id },
-      { label: "Test-system status", value: row.testSystemStatus },
-    ];
-    for (const field of fields) {
-      const cell = document.createElement("td");
-      cell.dataset.label = field.label;
-      cell.textContent = field.value === null ? "—" : field.value;
-      tr.appendChild(cell);
-    }
-    body.appendChild(tr);
-  }
-  table.appendChild(body);
-  block.appendChild(table);
-  return block;
-}
-
-// A result that fails to load stays off this list. The evaluator card already
-// reports that failure. A result with no integrity.trials list stays off too.
-async function loadIntegrityTrials(entry: any, artifact: any): Promise<IntegrityTrialRow[] | null> {
-  try {
-    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
-    return integrityTrials(await response.json());
-  } catch {
-    return null;
-  }
-}
-
 interface TrialsCards {
   details: HTMLElement[];
   trials: HTMLElement | null;
@@ -1210,21 +1133,11 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   if (details.length === 0 && name !== null) {
     details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
   }
-  const integrity: HTMLElement[] = [];
-  for (const artifact of files.findArtifacts(run, { role: ROLE_EVALUATOR_RESULT })) {
-    const rows = await loadIntegrityTrials(entry, artifact);
-    if (rows !== null && rows.length > 0) {
-      integrity.push(renderIntegrityTrials(rows));
-    }
-  }
-  if (blocks.length === 0 && integrity.length === 0) {
+  if (blocks.length === 0) {
     return { details: details, trials: null, digests: digests };
   }
   const section = sectionCard("Trials");
   for (const block of blocks) {
-    section.appendChild(block);
-  }
-  for (const block of integrity) {
     section.appendChild(block);
   }
   return { details: details, trials: section, digests: digests };

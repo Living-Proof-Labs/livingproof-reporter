@@ -2,11 +2,9 @@
 // Display fields for the trials section. A section exists when the evidence
 // manifest stores a trial plan or a results list. The one-trial record
 // (`trial: {name, path, sha256, outcome}`) has its own card, trialCard below. The page shows the stored
-// result rows. It does not show a plan count or a stored count. Integrity
-// rows come from an evaluator result that stores an integrity.trials list:
-// the trial id and the test-system status. The page does not invent a row,
-// a status, or a scenario verdict the file did not store. No DOM access, so
-// tests can load this file under Node.
+// result rows. It does not show a plan count or a stored count. The page does
+// not invent a row or a status the file did not store. No DOM access, so tests
+// can load this file under Node.
 
 import { trialNameParts } from "./history.ts";
 
@@ -29,13 +27,6 @@ export interface TrialsSection {
 export interface TrialsSummaryRow {
   label: string;
   value: string;
-}
-
-// One stored integrity.trials entry. success and percentage stay off this
-// row: the page shows the trial id and the test-system status only.
-export interface IntegrityTrialRow {
-  id: string | null;
-  testSystemStatus: string | null;
 }
 
 function objectRecord(value: unknown): Record<string, unknown> | null {
@@ -160,33 +151,6 @@ export function omittedResultsNote(section: TrialsSection): string | null {
   return resultsNote(section);
 }
 
-// Null when the result does not store an integrity.trials list. An empty
-// list is stored, so it returns no rows. Entries that store neither an id
-// nor a test-system status are left off. Stored order is kept. The status
-// stays the stored text: it is not turned into a scenario verdict.
-export function integrityTrials(result: unknown): IntegrityTrialRow[] | null {
-  const record = objectRecord(result);
-  const integrity = record ? objectRecord(record.integrity) : null;
-  const raw = integrity && Array.isArray(integrity.trials) ? integrity.trials : null;
-  if (raw === null) {
-    return null;
-  }
-  const rows: IntegrityTrialRow[] = [];
-  for (const item of raw) {
-    const trial = objectRecord(item);
-    if (trial === null) {
-      continue;
-    }
-    const id = textOrNull(trial.id);
-    const testSystemStatus = textOrNull(trial.test_system_status);
-    if (id === null && testSystemStatus === null) {
-      continue;
-    }
-    rows.push({ id: id, testSystemStatus: testSystemStatus });
-  }
-  return rows;
-}
-
 // The one trial a run drove, as an evidence manifest from verifier 12.0.0
 // stores it: `trial: {name, path, sha256, outcome}`. Each field is the stored
 // text, or null when it is missing or not text. `outcome` is how the trial
@@ -309,8 +273,8 @@ export function runDetailsRows(card: TrialCard): RunDetailsRow[] {
 // The order of the run page's cards. Summary holds the compact evaluator row.
 // Run details follows it, then Similar runs, then the evidence cards, the
 // collapsed full report, and Provenance last and collapsed. The older Trials
-// card (plan and results, and an evaluator's status rows) is the trial detail
-// of runs whose manifest has no `trial` record, so it sits with Run details.
+// card (plan and results) is the trial detail of runs whose manifest has no
+// `trial` record, so it sits with Run details.
 export type RunPageCard =
   | "summary"
   | "run-details"

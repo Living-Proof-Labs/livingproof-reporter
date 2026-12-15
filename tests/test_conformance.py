@@ -70,3 +70,15 @@ def test_reader_calls_assert_conforms_on_the_golden_run_folder(tmp_path, monkeyp
     test_reporter_reads_the_golden_results_folder(tmp_path)
     run_folders = [path for path in seen if (path / "run.json").is_file()]
     assert [path.name for path in run_folders] == [GOLDEN_RUN_ID]
+
+
+def test_scenario_gallery_fixture_conforms():
+    scenario_dir = Path(__file__).resolve().parents[1] / "fixtures" / "scenario"
+    assert_conforms(scenario_dir)
+    ids = run_ids(scenario_dir)
+    assert set(ids) == {
+        "01a1ce2b-1b70-7000-8000-000000000001",
+        "01a27235-4a0f-7556-809c-1724fec4a7ab",
+    }
+    for run_id in ids:
+        assert_conforms(scenario_dir / "runs" / run_id)

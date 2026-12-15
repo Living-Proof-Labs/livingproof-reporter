@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// stdin: {"manifest"?: evidence-manifest JSON, "result"?: evaluator-result JSON,
+// stdin: {"manifest"?: evidence-manifest JSON,
 // "manifestPath"?: the manifest's run-folder path, "runFiles"?: the run's file paths}
-// stdout: the trials section from the manifest, and the integrity trials from
-// the result, and the one-trial card with its Run details rows, plus the run
-// page's card order. A missing key stays null. The page does not invent either.
+// stdout: the trials section from the manifest, the one-trial card with its Run
+// details rows, plus the run page's card order. A missing key stays null.
+// The page does not invent either.
 import {
-  integrityTrials,
   omittedResultsNote,
   RUN_DETAILS_HEADING,
   RUN_PAGE_ORDER,
@@ -22,7 +21,6 @@ process.stdin.on("data", (chunk) => {
 process.stdin.on("end", () => {
   const data = JSON.parse(input);
   const hasManifest = Object.prototype.hasOwnProperty.call(data, "manifest");
-  const hasResult = Object.prototype.hasOwnProperty.call(data, "result");
   const section = hasManifest ? trialsSection(data.manifest) : null;
   const card = hasManifest
     ? trialCard(data.manifest, data.manifestPath ?? "", data.runFiles ?? [])
@@ -36,7 +34,6 @@ process.stdin.on("end", () => {
       heading: RUN_DETAILS_HEADING,
       rows: card ? runDetailsRows(card) : null,
       order: RUN_PAGE_ORDER,
-      integrity: hasResult ? integrityTrials(data.result) : null,
     }),
   );
 });

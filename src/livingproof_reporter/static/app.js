@@ -90,7 +90,6 @@
 		const record = objectRecord$4(evaluator) || {};
 		const stored = objectRecord$4(result);
 		const descriptor = stored ? objectRecord$4(stored.descriptor) : null;
-		const scenario = stored ? objectRecord$4(stored.scenario) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
@@ -105,8 +104,7 @@
 		}
 		const title = descriptor && textOrNull$2(descriptor.title) || textOrNull$2(record.title) || id || "Evaluator";
 		const facts = storedFacts(descriptor);
-		const scenarioSummary = scenario ? textOrNull$2(scenario.summary) : null;
-		const line = scenarioSummary || descriptor && textOrNull$2(descriptor.success_copy) || (findings.length > 0 ? findings[0].text : null) || descriptor && textOrNull$2(descriptor.details_copy) || null;
+		const line = descriptor && textOrNull$2(descriptor.success_copy) || (findings.length > 0 ? findings[0].text : null) || descriptor && textOrNull$2(descriptor.details_copy) || null;
 		return {
 			id,
 			version: textOrNull$2(record.version),
@@ -118,8 +116,6 @@
 			checks: factsInStates(facts, ["failed", "passed"]),
 			notChecked: factsInStates(facts, ["not_checked"]),
 			settings: factsInStates(facts, ["setting"]),
-			scenarioVerdict: scenario ? textOrNull$2(scenario.verdict) : null,
-			scenarioSummary,
 			line,
 			inputs: storedInputs(stored),
 			origin: originLine(stored)
@@ -227,8 +223,6 @@
 		if (!referencesStayLocal(decoded)) return null;
 		return svg;
 	}
-	// src/roles.ts
-	var ROLE_EVALUATOR_RESULT = "evaluator-result";
 	var ROLE_EVALUATOR_OUTPUT = "evaluator-output";
 	var ROLE_EVIDENCE_MANIFEST = "evidence-manifest";
 	var ROLE_OBSERVATION = "observation";
@@ -1295,25 +1289,6 @@
 		if (section.results === null || section.results.length === 0) return null;
 		return resultsNote(section);
 	}
-	function integrityTrials(result) {
-		const record = objectRecord(result);
-		const integrity = record ? objectRecord(record.integrity) : null;
-		const raw = integrity && Array.isArray(integrity.trials) ? integrity.trials : null;
-		if (raw === null) return null;
-		const rows = [];
-		for (const item of raw) {
-			const trial = objectRecord(item);
-			if (trial === null) continue;
-			const id = textOrNull(trial.id);
-			const testSystemStatus = textOrNull(trial.test_system_status);
-			if (id === null && testSystemStatus === null) continue;
-			rows.push({
-				id,
-				testSystemStatus
-			});
-		}
-		return rows;
-	}
 	function runRelative(base, path) {
 		if (path === "" || path.startsWith("/") || path.includes("\\")) return null;
 		const parts = base === "" ? [] : base.split("/");
@@ -1713,16 +1688,6 @@
 			}
 			findings.appendChild(list);
 			article.appendChild(findings);
-		}
-		if (card.scenarioVerdict || card.scenarioSummary) {
-			const scenario = document.createElement("section");
-			scenario.className = "evaluator-scenario";
-			const scenarioHeading = document.createElement("h4");
-			scenarioHeading.textContent = "Scenario";
-			scenario.appendChild(scenarioHeading);
-			if (card.scenarioVerdict) scenario.appendChild(badge(card.scenarioVerdict));
-			if (card.scenarioSummary) addText(scenario, "scenario-summary", card.scenarioSummary);
-			article.appendChild(scenario);
 		}
 		renderEvaluatorEvidence(card.inputs, open, article, name);
 		container.appendChild(article);
@@ -2184,58 +2149,6 @@
 		}
 		return section;
 	}
-	function renderIntegrityTrials(rows) {
-		const block = document.createElement("section");
-		block.className = "trials";
-		const title = document.createElement("h3");
-		title.className = "trials-status-heading";
-		title.textContent = "Test-system status";
-		block.appendChild(title);
-		addText(block, "trials-note", "Stored on the evaluator result. These are the evaluator’s own status entries, not extra trials of this run.");
-		const labels = ["Entry", "Test-system status"];
-		const table = document.createElement("table");
-		table.className = "trials-table";
-		const head = document.createElement("thead");
-		const headRow = document.createElement("tr");
-		for (const label of labels) {
-			const cell = document.createElement("th");
-			cell.scope = "col";
-			cell.textContent = label;
-			headRow.appendChild(cell);
-		}
-		head.appendChild(headRow);
-		table.appendChild(head);
-		const body = document.createElement("tbody");
-		for (const row of rows) {
-			const tr = document.createElement("tr");
-			const fields = [{
-				label: "Entry",
-				value: row.id
-			}, {
-				label: "Test-system status",
-				value: row.testSystemStatus
-			}];
-			for (const field of fields) {
-				const cell = document.createElement("td");
-				cell.dataset.label = field.label;
-				cell.textContent = field.value === null ? "—" : field.value;
-				tr.appendChild(cell);
-			}
-			body.appendChild(tr);
-		}
-		table.appendChild(body);
-		block.appendChild(table);
-		return block;
-	}
-	async function loadIntegrityTrials(entry, artifact) {
-		try {
-			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-			if (!response.ok) throw new Error("HTTP " + response.status);
-			return integrityTrials(await response.json());
-		} catch {
-			return null;
-		}
-	}
 	async function renderTrials(entry, run) {
 		const details = [];
 		const blocks = [];
@@ -2254,19 +2167,13 @@
 			if (loaded.block) blocks.push(loaded.block);
 		}
 		if (details.length === 0 && name !== null) details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
-		const integrity = [];
-		for (const artifact of files.findArtifacts(run, { role: ROLE_EVALUATOR_RESULT })) {
-			const rows = await loadIntegrityTrials(entry, artifact);
-			if (rows !== null && rows.length > 0) integrity.push(renderIntegrityTrials(rows));
-		}
-		if (blocks.length === 0 && integrity.length === 0) return {
+		if (blocks.length === 0) return {
 			details,
 			trials: null,
 			digests
 		};
 		const section = sectionCard("Trials");
 		for (const block of blocks) section.appendChild(block);
-		for (const block of integrity) section.appendChild(block);
 		return {
 			details,
 			trials: section,

@@ -2,10 +2,18 @@
 """Evaluator cards use the display fields already stored on the run and the result."""
 
 import json
+import os
+import re
+import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 import pytest
+from livingproof_results import RunWriter, save_run
+
+from livingproof_reporter.server import create_server
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "evaluator_cards_probe.mjs"
@@ -21,8 +29,6 @@ CARD_FIELDS = {
     "checks",
     "notChecked",
     "settings",
-    "scenarioVerdict",
-    "scenarioSummary",
     "origin",
     "line",
     "inputs",
@@ -90,8 +96,7 @@ def test_fail_card_uses_the_stored_display_fields():
             "severity": "Needs attention",
         }
     ]
-    assert card["scenarioVerdict"] == "FAIL"
-    assert card["scenarioSummary"].endswith("Mock fail always fails.")
+    assert card["line"] == card["findings"][0]["text"]
     assert "source" not in result["descriptor"]
     assert result["evaluator"]["publisher"] == "Living Proof Labs (mock)"
     assert result["descriptor"]["tier"] == "verdict"
@@ -106,25 +111,24 @@ def test_fail_card_uses_the_stored_display_fields():
     _assert_no_stored_facts(card)
 
 
-def test_pass_card_shows_the_scenario_and_not_the_success_copy():
+def test_pass_card_uses_the_stored_success_copy_and_ignores_any_scenario_block():
     _run, evaluator, result = _load("pass")
     card = _card(evaluator, result)
     assert card["title"] == "Mock pass"
     assert card["verdict"] == "PASS"
     assert card["findings"] == []
-    assert card["scenarioVerdict"] == "PASS"
-    assert card["scenarioSummary"].endswith("Mock pass always passes.")
+    assert card["line"] == result["descriptor"]["success_copy"]
+    assert "Mock pass always passes." not in json.dumps(card)
     assert "source" not in result["descriptor"]
     assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:33Z"
     assert card["origin"] == (
         "Published by Living Proof Labs (mock) · Tier Verdict · Graded 2026-12-09T23:41:33Z"
     )
-    assert result["descriptor"]["success_copy"] not in json.dumps(card)
     assert card["iconSvg"].startswith("<svg")
     _assert_no_stored_facts(card)
 
 
-def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
+def test_advisory_card_ignores_advisory_summary_and_keeps_stored_fields():
     run, evaluator, result = _load("advisory")
     card = _card(evaluator, result)
     assert run["verdict"] == "INCONCLUSIVE"
@@ -132,8 +136,7 @@ def test_advisory_card_has_no_scenario_and_skips_the_advisory_text():
     assert card["verdict"] == "INCONCLUSIVE"
     assert card["purpose"].endswith("It checks nothing.")
     assert card["findings"] == []
-    assert card["scenarioVerdict"] is None
-    assert card["scenarioSummary"] is None
+    assert card["line"] is None
     assert result["descriptor"]["tier"] == "observation"
     assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:33Z"
     assert card["origin"] == (
@@ -178,7 +181,7 @@ def test_a_result_without_a_descriptor_keeps_the_run_fields():
     assert card["purpose"] is None
     assert card["iconSvg"] is None
     assert card["findings"] == []
-    assert card["scenarioVerdict"] is None
+    assert card["line"] is None
     assert "conclusion" not in card
     assert "publisher" not in result["evaluator"]
     assert "descriptor" not in result
@@ -203,7 +206,8 @@ def test_an_icon_with_a_script_is_not_a_picture():
     )
     assert card["title"] == "Example"
     assert card["iconSvg"] is None
-    assert card["scenarioSummary"] == "Stopped."
+    assert card["line"] is None
+    assert "Stopped." not in json.dumps(card)
 
 
 def _stored_fact_rows(facts: list[dict], state: str) -> list[dict]:
@@ -246,8 +250,8 @@ def test_g1_hallway_card_shows_stored_facts_and_no_scenario():
     assert len(card["settings"]) == 1
     assert {item["state"] for item in facts} == {"not_checked", "setting"}
     assert card["findings"] == []
-    assert card["scenarioVerdict"] is None
-    assert card["scenarioSummary"] is None
+    assert "scenarioVerdict" not in card
+    assert "scenarioSummary" not in card
     assert result["evaluator"]["publisher"] == "Living Proof Labs (example data)"
     assert result["descriptor"]["source"] == "Living Proof Labs (example data)"
     assert result["timestamps"]["completed_at"] == "2026-12-10T08:57:33Z"
@@ -526,3 +530,239 @@ def test_the_card_keeps_the_evaluator_line_and_the_files_it_read():
     assert _card(quiet, quiet_result)["line"] == quiet_result["descriptor"]["success_copy"]
     assert _card(quiet, None)["line"] is None
     assert _card(quiet, None)["inputs"] == []
+
+
+FORBIDDEN_VIEWER_PATTERNS = (
+    r"\blivingproof-run-integrity\b",
+    r"\blivingproof-scenario\b",
+    r"\blivingproof-health\b",
+    r"\blivingproof-mcp\b",
+    r"\bexample-lantern-check\b",
+    r"\bexample-path-check\b",
+    r"\bexample-timing-check\b",
+    r"\bexample-clearance-check\b",
+    r"\bmock-evaluator\b",
+    r"\bstored\.scenario\b",
+    r"\brecord\.integrity\b",
+    r"\bintegrity\.trials\b",
+    r"\bscenarioVerdict\b",
+    r"\bscenarioSummary\b",
+    r"\bintegrityTrials\b",
+    r"\brenderIntegrityTrials\b",
+    r"\bloadIntegrityTrials\b",
+    r"\bevaluator-scenario\b",
+    r"\bscenario-summary\b",
+    r"\btrials-status-heading\b",
+)
+
+
+def test_viewer_contains_no_evaluator_ids_or_evaluator_specific_result_fields():
+    targets = [
+        ROOT / "viewer" / "index.html",
+        ROOT / "viewer" / "style.css",
+        *sorted((ROOT / "viewer" / "src").glob("*.ts")),
+        *(STATIC / name for name in ("index.html", "style.css", "app.js", "run-files.js")),
+        *sorted((ROOT / "src" / "livingproof_reporter").glob("*.py")),
+        *sorted((ROOT / "tools" / "printable").glob("*.py")),
+        *sorted((ROOT / "tools" / "printable").glob("*.mjs")),
+        *sorted((ROOT / "tools" / "printable").glob("*.sh")),
+    ]
+    offenders: list[str] = []
+    compiled = [re.compile(pattern) for pattern in FORBIDDEN_VIEWER_PATTERNS]
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        for regex in compiled:
+            if regex.search(text):
+                offenders.append(f"{path.relative_to(ROOT)} matched {regex.pattern}")
+    assert offenders == []
+
+
+def _chrome() -> str:
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    message = "Chrome or Chromium is needed to verify the generic card rendering"
+    if os.environ.get("CI") == "true":
+        pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")
+    pytest.skip(message)
+
+
+def _render_single_run(
+    tmp_path: Path,
+    name: str,
+    result_doc: dict,
+    *,
+    verdict: str = "PASS",
+    manifest_doc: dict | None = None,
+) -> dict:
+    run_id = "01a26c00-0000-7000-8000-000000000001"
+    src_dir = tmp_path / f"src-{name}"
+    src_dir.mkdir()
+    result_file = src_dir / "result.json"
+    result_file.write_text(json.dumps(result_doc, indent=2) + "\n", encoding="utf-8")
+    writer = RunWriter(tmp_path / f"work-{name}", run_id=run_id)
+    if manifest_doc is not None:
+        manifest_file = src_dir / "manifest.json"
+        manifest_file.write_text(json.dumps(manifest_doc, indent=2) + "\n", encoding="utf-8")
+        writer.add_file(
+            manifest_file,
+            "evidence-manifest",
+            title="Evidence index",
+            description="Stored manifest.",
+            producer="verifier",
+            dest="evidence-manifest/manifest.json",
+        )
+    writer.add_file(
+        result_file,
+        "evaluator-result",
+        title="Custom check result",
+        description="Stored evaluator result.",
+        producer="custom-check",
+        dest="evaluators/custom-check/result.json",
+    )
+    writer.add_evaluator(
+        "custom-check",
+        title="Custom check",
+        version="1.0.0",
+        verdict=verdict,
+        result_format="livingproof-evaluator-result/2.0.0",
+    )
+    writer.finish(
+        trial="custom-trial",
+        verdict=verdict,
+        started_at="2026-12-10T08:57:33Z",
+    )
+    store = tmp_path / f"store-{name}"
+    save_run(store, tmp_path / f"work-{name}")
+
+    chrome = _chrome()
+    server = create_server(store, host="127.0.0.1", port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    profile = tempfile.mkdtemp(prefix="reporter-chrome-")
+    try:
+        done = subprocess.run(
+            ["node", str(ROOT / "tests" / "visible_probe.mjs")],
+            input=json.dumps(
+                {
+                    "chrome": chrome,
+                    "profile": profile,
+                    "base": f"http://127.0.0.1:{server.server_address[1]}/",
+                }
+            ),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        shutil.rmtree(profile, ignore_errors=True)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_scenario_block_and_integrity_trials_never_change_generic_card_or_page(tmp_path):
+    manifest_doc = {
+        "plan": {"trials": {"count": 1}},
+        "trials": {"results": [{"index": 1, "path": "trials/trial-a.json"}]},
+    }
+    cases = (
+        (
+            "pass",
+            "PASS",
+            {
+                "id": "custom-check",
+                "title": "Custom check",
+                "version": "1.0.0",
+                "verdict": "PASS",
+            },
+            {
+                "format": "livingproof-evaluator-result/2.0.0",
+                "evaluator": {
+                    "id": "custom-check",
+                    "version": "1.0.0",
+                    "publisher": "Living Proof Labs",
+                },
+                "descriptor": {
+                    "title": "Custom check",
+                    "purpose": "Checks generic stored fields.",
+                    "tier": "verdict",
+                    "success_copy": "All generic checks passed.",
+                    "facts": [
+                        {"state": "passed", "label": "Generic check", "detail": "Within limits."},
+                    ],
+                },
+                "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+            },
+        ),
+        (
+            "fail",
+            "FAIL",
+            {
+                "id": "custom-check",
+                "title": "Custom check",
+                "version": "1.0.0",
+                "verdict": "FAIL",
+            },
+            {
+                "format": "livingproof-evaluator-result/2.0.0",
+                "evaluator": {
+                    "id": "custom-check",
+                    "version": "1.0.0",
+                    "publisher": "Living Proof Labs",
+                },
+                "descriptor": {
+                    "title": "Custom check",
+                    "purpose": "Checks generic stored fields.",
+                    "tier": "verdict",
+                    "facts": [
+                        {"state": "failed", "label": "Generic check", "detail": "Over limit."},
+                    ],
+                },
+                "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+            },
+        ),
+    )
+
+    for label, verdict, evaluator, baseline_result in cases:
+        augmented_result = {
+            **baseline_result,
+            "scenario": {
+                "verdict": "FAIL" if verdict == "PASS" else "PASS",
+                "summary": "Legacy scenario summary that must stay ignored.",
+                "trial_id": "custom-trial",
+                "steps": [{"id": "step-1", "verdict": "FAIL", "summary": "Should not appear"}],
+            },
+            "integrity": {
+                "run": {"id": "run", "test_system_status": "ERROR", "success": False},
+                "trials": [
+                    {"id": "trial-01", "test_system_status": "ERROR", "success": False},
+                ],
+            },
+        }
+
+        assert _card(evaluator, augmented_result) == _card(evaluator, baseline_result)
+
+        base_view = _render_single_run(
+            tmp_path,
+            f"base-{label}",
+            baseline_result,
+            verdict=verdict,
+            manifest_doc=manifest_doc,
+        )
+        extra_view = _render_single_run(
+            tmp_path,
+            f"extra-{label}",
+            augmented_result,
+            verdict=verdict,
+            manifest_doc=manifest_doc,
+        )
+        assert extra_view["rest"] == base_view["rest"]
+        assert extra_view["evaluators"] == base_view["evaluators"]
+        assert extra_view["cards"] == base_view["cards"]
+        assert "trials/trial-a.json" in extra_view["rest"]
+        assert "Legacy scenario summary" not in extra_view["evaluators"][0]
+        assert "Test-system status" not in extra_view["rest"]
+        assert "trial-01" not in extra_view["rest"]
