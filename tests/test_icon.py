@@ -19,7 +19,7 @@ G1_RESULT = (
     / "01a25f2c-0fd3-7286-9922-c10e236e02be"
     / "evaluators"
     / "example-clearance-check"
-    / "unitree-g1-stock-mujoco-hallway.json"
+    / "result.json"
 )
 
 # The picture Rivet loaded: a style rule for the whole page, and a paint

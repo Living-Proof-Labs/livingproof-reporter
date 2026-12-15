@@ -23,48 +23,53 @@
   "evaluators": [
     {
       "id": "mock-evaluator-pass",
+      "title": "Mock pass",
       "version": "0.0.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/mock-evaluator-pass/livingproof-integration-fixture.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     }
   ],
   "artifacts": [
     {
-      "id": "trials/livingproof-integration-fixture/evidence-manifest/manifest.json",
-      "role": "evidence-manifest",
-      "trial": "livingproof-integration-fixture",
-      "path": "trials/livingproof-integration-fixture/evidence-manifest/manifest.json",
+      "path": "evidence-manifest/manifest.json",
       "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 3,
+      "title": "Evidence manifest",
+      "description": "The verifier's record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
     },
     {
-      "id": "trials/livingproof-integration-fixture/observation/observations.mcap",
-      "role": "observation",
-      "trial": "livingproof-integration-fixture",
-      "path": "trials/livingproof-integration-fixture/observation/observations.mcap",
+      "path": "observation/observations.mcap",
       "sha256": "6fe55650faf31401d2a4b66c4a0628d6650989172a4fb41969b3cada27d090f6",
-      "media_type": "application/x-mcap"
-    },
-    {
-      "id": "trials/livingproof-integration-fixture/observation/sim-observations.mcap",
+      "media_type": "application/x-mcap",
+      "size_bytes": 922,
+      "title": "Trial observations",
+      "description": "Robot state recorded during the trial, as an MCAP file.",
       "role": "observation",
-      "trial": "livingproof-integration-fixture",
-      "path": "trials/livingproof-integration-fixture/observation/sim-observations.mcap",
-      "sha256": "32eb8915f0c4c2be6e40f7cec76b49400a664484086da783e60d6accf0fbafb7",
-      "media_type": "application/x-mcap"
+      "producer": "verifier"
     },
     {
-      "id": "evaluators/mock-evaluator-pass/livingproof-integration-fixture.json",
-      "role": "evaluator-result",
-      "evaluator": "mock-evaluator-pass",
-      "trial": "livingproof-integration-fixture",
-      "path": "evaluators/mock-evaluator-pass/livingproof-integration-fixture.json",
+      "path": "observation/sim-observations.mcap",
+      "sha256": "32eb8915f0c4c2be6e40f7cec76b49400a664484086da783e60d6accf0fbafb7",
+      "media_type": "application/x-mcap",
+      "size_bytes": 1092,
+      "title": "Simulator observations",
+      "description": "Simulator state recorded during the trial, as an MCAP file.",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/mock-evaluator-pass/result.json",
       "sha256": "25c177a4bcd199154e869266dcbd54b4345fb5e192d8b8bd5517603d5ba861a8",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 1330,
+      "title": "Mock pass result",
+      "description": "The verdict and findings from Mock pass, as JSON.",
+      "role": "evaluator-result",
+      "producer": "mock-evaluator-pass"
     }
   ]
 }

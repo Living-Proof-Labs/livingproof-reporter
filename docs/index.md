@@ -6,7 +6,8 @@ Displays stored results in a browser.
 
 Open a saved mock run to inspect its verdict, evaluator cards, and observations.
 Each Reporter release renders the same three results from
-[system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074).
+[system-test run 48432734074](https://github.com/Living-Proof-Labs/livingproof-reporter/actions/runs/48432734074),
+moved to the `livingproof-results` 4.0.0 layout.
 
 - <a href="examples/pass/">Passing report</a>
 - <a href="examples/fail/">Failing report</a>
@@ -22,20 +23,29 @@ styles use relative links.
 
 ## Gallery
 
-Open a saved design fixture rendered by the current viewer. Each folder is
-copied unchanged and stays separate from the system-test reports above.
+Open a saved run rendered by the current viewer. Design examples hold made-up
+evaluators only, while the Run Integrity and Scenario entries hold real
+evaluations of saved simulations; every folder stays separate from the
+system-test reports above.
 
 - <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
 - <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
 - <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
 - <a href="gallery/evaluator-views/#run=01a26a00-0000-7000-8000-000000000007">MCP rich review example</a>. Open the AI Agent panel to review the saved run with an assistant.
+- <a href="gallery/run-integrity/">Run Integrity report</a>. Real saved Unitree G1 hallway simulation run evaluated by Run Integrity — shows Run Integrity's own report view and its recording timeline on the printable page.
+- <a href="gallery/scenario/">Scenario report</a>. Real saved Unitree G1 hallway simulation runs (passing and failing) evaluated by Scenario — shows Scenario's own report view and path map on the printable page.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
-with its one evaluator result replaced by a fictional one. Gallery examples use
-made-up evaluators only (Example Path Check, Example Timing Check and Example
-Clearance Check), so they never read as output from a real evaluator.
-`fixtures/design/README.md` records that artifact and its checksums.
+with its one evaluator result replaced by a fictional one. The three design
+examples use made-up evaluators only (Example Path Check, Example Timing Check
+and Example Clearance Check), so they never read as output from a real
+evaluator. `fixtures/design/README.md` records that artifact and its checksums.
+The Run Integrity entry pairs a saved simulation run (`fixtures/run-integrity/`)
+with the real Run Integrity evaluator and its recording timeline view. The
+Scenario entry pairs two real saved simulation runs (`fixtures/scenario/`,
+one failing and one passing) with the real Scenario evaluator, its view, and
+its path maps.
 
 The evaluator views example shows five runs of Example Lantern Check, a
 made-up evaluator that ships its own view: pass, fail and advisory variants, a

@@ -154,10 +154,9 @@ def test_the_design_fixtures_name_no_real_evaluator():
 def test_each_history_example_run_is_one_trial():
     for run_dir in RUNS.iterdir():
         manifest = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-        trial_names = {
-            artifact["trial"] for artifact in manifest["artifacts"] if "trial" in artifact
-        }
-        assert trial_names == {manifest["trial"]["name"]}
+        # results 4.0.0: one trial per run, so no file sits under trials/<trial>/.
+        assert manifest["trial"]["name"]
+        assert not [a["path"] for a in manifest["artifacts"] if a["path"].startswith("trials/")]
         for path in run_dir.rglob("*.json"):
             text = path.read_text(encoding="utf-8")
             assert "trial-01" not in text

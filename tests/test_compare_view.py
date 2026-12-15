@@ -29,7 +29,12 @@ def _fixture() -> tuple[dict, dict, dict]:
         results[entry["id"]] = [
             [evaluator, json.loads((folder / path).read_text(encoding="utf-8"))]
             for evaluator in run["evaluators"]
-            for path in evaluator["artifacts"]
+            for path in [
+                artifact["path"]
+                for artifact in run["artifacts"]
+                if artifact["role"] == "evaluator-result"
+                and artifact["producer"] == evaluator["id"]
+            ]
         ]
     return index, runs, results
 

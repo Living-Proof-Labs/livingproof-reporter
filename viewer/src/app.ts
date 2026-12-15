@@ -17,6 +17,7 @@ import {
   type RunDate,
 } from "./friendly";
 import { observationRows } from "./evidence";
+import { ROLE_EVALUATOR_OUTPUT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -50,7 +51,6 @@ import {
 import { mountView, viewEntry, viewFiles } from "./views";
 import { closestEarlier, deltaText, earlierTimeText, similarView } from "./similar";
 import {
-  integrityTrials,
   goToCardInPlace,
   omittedResultsNote,
   RUN_DETAILS_HEADING,
@@ -58,7 +58,6 @@ import {
   trialCard,
   trialsSection,
   trialsSummary,
-  type IntegrityTrialRow,
   type RunPageCard,
   type TrialCard,
   type TrialResultRow,
@@ -90,7 +89,7 @@ function clear(node: HTMLElement): void {
 
 function badge(verdict: string | null | undefined): HTMLSpanElement {
   const span = document.createElement("span");
-  const known = verdict !== null && verdict !== undefined && ["PASS", "FAIL", "INCONCLUSIVE"].includes(verdict);
+  const known = verdict !== null && verdict !== undefined && ["PASS", "FAIL", "INCONCLUSIVE", "NONE"].includes(verdict);
   const safe = known ? verdict : "INCONCLUSIVE";
   span.className = "badge badge-" + safe;
   span.textContent = verdict || "UNKNOWN";
@@ -360,7 +359,7 @@ function runFileLabels(run: any): Map<string, string> {
   const labels = uniqueFileLabels(
     artifacts.map((artifact: any) => ({
       role: artifact.role || null,
-      evaluator: artifact.evaluator || null,
+      evaluator: files.artifactEvaluator(artifact),
       path: artifact.path,
     })),
   );
@@ -373,7 +372,7 @@ function runFileLabels(run: any): Map<string, string> {
 }
 
 function artifactLabel(run: any, artifact: any): string {
-  return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, artifact.evaluator || null);
+  return runFileLabels(run).get(artifact.path) ?? fileLabel(artifact.role || null, files.artifactEvaluator(artifact));
 }
 
 // The run's stored trial name, or null.
@@ -508,20 +507,6 @@ function renderCard(
     findings.appendChild(list);
     article.appendChild(findings);
   }
-  if (card.scenarioVerdict || card.scenarioSummary) {
-    const scenario = document.createElement("section");
-    scenario.className = "evaluator-scenario";
-    const scenarioHeading = document.createElement("h4");
-    scenarioHeading.textContent = "Scenario";
-    scenario.appendChild(scenarioHeading);
-    if (card.scenarioVerdict) {
-      scenario.appendChild(badge(card.scenarioVerdict));
-    }
-    if (card.scenarioSummary) {
-      addText(scenario, "scenario-summary", card.scenarioSummary);
-    }
-    article.appendChild(scenario);
-  }
   renderEvaluatorEvidence(card.inputs, open, article, name);
   container.appendChild(article);
 }
@@ -529,7 +514,7 @@ function renderCard(
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function verdictPipClass(verdict: string | null): string {
-  if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE") {
+  if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE" || verdict === "NONE") {
     return "pip-" + verdict;
   }
   return "pip-UNKNOWN";
@@ -631,6 +616,55 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
 // sandboxed frame, with the generic display of the stored fields kept below it
 // as a closed "All stored fields" section. Otherwise the body is the generic
 // display.
+function renderEvaluatorOutputs(
+  run: any,
+  entry: any,
+  evaluatorId: unknown,
+  container: HTMLElement,
+): void {
+  if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") {
+    return;
+  }
+  const images: any[] = [];
+  for (const artifact of files.findArtifacts(run, { role: ROLE_EVALUATOR_OUTPUT })) {
+    if (artifact.producer !== evaluatorId) {
+      continue;
+    }
+    if (typeof artifact.media_type !== "string" || !artifact.media_type.startsWith("image/")) {
+      continue;
+    }
+    images.push(artifact);
+  }
+  if (images.length === 0) {
+    return;
+  }
+  const section = document.createElement("section");
+  section.className = "evaluator-outputs";
+  const heading = document.createElement("h4");
+  heading.textContent = "Outputs";
+  section.appendChild(heading);
+  for (const artifact of images) {
+    const figure = document.createElement("figure");
+    figure.className = "evaluator-output";
+    const img = document.createElement("img");
+    img.className = "evaluator-output-image";
+    img.src = files.artifactUrl(entry, artifact);
+    const title = typeof artifact.title === "string" ? artifact.title : "";
+    const description = typeof artifact.description === "string" ? artifact.description : "";
+    img.alt = title || artifact.path;
+    figure.appendChild(img);
+    const captionText = description || title;
+    if (captionText !== "") {
+      const caption = document.createElement("figcaption");
+      caption.className = "evaluator-output-description";
+      caption.textContent = captionText;
+      figure.appendChild(caption);
+    }
+    section.appendChild(figure);
+  }
+  container.appendChild(section);
+}
+
 async function fillEvaluatorPanel(
   entry: any,
   run: any,
@@ -657,11 +691,7 @@ async function fillEvaluatorPanel(
   generic.className = "eval-generic";
   let card: EvaluatorCard | null = null;
   let firstResult: unknown = null;
-  for (const id of evaluator.artifacts || []) {
-    const artifact = files.artifactById(run, id);
-    if (!artifact || artifact.role !== "evaluator-result") {
-      continue;
-    }
+  for (const artifact of files.evaluatorResults(run, evaluator.id)) {
     let result: unknown = null;
     let problem: string | null = null;
     try {
@@ -687,6 +717,7 @@ async function fillEvaluatorPanel(
     card = evaluatorCard(evaluator, null);
     renderCard(card, generic, open, name);
   }
+  renderEvaluatorOutputs(run, entry, evaluator.id, generic);
   const src = firstResult === null ? null : viewEntry(await loadViews(), evaluator.id);
   if (src === null) {
     body.appendChild(generic);
@@ -879,7 +910,7 @@ function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
       if (
         column.key === "status" &&
         value !== null &&
-        ["PASS", "FAIL", "INCONCLUSIVE"].includes(value)
+        ["PASS", "FAIL", "INCONCLUSIVE", "NONE"].includes(value)
       ) {
         cell.appendChild(badge(value));
       } else {
@@ -944,7 +975,7 @@ async function loadTrialsBlock(entry: any, run: any, artifact: any, namedElsewhe
   }
   // The Run details card writes the run's trial name. The block repeats it
   // only when the run itself stores no name.
-  const trialName = typeof artifact.trial === "string" && artifact.trial !== "" ? artifact.trial : null;
+  const trialName = runTrialName(run);
   if (section === null) {
     const block = document.createElement("section");
     block.className = "trials";
@@ -1075,67 +1106,6 @@ function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean, runName
   return section;
 }
 
-// The stored test-system status, as text. It is not a scenario verdict, so
-// it does not use the PASS, FAIL, or INCONCLUSIVE badge.
-function renderIntegrityTrials(rows: IntegrityTrialRow[]): HTMLElement {
-  const block = document.createElement("section");
-  block.className = "trials";
-  const title = document.createElement("h3");
-  title.className = "trials-status-heading";
-  title.textContent = "Test-system status";
-  block.appendChild(title);
-  addText(
-    block,
-    "trials-note",
-    "Stored on the evaluator result. These are the evaluator\u2019s own status entries, not extra trials of this run.",
-  );
-  const labels = ["Entry", "Test-system status"];
-  const table = document.createElement("table");
-  table.className = "trials-table";
-  const head = document.createElement("thead");
-  const headRow = document.createElement("tr");
-  for (const label of labels) {
-    const cell = document.createElement("th");
-    cell.scope = "col";
-    cell.textContent = label;
-    headRow.appendChild(cell);
-  }
-  head.appendChild(headRow);
-  table.appendChild(head);
-  const body = document.createElement("tbody");
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    const fields = [
-      { label: "Entry", value: row.id },
-      { label: "Test-system status", value: row.testSystemStatus },
-    ];
-    for (const field of fields) {
-      const cell = document.createElement("td");
-      cell.dataset.label = field.label;
-      cell.textContent = field.value === null ? "—" : field.value;
-      tr.appendChild(cell);
-    }
-    body.appendChild(tr);
-  }
-  table.appendChild(body);
-  block.appendChild(table);
-  return block;
-}
-
-// A result that fails to load stays off this list. The evaluator card already
-// reports that failure. A result with no integrity.trials list stays off too.
-async function loadIntegrityTrials(entry: any, artifact: any): Promise<IntegrityTrialRow[] | null> {
-  try {
-    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
-    return integrityTrials(await response.json());
-  } catch {
-    return null;
-  }
-}
-
 interface TrialsCards {
   details: HTMLElement[];
   trials: HTMLElement | null;
@@ -1146,9 +1116,9 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   const details: HTMLElement[] = [];
   const blocks: HTMLElement[] = [];
   const digests: { label: string; value: string }[] = [];
-  const hasFiles = observationRows(files.findArtifacts(run, { role: "observation" })).length > 0;
+  const hasFiles = observationRows(files.findArtifacts(run, { role: ROLE_OBSERVATION })).length > 0;
   const name = runTrialName(run);
-  for (const artifact of files.findArtifacts(run, { role: "evidence-manifest" })) {
+  for (const artifact of files.findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })) {
     const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
     if (loaded.card) {
       details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
@@ -1165,21 +1135,11 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   if (details.length === 0 && name !== null) {
     details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
   }
-  const integrity: HTMLElement[] = [];
-  for (const artifact of files.findArtifacts(run, { role: "evaluator-result" })) {
-    const rows = await loadIntegrityTrials(entry, artifact);
-    if (rows !== null && rows.length > 0) {
-      integrity.push(renderIntegrityTrials(rows));
-    }
-  }
-  if (blocks.length === 0 && integrity.length === 0) {
+  if (blocks.length === 0) {
     return { details: details, trials: null, digests: digests };
   }
   const section = sectionCard("Trials");
   for (const block of blocks) {
-    section.appendChild(block);
-  }
-  for (const block of integrity) {
     section.appendChild(block);
   }
   return { details: details, trials: section, digests: digests };
@@ -1449,6 +1409,14 @@ function expandForPrint(): void {
 
 window.addEventListener("beforeprint", expandForPrint);
 
+// The label rules, for the CI step that writes print/index.html in this page
+// (tools/printable/index-page.mjs), so that page uses the viewer's words.
+(window as unknown as { livingproofLabels: unknown }).livingproofLabels = Object.freeze({
+  scenarioLabel,
+  scenarioText,
+  runDates,
+});
+
 async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
     btn.removeAttribute("aria-current");
@@ -1586,11 +1554,7 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
     if (!evaluator) {
       continue;
     }
-    for (const artifactId of evaluator.artifacts || []) {
-      const artifact = files.artifactById(run, artifactId);
-      if (!artifact || artifact.role !== "evaluator-result") {
-        continue;
-      }
+    for (const artifact of files.evaluatorResults(run, evaluator.id)) {
       try {
         const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
         if (response.ok) {
@@ -1685,6 +1649,9 @@ function marksNode(run: HistoryRun, titles: Map<string, string>): HTMLSpanElemen
     return marks;
   }
   for (const mark of run.marks) {
+    if (mark.verdict === "NONE") {
+      continue;
+    }
     const title = titles.get(mark.id) || mark.id;
     marks.appendChild(historyMark(mark.verdict, title + ": " + (mark.verdict || "UNKNOWN")));
   }
@@ -1929,11 +1896,7 @@ async function storedFindings(entry: any, run: any): Promise<number | null> {
   }
   const loads: { findings: number; loaded: boolean }[] = [];
   for (const evaluator of run.evaluators || []) {
-    for (const artifactId of (evaluator && evaluator.artifacts) || []) {
-      const artifact = files.artifactById(run, artifactId);
-      if (!artifact || artifact.role !== "evaluator-result") {
-        continue;
-      }
+    for (const artifact of files.evaluatorResults(run, evaluator && evaluator.id)) {
       try {
         const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
         if (!response.ok) {

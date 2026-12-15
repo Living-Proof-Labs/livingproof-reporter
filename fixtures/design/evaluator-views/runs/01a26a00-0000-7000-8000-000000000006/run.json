@@ -17,94 +17,99 @@
   "evaluators": [
     {
       "id": "example-lantern-check",
+      "title": "Example Lantern Check",
       "version": "0.1.0",
       "grading": "none",
       "verdict": "INCONCLUSIVE",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-lantern-check/example-mcp-evaluator.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "example-path-check",
+      "title": "Example Path Check",
       "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-path-check/example-mcp-evaluator.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "ai-agent",
+      "title": "AI Agent",
       "version": "0.1.0",
       "grading": "none",
       "verdict": "INCONCLUSIVE",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/ai-agent/example-mcp-evaluator.json",
-        "evaluators/ai-agent/output/review-instructions-v2.md"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     }
   ],
   "artifacts": [
     {
-      "id": "trials/example-mcp-evaluator/evidence-manifest/manifest.json",
-      "role": "evidence-manifest",
-      "trial": "example-mcp-evaluator",
-      "path": "trials/example-mcp-evaluator/evidence-manifest/manifest.json",
+      "path": "evidence-manifest/manifest.json",
       "sha256": "09abf95ce4d0c953f1a80fe855c762a9f61f0e9d06ca2e6ccb749ea41d8f1fb7",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 544,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
     },
     {
-      "id": "examples/example-g1-hallway.mcap",
-      "role": "x-borrowed-robot-observations",
       "path": "examples/example-g1-hallway.mcap",
       "sha256": "7c32e85d5020a0c16ab70c6e8a551bc35ac7c8e1c9b9b3b3caf8442b38a3eca6",
-      "media_type": "application/x-mcap"
+      "media_type": "application/x-mcap",
+      "size_bytes": 199245,
+      "title": "Example g1 hallway",
+      "description": "Example data \u2014 fictional runs for design. Borrowed example media for the AI Agent review.",
+      "role": "x-borrowed-robot-observations",
+      "producer": "verifier"
     },
     {
-      "id": "examples/example-g1-hallway.mp4",
-      "role": "x-borrowed-screencast",
       "path": "examples/example-g1-hallway.mp4",
       "sha256": "fbe2f320810b5b0bc116a99b5e3edbf63f6d6a83a5d359c2eee0a6d98cb2c037",
-      "media_type": "video/mp4"
+      "media_type": "video/mp4",
+      "size_bytes": 609988,
+      "title": "Example g1 hallway",
+      "description": "Example data \u2014 fictional runs for design. Borrowed example media for the AI Agent review.",
+      "role": "x-borrowed-screencast",
+      "producer": "verifier"
     },
     {
-      "id": "evaluators/example-lantern-check/example-mcp-evaluator.json",
-      "role": "evaluator-result",
-      "evaluator": "example-lantern-check",
-      "trial": "example-mcp-evaluator",
-      "path": "evaluators/example-lantern-check/example-mcp-evaluator.json",
+      "path": "evaluators/example-lantern-check/result.json",
       "sha256": "35c7928f1d1773b5af9b14486a75a45d987cc42e4f0adea92d0a826e89c559d6",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 2056,
+      "title": "Example Lantern Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Lantern Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-path-check/example-mcp-evaluator.json",
-      "role": "evaluator-result",
-      "evaluator": "example-path-check",
-      "trial": "example-mcp-evaluator",
-      "path": "evaluators/example-path-check/example-mcp-evaluator.json",
+      "path": "evaluators/example-path-check/result.json",
       "sha256": "52e5d93fd1d3402f853520e6c016cb9f4f0f4d1df70137a06b80966ddeebc192",
-      "media_type": "application/json"
-    },
-    {
-      "id": "evaluators/ai-agent/example-mcp-evaluator.json",
+      "media_type": "application/json",
+      "size_bytes": 2127,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
       "role": "evaluator-result",
-      "evaluator": "ai-agent",
-      "trial": "example-mcp-evaluator",
-      "path": "evaluators/ai-agent/example-mcp-evaluator.json",
-      "sha256": "373a5fa75605bbd13298cd54d918b9b95c0741c6bf0376a7cc2fbbe7344f6a46",
-      "media_type": "application/json"
+      "producer": "example-path-check"
     },
     {
-      "id": "evaluators/ai-agent/output/review-instructions-v2.md",
-      "role": "evaluator-output",
-      "evaluator": "ai-agent",
-      "trial": "example-mcp-evaluator",
+      "path": "evaluators/ai-agent/result.json",
+      "sha256": "373a5fa75605bbd13298cd54d918b9b95c0741c6bf0376a7cc2fbbe7344f6a46",
+      "media_type": "application/json",
+      "size_bytes": 672,
+      "title": "AI Agent result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from AI Agent, as JSON.",
+      "role": "evaluator-result",
+      "producer": "ai-agent"
+    },
+    {
       "path": "evaluators/ai-agent/output/review-instructions-v2.md",
       "sha256": "da11326f9e294d06129378d3dd830317cd2381a74394423f77d6fec3e6f4f4d4",
-      "media_type": "text/markdown"
+      "media_type": "text/markdown",
+      "size_bytes": 5597,
+      "title": "Review guide",
+      "description": "Example data \u2014 fictional runs for design. Review guide for the AI Agent evaluator.",
+      "role": "evaluator-output",
+      "producer": "ai-agent"
     }
   ]
 }

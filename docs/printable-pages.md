@@ -30,6 +30,38 @@ the layout, so the printable page and the interactive page stay in step.
 - **Evaluator views:** views run in sandboxed frames, so nothing they draw
   reaches the saved page. In their place the page shows one line, then the
   evaluator's stored fields as text.
+- **Binary files:** a file a reader cannot open in the page gets a short
+  plain-text hint after its path, saying what it is and how to read it. The
+  hints come from a small table in `tools/printable/formats.mjs`, keyed by file
+  extension with the stored media type as a fallback. It covers MCAP ("MCAP
+  robot recording, readable with the mcap Python package"), MP4 and WebM.
+  Nothing in it is specific to an evaluator.
+
+## Finding the printable pages without JavaScript
+
+`<report>/print/index.html` lists every run that has a printable page, with
+no scripts. Runs are grouped by scenario, in the viewer's words, newest first.
+Each reads "Run on 11 Dec", with the time added when two runs of a scenario
+share a day, followed by the verdict as stored. Dates and times are in UTC.
+Each entry links to that run's page. The list shows no ids or digests.
+
+The step also adds two things to the report's own `index.html`, in plain HTML,
+so a plain fetch of the report finds the printable version without running
+JavaScript:
+
+- a small "Printable version for reading without JavaScript" link under the
+  header text;
+- a `link` element in the head with `rel="alternate"` and `type="text/html"`,
+  pointing at `print/`.
+
+The step adds both only after `print/index.html` is written. A report
+assembled without the step has neither, never a link that leads nowhere.
+Running the step again replaces them rather than adding more.
+
+The report's `index.html`, `print/index.html` and every run page carry the
+same small "reading this report" nav. Its links are defined in one place,
+`tools/printable/readers.mjs`; a link added to `SHARED` there appears on every
+kind of page.
 
 The interactive run page shows a **Printable version** link in its Summary,
 and each History row shows **Printable**. The viewer shows those links only
@@ -48,8 +80,9 @@ tools/printable/prerender.sh <assembled report dir> [<report dir> ...]
 
 The step serves the report on loopback and loads each run in headless Chrome
 over the DevTools protocol. It saves the drawn page, removes scripts and
-controls, and rewrites links so they work from `print/<run-id>/`. Last, it
-writes `print/index.json`. It needs:
+controls, and rewrites links so they work from `print/<run-id>/`. Then it
+writes `print/index.json` and `print/index.html`, and last it adds the
+printable link to the report's `index.html`. It needs:
 
 - Node 20 or later, with no npm packages;
 - Google Chrome or Chromium.
@@ -82,8 +115,9 @@ A page is saved only when every data read the viewer made for it succeeded:
 `index.json`, the run's files, `evaluators/views.json` and the evaluator
 results. A read that fails counts as a failed attempt, even when the viewer
 carries on and draws a page without it. That covers a dropped connection, an
-error status for a file the report has, or a "Failed to fetch" the viewer
-shows. A 404 for a file the report does not have, such as
+error status for a file the report has, or a "Failed to fetch" error the
+viewer shows in its own error messages. Stored evidence that quotes such a
+message, for example in a finding, is page content and does not count. A 404 for a file the report does not have, such as
 `evaluators/views.json` in a report without views, is not a failure. A failed
 attempt is retried twice. If the reads still fail, the run gets no page and is
 left out of `print/index.json`, with a warning on stderr. In CI (`CI=true`)
@@ -127,4 +161,5 @@ links, pass `--site-url <published report URL>` to `prerender.mjs`.
   page, but the printable page changes only when the step runs again.
 - On screen the printable page uses print-sized text, so it reads smaller
   than the live page.
-- Compare and History pages have no printable version yet.
+- Compare and History pages have no printable version yet;
+  `print/index.html` lists the runs instead.

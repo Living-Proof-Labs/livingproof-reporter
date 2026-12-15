@@ -64,7 +64,7 @@ def _results_with_a_trial_record(dest: Path) -> Path:
     results = dest / "history-example"
     shutil.copytree(HISTORY, results)
     run_dir = results / "runs" / RUN_ID
-    manifest_rel = f"trials/{TWENTY}/evidence-manifest/manifest.json"
+    manifest_rel = "evidence-manifest/manifest.json"
     manifest = run_dir / manifest_rel
     record = json.loads(manifest.read_text(encoding="utf-8"))
     record["trial"] = {"name": TWENTY, "path": TRIAL_PATH, "outcome": "time_limit"}
@@ -74,6 +74,7 @@ def _results_with_a_trial_record(dest: Path) -> Path:
     for artifact in run["artifacts"]:
         if artifact["path"] == manifest_rel:
             artifact["sha256"] = _sha256(manifest)
+            artifact["size_bytes"] = manifest.stat().st_size
     run_json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     _give_one_run_a_name_of_its_own(results)
     _give_a_run_the_same_day(results)
@@ -188,7 +189,7 @@ def rendered(tmp_path_factory) -> dict:
 def test_history_page_renders_every_run_with_its_breadcrumb(rendered):
     history = rendered["history"]
     assert history["title"] == "Run history"
-    assert history["crumbs"][-1] == {"text": "Run history", "href": None, "current": "page"}
+    assert history["crumbs"] == []
     assert history["rows"] == 24
     assert history["count"] == "24 runs"
     # The three example trial names, and the one renamed to stand alone.
@@ -239,10 +240,7 @@ def test_find_a_run_also_matches_the_scenario_in_words(rendered):
 def test_compare_route_renders_the_compare_view(rendered):
     compare = rendered["compare"]
     assert compare["title"] == "Compare runs"
-    texts = [crumb["text"] for crumb in compare["crumbs"]]
-    assert texts[-2:] == ["Run history", "Compare"]
-    assert compare["crumbs"][-2]["href"] == "#history"
-    assert compare["crumbs"][-1]["current"] == "page"
+    assert compare["crumbs"] == []
     assert compare["name"] == SCENARIO_TWENTY
     assert compare["nameTitle"] == TWENTY
     assert compare["rows"] == 10
@@ -577,7 +575,7 @@ def test_similar_runs_links_the_previous_run_and_the_sibling_run(rendered):
 
 
 def test_an_evaluator_input_links_to_the_runs_own_copy_only_when_the_digest_matches(rendered):
-    manifest = "trials/unitree-g1-stock-mujoco-hallway/evidence-manifest/manifest.json"
+    manifest = "evidence-manifest/manifest.json"
     quiet = rendered["run"]["quietEvidence"]
     assert quiet["notes"] == ["Evaluators"]
     (item,) = quiet["items"]

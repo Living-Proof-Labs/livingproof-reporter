@@ -1,0 +1,22 @@
+{
+  "runs": [
+    {
+      "id": "01a1ce2b-1b70-7000-8000-000000000001",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-11-12T05:11:34Z",
+      "manifest": "runs/01a1ce2b-1b70-7000-8000-000000000001/run.json"
+    },
+    {
+      "id": "01a27235-4a0f-7556-809c-1724fec4a7ab",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-12-14T01:40:24Z",
+      "manifest": "runs/01a27235-4a0f-7556-809c-1724fec4a7ab/run.json"
+    }
+  ]
+}

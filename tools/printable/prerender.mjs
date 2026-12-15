@@ -2,8 +2,12 @@
 // Writes print/<run-id>/index.html for every run of an assembled report by
 // prerendering the live viewer in headless Chrome with print media emulated,
 // then saving the drawn DOM without scripts. One layout source: the viewer's
-// own code and style.css draw the page. Last, print/index.json lists the runs
-// that have a page; the viewer shows its Printable links only for those.
+// own code and style.css draw the page. Then print/index.json lists the runs
+// that have a page (the viewer shows its Printable links only for those), and
+// print/index.html lists them for readers without JavaScript. Last, the
+// report's own index.html gets a plain link to print/ and a rel=alternate,
+// so a no-JavaScript fetch of the report finds the printable version; they
+// are written only after the pages they point at exist.
 //
 // A CI step, not part of `livingproof-reporter assemble`. It needs Node 22+
 // (or Node 20 with --experimental-websocket) and Chrome or Chromium; no npm
@@ -28,6 +32,9 @@ import { extname, normalize, resolve, sep } from "node:path";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { openChrome } from "./cdp.mjs";
+import { FORMAT_HINTS } from "./formats.mjs";
+import { buildIndex } from "./index-page.mjs";
+import { alternateLink, pageDir as readerDir, readerLinks, relativeTo } from "./readers.mjs";
 import { snapshot } from "./snapshot.mjs";
 
 const { values } = parseArgs({
@@ -193,7 +200,7 @@ try {
     // which any data read failed is retried the same way, even when the viewer
     // drew the run anyway; after the third it is left out (see below).
     const id = JSON.stringify(entry.id);
-    const viewerSawFailedRead = `/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/.test(document.body.textContent)`;
+    const viewerSawFailedRead = `(${viewerFetchError})() !== ""`;
     const ready = `document.documentElement.dataset.runReady === ${id} || document.documentElement.dataset.runFailed === ${id}`;
     let unread = [];
     let readFailures = 0;
@@ -221,9 +228,10 @@ try {
         }
         await settle();
         // Chrome does not always report a failed fetch over the protocol; the
-        // viewer's own "Failed to fetch" message counts too.
+        // viewer's own "Failed to fetch" message, in its error elements only,
+        // counts too (see viewerFetchError).
         if (!failedReads.length && (await chrome.evaluate(viewerSawFailedRead))) {
-          failedReads.push("a read the viewer reported as failed: " + (await chrome.evaluate(`(document.body.textContent.match(/(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch/) || [""])[0]`)).trim().slice(0, 200));
+          failedReads.push("a read the viewer reported as failed: " + (await chrome.evaluate(`(${viewerFetchError})()`)).slice(0, 200));
         }
         // Any failed data read is retried like a stall: the viewer survives
         // some (a view list, an evaluator result) and would draw an
@@ -261,10 +269,19 @@ try {
       skipped.push(entry.id);
       continue;
     }
-    const html = await chrome.evaluate(`(${snapshot.toString()})(${JSON.stringify(entry.id)}, ${JSON.stringify(entry.manifest)}, ${JSON.stringify(siteUrl)})`);
+    const options = {
+      dir: readerDir("run", entry.id),
+      runId: entry.id,
+      manifest: entry.manifest,
+      siteBase: siteUrl,
+      nav: readerLinks("run", entry.id),
+      hints: FORMAT_HINTS,
+      title: "",
+    };
+    const html = await chrome.evaluate(`(${snapshot.toString()})(${JSON.stringify(options)})`);
     const dir = pageDir(entry.id);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "index.html"), html.replaceAll(base, "../../"));
+    writeFileSync(join(dir, "index.html"), html.replaceAll(base, relativeTo(options.dir, "")));
     times.push(performance.now() - t);
   }
   // The list goes last, so a report never lists a page that was not written.
@@ -273,6 +290,49 @@ try {
   for (const id of skipped) listed.delete(id);
   mkdirSync(printRoot, { recursive: true });
   writeFileSync(join(values.report, "print", "index.json"), JSON.stringify({ format: "livingproof-printable-index/1", runs: [...listed].sort() }, null, 2) + "\n");
+
+  // print/index.html, drawn in the viewer page so it uses the viewer's labels.
+  const reportIndex = join(values.report, "index.html");
+  const listedRuns = index.runs.filter((run) => listed.has(run.id));
+  if (listedRuns.length) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        inflight.clear();
+        failedReads.length = 0;
+        scriptRequests.clear();
+        failedScripts.length = 0;
+        await chrome.goto(base + "index.html?print=" + (++loads));
+        if (failedScripts.length) throw new Error("the page's own scripts did not load: " + failedScripts.join(", "));
+        await chrome.waitFor("document.readyState === 'complete' && window.livingproofLabels !== undefined", 10000);
+        await settle();
+        // Like a run page: a failed read is a failed attempt, and a load
+        // that still fails after three tries fails the step (no link to
+        // print/ is added).
+        if (failedReads.length) throw new Error("a data read failed: " + failedReads.join(", "));
+        break;
+      } catch (error) {
+        process.stderr.write(`prerender: print/index.html attempt ${attempt}: ${error.message}\n`);
+        if (attempt >= 3) throw error;
+      }
+    }
+    await chrome.evaluate(`(${buildIndex.toString()})(${JSON.stringify(listedRuns)})`);
+    const reportTitle = await chrome.evaluate(`document.title`);
+    const options = {
+      dir: readerDir("index"),
+      runId: "",
+      manifest: "",
+      siteBase: siteUrl,
+      nav: readerLinks("index"),
+      hints: FORMAT_HINTS,
+      title: "Printable run pages \u00b7 " + reportTitle.replace(/ \u00b7 Living Proof Labs$/, ""),
+    };
+    const html = await chrome.evaluate(`(${snapshot.toString()})(${JSON.stringify(options)})`);
+    writeFileSync(join(printRoot, "index.html"), html.replaceAll(base, relativeTo(options.dir, "")));
+    // Only now, with print/ in place, does the report link to it.
+    writeFileSync(reportIndex, withReaderLinks(readFileSync(reportIndex, "utf8")));
+  } else {
+    writeFileSync(reportIndex, withoutReaderLinks(readFileSync(reportIndex, "utf8")));
+  }
   const sorted = [...times].sort((a, b) => a - b);
   process.stdout.write(JSON.stringify({
     runs: entries.length - skipped.length,
@@ -297,6 +357,42 @@ function readListed() {
   } catch {
     return [];
   }
+}
+
+// What the step wrote into the report's index.html before, if anything.
+function withoutReaderLinks(html) {
+  return html
+    .replace(/\s*<link\b[^>]*\bdata-printable-step\b[^>]*>/g, "")
+    .replace(/\s*<nav\b[^>]*\bdata-printable-step\b[^>]*>[\s\S]*?<\/nav>/g, "");
+}
+
+// The report's index.html with a rel=alternate in its head and the reader
+// links after the header subtitle: plain HTML, seen without JavaScript.
+function withReaderLinks(html) {
+  let out = withoutReaderLinks(html);
+  if (!out.includes("</head>")) throw new Error("index.html has no </head>");
+  out = out.replace("</head>", "  " + alternateLink() + "\n</head>");
+  const subtitle = /<p class="subtitle">[\s\S]*?<\/p>/.exec(out);
+  if (!subtitle) throw new Error("index.html has no header subtitle to put the reader links after");
+  const at = subtitle.index + subtitle[0].length;
+  return out.slice(0, at) + "\n      " + readerLinks("report") + out.slice(at);
+}
+
+// Runs in the page: the viewer's own "Failed to fetch" message, or "". Only
+// the elements the viewer writes its errors into are read, and each must hold
+// the whole message, so stored evidence that quotes such a message (a finding,
+// a fact, a file) never counts as a failed read.
+//   #runs-status                 "Cannot load index.json: …"
+//   #run-detail > p.card-note    "Failed to load run: …"
+//   .evaluator-error             "Could not load the evaluator result: …",
+//                                "Could not load the evidence manifest: …"
+function viewerFetchError() {
+  const message = /^(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch$/;
+  for (const el of document.querySelectorAll("#runs-status, #run-detail > p.card-note, .evaluator-error")) {
+    const text = (el.textContent || "").trim();
+    if (message.test(text)) return text;
+  }
+  return "";
 }
 
 // Whether a URL the viewer read names a file in the report on disk.

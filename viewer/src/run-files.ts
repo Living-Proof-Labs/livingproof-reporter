@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure helpers that resolve a run's files from its run.json `artifacts`.
 // The viewer never guesses paths: it lists runs from the index `manifest` entries and
-// finds files by role, evaluator and trial. No DOM access, so the built file also runs under Node.
+// finds files by role and producer. No DOM access, so the built file also runs under Node.
+import type { ArtifactRole } from "./roles.ts";
 
 export function listEntries(index: any): any[] {
   const runs = index && Array.isArray(index.runs) ? index.runs : [];
@@ -39,24 +40,34 @@ export function manifestUrl(entry: any): string {
   return encodePath(safeRelative(entry.manifest));
 }
 
-export function findArtifacts(run: any, query?: any): any[] {
-  const wanted = query || {};
+export interface ArtifactQuery {
+  role?: ArtifactRole;
+  producer?: unknown;
+}
+
+export function findArtifacts(run: any, query?: ArtifactQuery): any[] {
+  const wanted: ArtifactQuery = query || {};
   const artifacts = run && Array.isArray(run.artifacts) ? run.artifacts : [];
   return artifacts.filter(function (artifact: any) {
     return (
       (wanted.role === undefined || artifact.role === wanted.role) &&
-      (wanted.evaluator === undefined || artifact.evaluator === wanted.evaluator) &&
-      (wanted.trial === undefined || artifact.trial === wanted.trial)
+      (wanted.producer === undefined || artifact.producer === wanted.producer)
     );
   });
 }
 
-export function artifactById(run: any, id: any): any {
-  return (
-    findArtifacts(run).find(function (artifact: any) {
-      return artifact.id === id;
-    }) || null
-  );
+// The evaluator that produced a file, or null for the verifier's own files.
+export function artifactEvaluator(artifact: any): string | null {
+  const producer = artifact ? artifact.producer : undefined;
+  return typeof producer === "string" && producer !== "" && producer !== "verifier" ? producer : null;
+}
+
+// An evaluator's stored results: the evaluator-result files it produced.
+export function evaluatorResults(run: any, evaluatorId: unknown): any[] {
+  if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") {
+    return [];
+  }
+  return findArtifacts(run, { role: "evaluator-result", producer: evaluatorId });
 }
 
 // URL of an artifact: the folder of its run.json plus the artifact's own relative path.
@@ -92,7 +103,8 @@ export interface RunFiles {
   entryProblem: typeof entryProblem;
   manifestUrl: typeof manifestUrl;
   findArtifacts: typeof findArtifacts;
-  artifactById: typeof artifactById;
+  artifactEvaluator: typeof artifactEvaluator;
+  evaluatorResults: typeof evaluatorResults;
   artifactUrl: typeof artifactUrl;
   formatProblem: typeof formatProblem;
 }

@@ -1,0 +1,101 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a27235-4a0f-7556-809c-1724fec4a7ab",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway"
+  },
+  "scenario": {
+    "id": "walk-hallway",
+    "version": "0.2.0",
+    "sha256": "8df74d25bc723a54dba7931c14e011649d01c403b975a3b70c2e5c43b9dc1d10"
+  },
+  "world": {
+    "id": "hallway-open",
+    "version": "0.2.0",
+    "sha256": "fe8c81dc891c91f5793529eccd4604e18dc3fdd817293416287e133bb8a7db61"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-14T01:40:24Z",
+  "provenance": {
+    "verifier_version": "18.0.0",
+    "config_ref": "verifier.json",
+    "config_sha256": "ebbef126b39534a33d809b6f5a9a5dcb1139f06d9f20c3d15ec01c3bef8439c3",
+    "commit": "c7d92a44fc2d7e9e9913098d0ed1cb40ad7fd465",
+    "completed_at": "2026-12-14T01:40:25Z",
+    "ci_run_url": "https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/49193088046",
+    "image": {
+      "version": "16.0.0"
+    },
+    "robot": {
+      "name": "g1"
+    },
+    "simulator": {
+      "name": "mujoco",
+      "distribution": "livingproof-sim-mujoco",
+      "version": "9.2.1",
+      "entry_point": "livingproof_sim_mujoco.simulator:MujocoSimulator"
+    }
+  },
+  "evaluators": [
+    {
+      "id": "livingproof-scenario",
+      "title": "Scenario",
+      "version": "2.1.0",
+      "grading": "robot",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/1.1.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "f2f1440789a0b8948ee233abdacc5ef9b21f8b8dabfac6997e99adce9bc4bc29",
+      "media_type": "application/json",
+      "size_bytes": 850,
+      "title": "Evidence manifest",
+      "description": "Saved evidence manifest for Unitree G1 hallway simulation run 49193088046 (walk-hallway@0.2.0 in hallway-open 0.2.0).",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "sha256": "0860b318c5903d7acc0e5229b79251976a21038473269240ddc8cfd71bd91c18",
+      "media_type": "application/json",
+      "size_bytes": 1485648,
+      "title": "Trial observation record",
+      "description": "Saved trial observations for unitree-g1-stock-mujoco-hallway (run 49193088046).",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/result.json",
+      "sha256": "badb79eb0b4d6af1114e30fb5a184b4073e122b0fb0146c8841f24ad975c133d",
+      "media_type": "application/json",
+      "size_bytes": 3933,
+      "title": "Scenario result",
+      "description": "Evaluated result written by livingproof-evaluator-scenario 2.1.0.",
+      "role": "evaluator-result",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/thresholds/thresholds.json",
+      "sha256": "60f0bbfba6864cce0b387dd9143c502b5751416984f3e4e94d2912cfe75e657f",
+      "media_type": "application/json",
+      "size_bytes": 181,
+      "title": "Scenario thresholds",
+      "description": "Canonical parameter thresholds graded by livingproof-evaluator-scenario 2.1.0.",
+      "role": "thresholds",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/output/path-map.svg",
+      "sha256": "08ee897d56e92160d9017be65accf0fa9790e42a174010e0862e5e6221d7d56d",
+      "media_type": "image/svg+xml",
+      "size_bytes": 7620,
+      "title": "Path over the open hallway",
+      "description": "Top-down path from (0.00, 0.00) m to (3.01, -0.08) m over 5.32 s; Crossed exit (5.32 s). All 4 scenario checks passed.",
+      "role": "evaluator-output",
+      "producer": "livingproof-scenario"
+    }
+  ]
+}

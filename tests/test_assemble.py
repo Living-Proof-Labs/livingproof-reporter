@@ -30,7 +30,7 @@ from livingproof_results import (
 from livingproof_results import store as results_store
 
 from livingproof_reporter import assemble as assemble_module
-from livingproof_reporter.assemble import assemble
+from livingproof_reporter.assemble import AssembleError, assemble
 from livingproof_reporter.cli import report
 from livingproof_reporter.server import create_server
 from livingproof_reporter.viewer import VIEWER_FILES, read_static_file
@@ -950,3 +950,19 @@ def test_viewer_probe_loads_the_golden_run_from_the_shipped_schema(tmp_path, nod
     (record,) = [item for item in records if item["id"] == GOLDEN_RUN_ID]
     assert record["formatProblem"] is None
     assert record["results"]
+
+
+@pytest.mark.parametrize("role", ["trial", "image", "log"])
+def test_a_run_with_an_unnamed_role_is_refused(role, tmp_path):
+    # results 3 closes the run.json role list. One run with a role that is neither
+    # named nor x- prefixed makes assemble refuse the whole folder, before any output.
+    folder = copy_golden(tmp_path / "results")
+    (manifest,) = folder.glob(f"runs/{GOLDEN_RUN_ID}/run.json")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["artifacts"][0]["role"] = role
+    manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    out = tmp_path / "out"
+    with pytest.raises(AssembleError) as caught:
+        assemble(folder, out)
+    assert any("artifacts/0/role" in problem for problem in caught.value.problems)
+    assert not out.exists()

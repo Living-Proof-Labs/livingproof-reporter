@@ -194,6 +194,10 @@ const lanternState = `(() => {
     fieldsCard: fields === null ? false : fields.querySelector(".evaluator-card") !== null,
     genericCard: body.querySelector(".evaluator-card") !== null,
     genericText: (body.querySelector(".evaluator-card")?.textContent ?? "").length,
+    genericOutputs: [...body.querySelectorAll(".eval-generic .evaluator-output-image")].map((img) => ({
+      alt: img.getAttribute("alt"),
+      description: img.parentElement?.querySelector(".evaluator-output-description")?.textContent ?? null,
+    })),
     note: body.querySelector(".eval-view-note")?.textContent ?? null,
     otherFrame: otherBody.querySelector("iframe") !== null,
     otherCard: otherBody.querySelector(".evaluator-card") !== null,

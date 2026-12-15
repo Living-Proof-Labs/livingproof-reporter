@@ -243,9 +243,7 @@ def test_serve_never_serves_a_view_from_the_results_folder(tmp_path, monkeypatch
             assert _get(base, path)[0] == 404, path
         # Everything else in the results folder is served as before.
         assert _get(base, "index.json")[0] == 200
-        assert (
-            _get(base, f"runs/{REPLAY}/evaluators/{LANTERN}/example-lantern-replay.json")[0] == 200
-        )
+        assert _get(base, f"runs/{REPLAY}/evaluators/{LANTERN}/result.json")[0] == 200
     finally:
         server.shutdown()
         server.server_close()
@@ -592,6 +590,9 @@ def test_the_media_view_shows_images_and_a_clip_from_output_files(shown):
     assert abs(inside["video"]["duration"] - 3) < 0.5
     assert "/evaluators/example-lantern-check/output/clip.webm" in inside["video"]["src"]
     assert all("Made-up" in caption for caption in inside["captions"])
+    outputs = shown["media"]["opened"]["genericOutputs"]
+    assert len(outputs) == 3
+    assert all(item["alt"] and item["description"] for item in outputs)
 
 
 def test_without_views_the_generic_display_shows(shown):
@@ -644,11 +645,28 @@ def test_the_frame_address_comes_from_the_id_not_a_stored_path():
 
 def test_a_view_may_read_its_own_files_and_its_inputs_only():
     artifacts = [
-        {"path": "a/result.json", "evaluator": LANTERN, "role": "evaluator-result", "sha256": "1"},
-        {"path": "a/output/x.png", "evaluator": LANTERN, "role": "evaluator-output"},
-        {"path": "m/manifest.json", "role": "evidence-manifest", "sha256": "2"},
-        {"path": "b/other.json", "evaluator": "example-path-check", "sha256": "3"},
-        {"path": "o/observations.mcap", "role": "observation", "sha256": "4"},
+        {
+            "path": "a/result.json",
+            "producer": LANTERN,
+            "role": "evaluator-result",
+            "sha256": "1",
+            "title": "Result document",
+            "description": "Plain text summary of result.",
+        },
+        {"path": "a/output/x.png", "producer": LANTERN, "role": "evaluator-output"},
+        {
+            "path": "m/manifest.json",
+            "producer": "verifier",
+            "role": "evidence-manifest",
+            "sha256": "2",
+        },
+        {"path": "b/other.json", "producer": "example-path-check", "sha256": "3"},
+        {
+            "path": "o/observations.mcap",
+            "producer": "verifier",
+            "role": "observation",
+            "sha256": "4",
+        },
     ]
     files = _helpers(
         {
@@ -663,6 +681,10 @@ def test_a_view_may_read_its_own_files_and_its_inputs_only():
         "m/manifest.json",
     ]
     assert files[0]["url"] == "u:a/result.json"
+    assert files[0]["title"] == "Result document"
+    assert files[0]["description"] == "Plain text summary of result."
+    assert files[1]["title"] is None
+    assert files[1]["description"] is None
 
 
 def test_frame_heights_are_clamped_and_messages_need_the_protocol():

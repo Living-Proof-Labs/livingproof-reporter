@@ -17,87 +17,91 @@
   "evaluators": [
     {
       "id": "example-lantern-check",
+      "title": "Example Lantern Check",
       "version": "0.1.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-lantern-check/example-lantern-media.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     },
     {
       "id": "example-path-check",
+      "title": "Example Path Check",
       "version": "0.3.0",
       "grading": "none",
       "verdict": "PASS",
-      "result_format": "livingproof-evaluator-result/2.0.0",
-      "artifacts": [
-        "evaluators/example-path-check/example-lantern-media.json"
-      ]
+      "result_format": "livingproof-evaluator-result/2.0.0"
     }
   ],
   "artifacts": [
     {
-      "id": "trials/example-lantern-media/evidence-manifest/manifest.json",
-      "role": "evidence-manifest",
-      "trial": "example-lantern-media",
-      "path": "trials/example-lantern-media/evidence-manifest/manifest.json",
+      "path": "evidence-manifest/manifest.json",
       "sha256": "2b0187926be446594044e9a80c233b64dd5998eb5b96d8e48bdaea0077cb2882",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 126,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
     },
     {
-      "id": "evaluators/example-lantern-check/output/frame-1.png",
-      "role": "evaluator-output",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-media",
       "path": "evaluators/example-lantern-check/output/frame-1.png",
       "sha256": "ff6d860027d0b353a6b407a273984248a13e50066a5637ae828e0bf242e4ff40",
-      "media_type": "image/png"
+      "media_type": "image/png",
+      "size_bytes": 6674,
+      "title": "Frame 1",
+      "description": "Example data \u2014 fictional runs for design. A made-up output file from Example Lantern Check.",
+      "role": "evaluator-output",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-lantern-check/output/frame-2.png",
-      "role": "evaluator-output",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-media",
       "path": "evaluators/example-lantern-check/output/frame-2.png",
       "sha256": "4726194778b34d6bffaea3580cda198fc918bf656aeb5ab4d9c60745a88a4420",
-      "media_type": "image/png"
+      "media_type": "image/png",
+      "size_bytes": 6848,
+      "title": "Frame 2",
+      "description": "Example data \u2014 fictional runs for design. A made-up output file from Example Lantern Check.",
+      "role": "evaluator-output",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-lantern-check/output/frame-3.png",
-      "role": "evaluator-output",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-media",
       "path": "evaluators/example-lantern-check/output/frame-3.png",
       "sha256": "4a8f13ba5f6ac671cebd3e078592f02b7031068eca1049dc82d1d2869b600cfc",
-      "media_type": "image/png"
+      "media_type": "image/png",
+      "size_bytes": 6874,
+      "title": "Frame 3",
+      "description": "Example data \u2014 fictional runs for design. A made-up output file from Example Lantern Check.",
+      "role": "evaluator-output",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-lantern-check/output/clip.webm",
-      "role": "evaluator-output",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-media",
       "path": "evaluators/example-lantern-check/output/clip.webm",
       "sha256": "26b0380ffe77c4cefdcf34a1247dd5d6449581d8a3e4dabc3c2fcfbfa4ddeb0e",
-      "media_type": "video/webm"
+      "media_type": "video/webm",
+      "size_bytes": 6083,
+      "title": "Clip",
+      "description": "Example data \u2014 fictional runs for design. A made-up output file from Example Lantern Check.",
+      "role": "evaluator-output",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-lantern-check/example-lantern-media.json",
-      "role": "evaluator-result",
-      "evaluator": "example-lantern-check",
-      "trial": "example-lantern-media",
-      "path": "evaluators/example-lantern-check/example-lantern-media.json",
+      "path": "evaluators/example-lantern-check/result.json",
       "sha256": "24f16ff37c9d2b44d2fc937cca2cd3348e45945cdd0f7eabb70d4032bdc32b80",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 2230,
+      "title": "Example Lantern Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Lantern Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-lantern-check"
     },
     {
-      "id": "evaluators/example-path-check/example-lantern-media.json",
-      "role": "evaluator-result",
-      "evaluator": "example-path-check",
-      "trial": "example-lantern-media",
-      "path": "evaluators/example-path-check/example-lantern-media.json",
+      "path": "evaluators/example-path-check/result.json",
       "sha256": "4a752eb9bd9682807cf4c081f25f75df24cf37e263e374e9021b4247ce9f2deb",
-      "media_type": "application/json"
+      "media_type": "application/json",
+      "size_bytes": 2127,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-path-check"
     }
   ]
 }

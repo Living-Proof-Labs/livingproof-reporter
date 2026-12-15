@@ -20,13 +20,12 @@ G1 = (
     / "run.json"
 )
 G1_MANIFEST = "runs/01a25f2c-0fd3-7286-9922-c10e236e02be/run.json"
-G1_MCAP = "trials/unitree-g1-stock-mujoco-hallway/observation/observations.mcap"
+G1_MCAP = "observation/observations.mcap"
 G1_DIGEST = "cedcc48bd89ea530c39762248dab5c204878b00b77db0141771e1b11bd5cff5a"
 LOCAL = ROOT / "fixtures" / "local" / "runs" / "01a24dff-cd13-73cb-8d89-83c148deaabc" / "run.json"
-SYSTEM_TRIAL = "livingproof-integration-fixture"
 SYSTEM_FILES = (
-    f"trials/{SYSTEM_TRIAL}/observation/observations.mcap",
-    f"trials/{SYSTEM_TRIAL}/observation/sim-observations.mcap",
+    "observation/observations.mcap",
+    "observation/sim-observations.mcap",
 )
 
 pytestmark = pytest.mark.usefixtures("node")
@@ -56,7 +55,6 @@ def test_g1_hallway_links_the_stored_observation():
     assert view["rows"] == [
         {
             "path": G1_MCAP,
-            "trial": "unitree-g1-stock-mujoco-hallway",
             "mediaType": "application/x-mcap",
             "digest": G1_DIGEST,
         }
@@ -80,7 +78,6 @@ def test_system_test_runs_keep_both_observation_files(case: str):
     assert view["rows"] == [
         {
             "path": path,
-            "trial": SYSTEM_TRIAL,
             "mediaType": "application/x-mcap",
             "digest": artifact["sha256"],
         }
@@ -105,7 +102,6 @@ def test_missing_fields_stay_off_and_other_roles_are_ignored():
             {
                 "role": "evidence-manifest",
                 "path": "manifest.json",
-                "trial": "t",
                 "media_type": "application/json",
                 "sha256": "abc",
             },
@@ -115,7 +111,6 @@ def test_missing_fields_stay_off_and_other_roles_are_ignored():
             {
                 "role": "observation",
                 "path": "typed.mcap",
-                "trial": "",
                 "media_type": 1,
                 "sha256": None,
             },
@@ -127,19 +122,16 @@ def test_missing_fields_stay_off_and_other_roles_are_ignored():
     assert view["rows"] == [
         {
             "path": "only-path.mcap",
-            "trial": None,
             "mediaType": None,
             "digest": None,
         },
         {
             "path": "typed.mcap",
-            "trial": None,
             "mediaType": None,
             "digest": None,
         },
         {
             "path": "later.mcap",
-            "trial": "named-trial",
             "mediaType": None,
             "digest": None,
         },
@@ -169,7 +161,7 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
         # note points at the Files card.
         assert 'sectionCard("Evidence")' not in text
         assert 'sectionCard("Files")' in text
-        assert 'findArtifacts(run, { role: "observation" })' in text
+        assert "findArtifacts(run, { role: ROLE_OBSERVATION })" in text
         assert "observationRows(" in text
         assert "textContent" in text
         assert "innerHTML" not in text
@@ -179,7 +171,7 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
         assert "shortIdNode" not in files_card
         assert "copyButton" not in files_card
         assert 'createElement("video")' not in files_card
-    assert 'record.role !== "observation"' in helper
+    assert "hasRole(record, ROLE_OBSERVATION)" in helper
     assert "sha256" in helper
     assert "media_type" in helper
     assert "video" not in helper

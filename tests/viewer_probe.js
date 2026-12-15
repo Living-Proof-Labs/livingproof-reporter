@@ -26,17 +26,14 @@ process.stdin.on("end", () => {
     record.formatProblem = files.formatProblem(data.schema, run);
     record.results = [];
     for (const evaluator of run.evaluators) {
-      for (const id of evaluator.artifacts) {
-        const artifact = files.artifactById(run, id);
-        if (artifact && artifact.role === "evaluator-result") {
-          record.results.push({ evaluator: evaluator.id, url: files.artifactUrl(entry, artifact) });
-        }
+      for (const artifact of files.evaluatorResults(run, evaluator.id)) {
+        record.results.push({ evaluator: evaluator.id, url: files.artifactUrl(entry, artifact) });
       }
     }
     record.byQuery = files
       .findArtifacts(run, {
         role: "evaluator-result",
-        evaluator: data.query ? data.query.evaluator : undefined,
+        producer: data.query ? data.query.producer : undefined,
       })
       .map((artifact) => files.artifactUrl(entry, artifact));
     out.push(record);

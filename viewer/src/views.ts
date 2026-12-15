@@ -26,6 +26,8 @@ export interface ViewFile {
   role: string | null;
   mediaType: string | null;
   sha256: string | null;
+  title: string | null;
+  description: string | null;
 }
 
 // The frame's address comes from the evaluator id, never from a stored path.
@@ -56,7 +58,7 @@ export function viewFiles(
     if (artifact === null || typeof artifact !== "object" || typeof artifact.path !== "string") {
       continue;
     }
-    const own = artifact.evaluator === evaluatorId;
+    const own = artifact.producer === evaluatorId;
     const read = typeof artifact.sha256 === "string" && digests.has(artifact.sha256);
     if (!own && !read) {
       continue;
@@ -67,6 +69,8 @@ export function viewFiles(
       role: typeof artifact.role === "string" ? artifact.role : null,
       mediaType: typeof artifact.media_type === "string" ? artifact.media_type : null,
       sha256: typeof artifact.sha256 === "string" ? artifact.sha256 : null,
+      title: typeof artifact.title === "string" ? artifact.title : null,
+      description: typeof artifact.description === "string" ? artifact.description : null,
     });
   }
   return chosen;

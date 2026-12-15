@@ -249,10 +249,21 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             }
         manifest_sha = _write_json(tmp / "manifest.json", manifest)
         writer = RunWriter(folder, run_id=spec["id"])
-        writer.add_file(tmp / "manifest.json", "evidence-manifest", trial=trial)
+        writer.add_file(
+            tmp / "manifest.json",
+            "evidence-manifest",
+            title="Evidence manifest",
+            description=f"{LABEL}. A made-up record of the trial's evidence, as JSON.",
+        )
         if spec.get("ai_agent"):
             for name, role in EXAMPLE_MEDIA.items():
-                writer.add_file(HERE / "media" / name, role, dest=f"examples/{name}")
+                writer.add_file(
+                    HERE / "media" / name,
+                    role,
+                    title=Path(name).stem.replace("-", " ").capitalize(),
+                    description=f"{LABEL}. Borrowed example media for the AI Agent review.",
+                    dest=f"examples/{name}",
+                )
         for name, kind in spec.get("outputs", {}).items():
             if kind == "events":
                 source = tmp / name
@@ -270,8 +281,9 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
             writer.add_file(
                 source,
                 "evaluator-output",
-                evaluator=LANTERN,
-                trial=trial,
+                title=Path(name).stem.replace("-", " ").capitalize(),
+                description=f"{LABEL}. A made-up output file from Example Lantern Check.",
+                producer=LANTERN,
                 dest=f"{OUTPUT}/{name}",
             )
         evaluators = []
@@ -295,25 +307,30 @@ def _write_run(folder: Path, spec: dict, provenance: dict) -> None:
         for stored_id, payload, verdict in records:
             source = tmp / f"{stored_id}.json"
             _write_json(source, payload)
-            artifact = writer.add_file(source, "evaluator-result", evaluator=stored_id, trial=trial)
-            artifacts = [artifact]
+            title = payload["descriptor"]["title"]
+            writer.add_file(
+                source,
+                "evaluator-result",
+                title=f"{title} result",
+                description=f"{LABEL}. The verdict and findings from {title}, as JSON.",
+                producer=stored_id,
+            )
             if stored_id == AI_AGENT:
                 guide = spec.get("review_guide", REVIEW_GUIDE)
-                artifacts.append(
-                    writer.add_file(
-                        HERE / guide,
-                        "evaluator-output",
-                        evaluator=AI_AGENT,
-                        trial=trial,
-                        dest=f"evaluators/{AI_AGENT}/output/{guide}",
-                    )
+                writer.add_file(
+                    HERE / guide,
+                    "evaluator-output",
+                    title="Review guide",
+                    description=f"{LABEL}. Review guide for the AI Agent evaluator.",
+                    producer=AI_AGENT,
+                    dest=f"evaluators/{AI_AGENT}/output/{guide}",
                 )
             evaluators.append(
                 writer.add_evaluator(
                     stored_id,
+                    title=title,
                     version=payload["evaluator"]["version"],
                     verdict=verdict,
-                    artifacts=artifacts,
                     grading="none",
                     result_format=payload["format"],
                 )
