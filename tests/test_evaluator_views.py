@@ -442,7 +442,7 @@ def test_ai_agent_links_run_and_copies_antigravity_prompt(shown):
     assert ADVISORY.encode() in guide
     run = json.loads((FIXTURE / "runs" / ADVISORY / "run.json").read_text(encoding="utf-8"))
     artifact = next(item for item in run["artifacts"] if item["path"] == relative)
-    assert artifact["evaluator"] == AI_AGENT
+    assert artifact["producer"] == AI_AGENT
     assert artifact["sha256"] == hashlib.sha256(guide).hexdigest()
 
 
