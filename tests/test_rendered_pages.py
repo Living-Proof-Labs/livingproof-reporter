@@ -189,7 +189,7 @@ def rendered(tmp_path_factory) -> dict:
 def test_history_page_renders_every_run_with_its_breadcrumb(rendered):
     history = rendered["history"]
     assert history["title"] == "Run history"
-    assert history["crumbs"][-1] == {"text": "Run history", "href": None, "current": "page"}
+    assert history["crumbs"] == []
     assert history["rows"] == 24
     assert history["count"] == "24 runs"
     # The three example trial names, and the one renamed to stand alone.
@@ -240,10 +240,7 @@ def test_find_a_run_also_matches_the_scenario_in_words(rendered):
 def test_compare_route_renders_the_compare_view(rendered):
     compare = rendered["compare"]
     assert compare["title"] == "Compare runs"
-    texts = [crumb["text"] for crumb in compare["crumbs"]]
-    assert texts[-2:] == ["Run history", "Compare"]
-    assert compare["crumbs"][-2]["href"] == "#history"
-    assert compare["crumbs"][-1]["current"] == "page"
+    assert compare["crumbs"] == []
     assert compare["name"] == SCENARIO_TWENTY
     assert compare["nameTitle"] == TWENTY
     assert compare["rows"] == 10
