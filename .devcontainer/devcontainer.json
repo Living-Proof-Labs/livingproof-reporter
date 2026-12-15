@@ -1,6 +1,6 @@
 {
   "name": "Living Proof reporter",
-  "image": "ghcr.io/living-proof-labs/livingproof:4.8.7-development@sha256:a921536698a13bab3ad4175f18208283d32238984a4b66e668f4a2370ec53aab",
+  "image": "ghcr.io/living-proof-labs/livingproof:17.0.3-development@sha256:90c557decf39e36040e39736e74c54c3ad461b06e5e67617737935ca39933fa5",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
   "containerEnv": {
