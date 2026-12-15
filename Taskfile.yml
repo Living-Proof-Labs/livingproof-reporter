@@ -33,7 +33,7 @@ tasks:
       - uv venv --python 3.12 .venv-docs
       - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
       - uv venv --python 3.12 .venv-gallery
-      - uv pip install --python .venv-gallery/bin/python -e . 'livingproof-evaluator-scenario==2.1.0'
+      - uv pip install --python .venv-gallery/bin/python -e . 'livingproof-evaluator-run==3.1.0' 'livingproof-evaluator-scenario==2.1.0'
   manual:build:
     desc: Build the repository manual
     cmds:
@@ -63,12 +63,14 @@ tasks:
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
         done
-        results="fixtures/scenario"
-        report="artifacts/manual/html/gallery/scenario"
-        .venv-gallery/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
-        cmp "$results/index.json" "$report/index.json"
-        diff -r "$results/runs" "$report/runs"
-        tools/printable/prerender.sh "$report"
+        for example in run-integrity scenario; do
+          results="fixtures/$example"
+          report="artifacts/manual/html/gallery/$example"
+          .venv-gallery/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
+          cmp "$results/index.json" "$report/index.json"
+          diff -r "$results/runs" "$report/runs"
+          tools/printable/prerender.sh "$report"
+        done
   report:printable:
     desc: "Write printable pages into assembled reports: task report:printable -- <report-dir> ..."
     cmds:
