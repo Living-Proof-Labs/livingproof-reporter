@@ -229,7 +229,6 @@
 	}
 	// src/roles.ts
 	var ROLE_EVALUATOR_RESULT = "evaluator-result";
-	var ROLE_EVALUATOR_OUTPUT = "evaluator-output";
 	var ROLE_EVIDENCE_MANIFEST = "evidence-manifest";
 	var ROLE_OBSERVATION = "observation";
 	var ROLE_VIDEO = "video";
@@ -1803,7 +1802,7 @@
 	function renderEvaluatorOutputs(run, entry, evaluatorId, container) {
 		if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") return;
 		const outputs = files.findArtifacts(run, {
-			role: ROLE_EVALUATOR_OUTPUT,
+			role: "evaluator-output",
 			producer: evaluatorId
 		});
 		const images = outputs.filter((artifact) => typeof artifact.media_type === "string" && artifact.media_type.startsWith("image/"));
