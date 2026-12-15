@@ -138,7 +138,7 @@ export function repeatVariants(name: string, names: readonly string[]): string[]
     .sort();
 }
 
-const VERDICT_ORDER: Record<string, number> = { FAIL: 0, INCONCLUSIVE: 1, PASS: 2 };
+const VERDICT_ORDER: Record<string, number> = { FAIL: 0, INCONCLUSIVE: 1, PASS: 2, NONE: 3 };
 
 function verdictRank(verdict: string | null | undefined): number {
   return verdict != null && verdict in VERDICT_ORDER ? VERDICT_ORDER[verdict] : -1;
