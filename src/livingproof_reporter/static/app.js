@@ -1806,9 +1806,7 @@
 			role: ROLE_EVALUATOR_OUTPUT,
 			producer: evaluatorId
 		});
-		const images = outputs.filter(function(artifact) {
-			return typeof artifact.media_type === "string" && artifact.media_type.startsWith("image/");
-		});
+		const images = outputs.filter((artifact) => typeof artifact.media_type === "string" && artifact.media_type.startsWith("image/"));
 		if (images.length === 0) return;
 		const section = document.createElement("section");
 		section.className = "evaluator-outputs";
@@ -1821,9 +1819,11 @@
 			const img = document.createElement("img");
 			img.className = "evaluator-output-image";
 			img.src = files.artifactUrl(entry, artifact);
-			img.alt = typeof artifact.title === "string" && artifact.title !== "" ? artifact.title : artifact.path;
+			const title = typeof artifact.title === "string" ? artifact.title : "";
+			const description = typeof artifact.description === "string" ? artifact.description : "";
+			img.alt = title || artifact.path;
 			figure.appendChild(img);
-			const captionText = typeof artifact.description === "string" && artifact.description !== "" ? artifact.description : typeof artifact.title === "string" && artifact.title !== "" ? artifact.title : "";
+			const captionText = description || title;
 			if (captionText !== "") {
 				const caption = document.createElement("figcaption");
 				caption.className = "evaluator-output-description";

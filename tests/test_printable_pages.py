@@ -424,6 +424,51 @@ def test_a_video_becomes_a_link_to_its_file_and_keeps_its_caption(tmp_path):
     assert html.count("Screencast video file") == 2
 
 
+def test_an_evaluator_output_image_src_becomes_relative_to_the_saved_page(tmp_path):
+    chrome = _chrome()
+    run_dir = tmp_path / "runs" / SAMPLE / "evaluators" / "check"
+    run_dir.mkdir(parents=True)
+    (run_dir / "chart.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>',
+        encoding="utf-8",
+    )
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><title>t</title></head><body><main id='run-detail'>"
+        f"<figure class='evaluator-output'><img class='evaluator-output-image' "
+        f"src='runs/{SAMPLE}/evaluators/check/chart.svg' alt='Chart'>"
+        "<figcaption class='evaluator-output-description'>Timeline.</figcaption></figure>"
+        "</main></body></html>",
+        encoding="utf-8",
+    )
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(tmp_path))
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host = f"http://127.0.0.1:{server.server_address[1]}/"
+    try:
+        html = _node(
+            PROBE.with_name("snapshot_probe.mjs"),
+            [],
+            {
+                "chrome": chrome,
+                "url": f"{host}index.html",
+                "id": SAMPLE,
+                "manifest": f"runs/{SAMPLE}/run.json",
+            },
+        )
+        match = re.search(r'<img[^>]+src="([^"]+)"', html)
+        assert match, html
+        assert match.group(1) == f"../../runs/{SAMPLE}/evaluators/check/chart.svg"
+        with urllib.request.urlopen(
+            urllib.parse.urljoin(f"{host}print/{SAMPLE}/", match.group(1))
+        ) as response:
+            assert response.status == 200
+            assert b"<svg" in response.read()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_without_the_ci_step_the_report_has_no_printable_link(printable):
     # Never a dead link: an assembled report alone does not point at print/.
     for example, walk in printable["walks_before"].items():
