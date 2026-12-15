@@ -229,6 +229,7 @@
 	}
 	// src/roles.ts
 	var ROLE_EVALUATOR_RESULT = "evaluator-result";
+	var ROLE_EVALUATOR_OUTPUT = "evaluator-output";
 	var ROLE_EVIDENCE_MANIFEST = "evidence-manifest";
 	var ROLE_OBSERVATION = "observation";
 	var ROLE_VIDEO = "video";
@@ -953,7 +954,9 @@
 				url: urlOf(artifact),
 				role: typeof artifact.role === "string" ? artifact.role : null,
 				mediaType: typeof artifact.media_type === "string" ? artifact.media_type : null,
-				sha256: typeof artifact.sha256 === "string" ? artifact.sha256 : null
+				sha256: typeof artifact.sha256 === "string" ? artifact.sha256 : null,
+				title: typeof artifact.title === "string" ? artifact.title : null,
+				description: typeof artifact.description === "string" ? artifact.description : null
 			});
 		}
 		return chosen;
@@ -1797,6 +1800,40 @@
 		}
 		return mark;
 	}
+	function renderEvaluatorOutputs(run, entry, evaluatorId, container) {
+		if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") return;
+		const outputs = files.findArtifacts(run, {
+			role: ROLE_EVALUATOR_OUTPUT,
+			producer: evaluatorId
+		});
+		const images = outputs.filter(function(artifact) {
+			return typeof artifact.media_type === "string" && artifact.media_type.startsWith("image/");
+		});
+		if (images.length === 0) return;
+		const section = document.createElement("section");
+		section.className = "evaluator-outputs";
+		const heading = document.createElement("h4");
+		heading.textContent = "Outputs";
+		section.appendChild(heading);
+		for (const artifact of images) {
+			const figure = document.createElement("figure");
+			figure.className = "evaluator-output";
+			const img = document.createElement("img");
+			img.className = "evaluator-output-image";
+			img.src = files.artifactUrl(entry, artifact);
+			img.alt = typeof artifact.title === "string" && artifact.title !== "" ? artifact.title : artifact.path;
+			figure.appendChild(img);
+			const captionText = typeof artifact.description === "string" && artifact.description !== "" ? artifact.description : typeof artifact.title === "string" && artifact.title !== "" ? artifact.title : "";
+			if (captionText !== "") {
+				const caption = document.createElement("figcaption");
+				caption.className = "evaluator-output-description";
+				caption.textContent = captionText;
+				figure.appendChild(caption);
+			}
+			section.appendChild(figure);
+		}
+		container.appendChild(section);
+	}
 	async function fillEvaluatorPanel(entry, run, evaluator, body) {
 		const open = function(input) {
 			const listed = (run.artifacts || []).find(function(artifact) {
@@ -1836,6 +1873,7 @@
 			card = evaluatorCard(evaluator, null);
 			renderCard(card, generic, open, name);
 		}
+		renderEvaluatorOutputs(run, entry, evaluator.id, generic);
 		const src = firstResult === null ? null : viewEntry(await loadViews(), evaluator.id);
 		if (src === null) {
 			body.appendChild(generic);

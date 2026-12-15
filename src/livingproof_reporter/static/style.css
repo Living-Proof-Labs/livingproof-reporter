@@ -1912,6 +1912,32 @@ a.sim-tile:focus-visible {
   font-size: 0.88rem;
 }
 
+.evaluator-outputs {
+  margin-top: 0.75rem;
+}
+
+.evaluator-outputs > h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.evaluator-output {
+  margin: 0 0 0.75rem;
+}
+
+.evaluator-output-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.evaluator-output-description {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
 /* Softer run report: short ids with copy, file lists in words. */
 .short-id {
   display: inline-flex;

@@ -503,6 +503,9 @@ def test_the_media_view_shows_images_and_a_clip_from_output_files(shown):
     assert abs(inside["video"]["duration"] - 3) < 0.5
     assert "/evaluators/example-lantern-check/output/clip.webm" in inside["video"]["src"]
     assert all("Made-up" in caption for caption in inside["captions"])
+    outputs = shown["media"]["opened"]["genericOutputs"]
+    assert len(outputs) == 3
+    assert all(item["alt"] and item["description"] for item in outputs)
 
 
 def test_without_views_the_generic_display_shows(shown):
@@ -555,7 +558,14 @@ def test_the_frame_address_comes_from_the_id_not_a_stored_path():
 
 def test_a_view_may_read_its_own_files_and_its_inputs_only():
     artifacts = [
-        {"path": "a/result.json", "producer": LANTERN, "role": "evaluator-result", "sha256": "1"},
+        {
+            "path": "a/result.json",
+            "producer": LANTERN,
+            "role": "evaluator-result",
+            "sha256": "1",
+            "title": "Result document",
+            "description": "Plain text summary of result.",
+        },
         {"path": "a/output/x.png", "producer": LANTERN, "role": "evaluator-output"},
         {
             "path": "m/manifest.json",
@@ -584,6 +594,10 @@ def test_a_view_may_read_its_own_files_and_its_inputs_only():
         "m/manifest.json",
     ]
     assert files[0]["url"] == "u:a/result.json"
+    assert files[0]["title"] == "Result document"
+    assert files[0]["description"] == "Plain text summary of result."
+    assert files[1]["title"] is None
+    assert files[1]["description"] is None
 
 
 def test_frame_heights_are_clamped_and_messages_need_the_protocol():
