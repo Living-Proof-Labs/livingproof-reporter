@@ -140,6 +140,15 @@ export function snapshot(options) {
       else delete a.dataset.printUrl;
     }
   }
+  for (const img of doc.querySelectorAll("img[src]")) {
+    const raw = img.getAttribute("src");
+    if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
+    let abs;
+    try { abs = new URL(raw, location.href); } catch { continue; }
+    if (abs.origin !== root.origin || !abs.pathname.startsWith(root.pathname)) continue;
+    const rel = abs.pathname.slice(root.pathname.length);
+    img.setAttribute("src", relativeTo(rel + abs.search + abs.hash));
+  }
   for (const link of doc.querySelectorAll('link[rel="stylesheet"]')) {
     link.setAttribute("href", relativeTo(link.getAttribute("href")));
   }

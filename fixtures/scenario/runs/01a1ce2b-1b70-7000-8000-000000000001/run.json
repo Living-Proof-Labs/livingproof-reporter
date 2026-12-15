@@ -1,0 +1,86 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a1ce2b-1b70-7000-8000-000000000001",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway"
+  },
+  "verdict": "FAIL",
+  "started_at": "2026-11-12T05:11:34Z",
+  "provenance": {
+    "config_ref": "verification.lock.json",
+    "config_sha256": "54dcb1a0fe5078928b66594410d745eef1406b3a96357dc81bc08c2be0d81825",
+    "commit": "862cf979f57e40d6158070c59b432b0cf4eaa4bd",
+    "completed_at": "2026-11-12T05:11:34Z",
+    "ci_run_url": null,
+    "robot": {
+      "name": "unitree-g1"
+    },
+    "simulator": {
+      "name": "mujoco",
+      "distribution": "livingproof-sim-mujoco",
+      "version": "2.0.3"
+    }
+  },
+  "evaluators": [
+    {
+      "id": "livingproof-scenario",
+      "title": "Scenario",
+      "version": "2.1.0",
+      "grading": "robot",
+      "verdict": "FAIL",
+      "result_format": "livingproof-evaluator-result/1.1.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "23f0ee8b8ce0c951cb386acb928b75c043a2d155b443cd5fa4487a9534580277",
+      "media_type": "application/json",
+      "size_bytes": 17364,
+      "title": "Evidence manifest",
+      "description": "Saved evidence manifest for Unitree G1 stock hallway simulation run walk-hallway-unitree-g1-stock-20261112T051134Z (run 43159586597).",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "trials/trial-01.json",
+      "sha256": "16223272b2ddd3e13b4053e2b756a61b251c1c2ff2d858a6936efbefa4120a46",
+      "media_type": "application/json",
+      "size_bytes": 25775,
+      "title": "Trial observation record",
+      "description": "Saved trial observations for stock-seed-01 (run 43159586597).",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/result.json",
+      "sha256": "4b2a6134dbdcfb802c87e8447f58b18f6a19213eaacd4cfcf0d5204bbab62fb4",
+      "media_type": "application/json",
+      "size_bytes": 3919,
+      "title": "Scenario result",
+      "description": "Evaluated result written by livingproof-evaluator-scenario 2.1.0.",
+      "role": "evaluator-result",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/thresholds/thresholds.json",
+      "sha256": "b3df271329b1520e5f004a7629d547875b9ee8366279e71e6dbee8c1070250cf",
+      "media_type": "application/json",
+      "size_bytes": 358,
+      "title": "Scenario thresholds",
+      "description": "Canonical parameter thresholds graded by livingproof-evaluator-scenario 2.1.0.",
+      "role": "thresholds",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/output/stock-seed-01-path-map.svg",
+      "sha256": "b2691e17d9d28063d672ac8aa8c5872c63ea401b063b846664d3e83c82e9ba6a",
+      "media_type": "image/svg+xml",
+      "size_bytes": 13123,
+      "title": "Path over the hallway",
+      "description": "Top-down path from (-2.50, 0.00) m to (3.00, 0.60) m over 11.46 s; Crossed exit (11.46 s). Missed checks: (1) Stays near the route at 10.46 s: lateral 0.60 m > 0.49 m at 10.46 s; (2) Keeps clear of the walls at 10.54 s: wall contact depth 0.05 m at 10.54 s.",
+      "role": "evaluator-output",
+      "producer": "livingproof-scenario"
+    }
+  ]
+}

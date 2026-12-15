@@ -534,6 +534,7 @@ a:hover {
 .badge-PASS { color: var(--pass); }
 .badge-FAIL { color: var(--fail); }
 .badge-INCONCLUSIVE { color: var(--inconclusive); }
+.badge-NONE { color: var(--muted); }
 
 .meta-table {
   width: 100%;
@@ -974,7 +975,6 @@ a.sim-tile:focus-visible {
 }
 
 .evaluator-purpose,
-.scenario-summary,
 .evaluator-error {
   margin: 0.75rem 0 0;
   overflow-wrap: anywhere;
@@ -1087,15 +1087,6 @@ a.sim-tile:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.evaluator-scenario .badge {
-  display: inline-block;
-  margin-top: 0.35rem;
-}
-
-.scenario-summary {
-  margin-top: 0.45rem;
-}
-
 .evaluator-error {
   color: var(--fail);
 }
@@ -1175,13 +1166,6 @@ a.sim-tile:focus-visible {
 .trials-note {
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-.trials-status-heading {
-  margin: 1rem 0 0;
-  font-size: 1rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .trials-table {
@@ -1907,6 +1891,32 @@ a.sim-tile:focus-visible {
 
 .eval-view-note {
   margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.evaluator-outputs {
+  margin-top: 0.75rem;
+}
+
+.evaluator-outputs > h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.evaluator-output {
+  margin: 0 0 0.75rem;
+}
+
+.evaluator-output-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.evaluator-output-description {
+  margin-top: 0.35rem;
   color: var(--muted);
   font-size: 0.88rem;
 }

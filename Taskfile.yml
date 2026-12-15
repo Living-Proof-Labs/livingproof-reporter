@@ -28,10 +28,12 @@ tasks:
       - task: check
       - task: test
   manual:setup:
-    desc: Install hash-locked manual tools in an isolated environment
+    desc: Install hash-locked manual tools and gallery evaluator view packages
     cmds:
       - uv venv --python 3.12 .venv-docs
       - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
+      - uv venv --python 3.12 .venv-gallery
+      - uv pip install --python .venv-gallery/bin/python -e . 'livingproof-evaluator-run==3.1.0' 'livingproof-evaluator-scenario==2.1.0'
   manual:build:
     desc: Build the repository manual
     cmds:
@@ -42,6 +44,8 @@ tasks:
           (cd dist && sha256sum --strict -c SHA256SUMS)
           uv pip install --python .venv/bin/python --no-deps --reinstall dist/livingproof_reporter-*.whl
           test "$(.venv/bin/livingproof-reporter --version)" = "livingproof-reporter, version $MANUAL_VERSION"
+          uv pip install --python .venv-gallery/bin/python --no-deps --reinstall dist/livingproof_reporter-*.whl
+          test "$(.venv-gallery/bin/livingproof-reporter --version)" = "livingproof-reporter, version $MANUAL_VERSION"
         fi
         for example in pass fail advisory; do
           results="fixtures/system-test/$example"
@@ -55,6 +59,14 @@ tasks:
           results="fixtures/design/$example"
           report="artifacts/manual/html/gallery/$example"
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
+          cmp "$results/index.json" "$report/index.json"
+          diff -r "$results/runs" "$report/runs"
+          tools/printable/prerender.sh "$report"
+        done
+        for example in run-integrity scenario; do
+          results="fixtures/$example"
+          report="artifacts/manual/html/gallery/$example"
+          .venv-gallery/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
           cmp "$results/index.json" "$report/index.json"
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
