@@ -131,71 +131,36 @@ def test_home_links_to_saved_results(tmp_path, prefix):
             thread.join()
 
 
-def test_run_integrity_gallery_shows_view_and_printable_page(tmp_path: Path) -> None:
-    import os
-    import shutil
-    import subprocess
-    import threading
-    from functools import partial
-    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        return
 
-    class _QuietHandler(SimpleHTTPRequestHandler):
-        def log_message(self, format: str, *args: object) -> None:
-            return
 
-    report = HTML / "gallery" / "run-integrity"
-    run_id = "01a27a00-0000-7000-8000-000000000001"
-    views_doc = json.loads((report / "evaluators" / "views.json").read_text(encoding="utf-8"))
-    view_entry = views_doc["views"]["livingproof-run-integrity"]
-    assert view_entry["entry"] == "evaluators/livingproof-run-integrity/view/index.html"
-    assert view_entry["package"] == "livingproof-evaluator-run"
-    for name in ("index.html", "view.css", "view.js"):
-        assert (report / "evaluators" / "livingproof-run-integrity" / "view" / name).is_file()
-
-    print_page = report / "print" / run_id / "index.html"
-    html = print_page.read_text(encoding="utf-8")
-    assert "<script" not in html.lower()
-    assert "<iframe" not in html.lower()
-    for expected in (
-        "Trial evidence is complete",
-        "Trials ended for allowed reasons",
-        "Recordings are usable",
-        "The trial has its observation file.",
-        "Every recording read is a usable MCAP file that matches media.json.",
-    ):
-        assert expected in html
-    rel_svg = (
-        f"../../runs/{run_id}/evaluators/livingproof-run-integrity/output/recording-timeline.svg"
-    )
-    assert f'src="{rel_svg}"' in html
-    assert (print_page.parent / rel_svg).resolve().is_file()
-    assert 'class="evaluator-output-image"' in html
-    assert 'class="evaluator-output-description"' in html
-    assert "Primary simulator recording timeline across 11.5 s" in html
-
+def _run_gallery_view_probe(tmp_path: Path, report: Path, checks: list[dict[str, str]]) -> None:
     node = shutil.which("node")
     chrome = next(
         (
-            c
-            for c in (
+            candidate
+            for candidate in (
                 os.environ.get("CHROME_BIN"),
                 shutil.which("google-chrome"),
                 shutil.which("google-chrome-stable"),
                 shutil.which("chromium"),
                 shutil.which("chromium-browser"),
             )
-            if c and Path(c).exists()
+            if candidate and Path(candidate).exists()
         ),
         None,
     )
-    assert node and chrome, "Node and Chrome are required to verify the Run Integrity view"
+    assert node and chrome, "Node and Chrome are required to verify evaluator gallery views"
 
     profile_dir = tmp_path / "chrome-profile"
-    profile_dir.mkdir()
+    profile_dir.mkdir(exist_ok=True)
     probe = """
 import { spawn } from "node:child_process";
 
-const [chromePath, url, profileDir] = process.argv.slice(1);
+const [chromePath, baseUrl, checksJson, profileDir] = process.argv.slice(1);
+const checks = JSON.parse(checksJson);
 let chrome = null;
 let ws = null;
 const cleanExit = () => {
@@ -249,36 +214,50 @@ try {
   const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
   await call("Page.enable", {}, sessionId);
   await call("Runtime.enable", {}, sessionId);
-  await call("Page.navigate", { url }, sessionId);
-  let opened = false;
-  for (let i = 0; i < 120; i++) {
-    const res = await call("Runtime.evaluate", {
-      expression: '(() => { const b = document.querySelector("[role=tab]"); if (!b) return "wait"; if (b.getAttribute("aria-selected") !== "true") { b.click(); return "clicked"; } const f = document.querySelector("iframe.eval-view"); return f && parseInt(f.style.height || "0", 10) > 150 ? "ready" : "resizing"; })()',
-      returnByValue: true,
-    }, sessionId);
-    if (res.result.value === "ready") { opened = true; break; }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  if (!opened) throw new Error("Timed out waiting for Run Integrity view iframe");
-  const tree = await call("Page.getFrameTree", {}, sessionId);
-  const child = (tree.frameTree.childFrames || [])
-    .map((node) => node.frame)
-    .find((frame) => (frame.url || "").includes("evaluators/livingproof-run-integrity/view/index.html"));
-  if (!child) throw new Error("Expected Run Integrity child iframe in frame tree");
-  const world = await call("Page.createIsolatedWorld", { frameId: child.id, worldName: "inspect" }, sessionId);
-  let view = null;
-  for (let i = 0; i < 40; i++) {
-    const r = await call("Runtime.evaluate", {
-      expression: '(() => { const s = document.querySelector("svg[aria-labelledby]"); return { text: document.body.innerText, hasSvg: Boolean(s), title: s?.querySelector("title")?.textContent || null, hasChannels: Boolean(s && s.textContent.includes("/base_pose") && s.textContent.includes("/joint_states")) }; })()',
-      contextId: world.executionContextId,
-      returnByValue: true,
-    }, sessionId);
-    view = r.result.value;
-    if (view && view.text.includes("The trial ran to the end, stopped at the exit as planned, and its recording is complete.") && view.hasChannels) break;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  if (!view || !view.text.includes("stopped at the exit as planned") || !view.hasSvg || !view.hasChannels || view.title !== "Recording over time") {
-    throw new Error("Unexpected Run Integrity iframe content: " + JSON.stringify(view));
+
+  for (const check of checks) {
+    await call("Page.navigate", { url: "about:blank" }, sessionId);
+    await call("Page.navigate", { url: `${baseUrl}/index.html#run=${check.runId}` }, sessionId);
+    let opened = false;
+    for (let i = 0; i < 120; i++) {
+      const res = await call("Runtime.evaluate", {
+        expression: `(() => {
+          if (document.querySelector(".evaluator-scenario, .trials-status-heading")) return "legacy";
+          const b = document.querySelector("[role=tab]");
+          if (!b) return "wait";
+          if (b.getAttribute("aria-selected") !== "true") { b.click(); return "clicked"; }
+          const f = document.querySelector("iframe.eval-view");
+          return f && parseInt(f.style.height || "0", 10) > 150 ? "ready" : "resizing";
+        })()`,
+        returnByValue: true,
+      }, sessionId);
+      if (res.result.value === "legacy") {
+        throw new Error(`Legacy evaluator-specific DOM rendered for ${check.runId}`);
+      }
+      if (res.result.value === "ready") { opened = true; break; }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!opened) throw new Error(`Timed out waiting for view iframe for ${check.runId}`);
+    const tree = await call("Page.getFrameTree", {}, sessionId);
+    const child = (tree.frameTree.childFrames || [])
+      .map((node) => node.frame)
+      .find((frame) => (frame.url || "").includes(check.framePath));
+    if (!child) throw new Error(`Expected child iframe ${check.framePath} for ${check.runId}`);
+    const world = await call("Page.createIsolatedWorld", { frameId: child.id, worldName: "inspect" }, sessionId);
+    let view = null;
+    for (let i = 0; i < 40; i++) {
+      const r = await call("Runtime.evaluate", {
+        expression: check.probeExpr,
+        contextId: world.executionContextId,
+        returnByValue: true,
+      }, sessionId);
+      view = r.result.value;
+      if (view && view.ok) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    if (!view || !view.ok) {
+      throw new Error(`Unexpected iframe content for ${check.runId}: ${JSON.stringify(view)}`);
+    }
   }
 } finally {
   process.off("exit", cleanExit);
@@ -294,15 +273,23 @@ try {
     handler = partial(_QuietHandler, directory=str(report))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         port = server.server_address[1]
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            url = f"http://127.0.0.1:{port}/index.html#run={run_id}"
             done = subprocess.run(
-                [node, "--input-type=module", "-e", probe, chrome, url, str(profile_dir)],
+                [
+                    node,
+                    "--input-type=module",
+                    "-e",
+                    probe,
+                    chrome,
+                    f"http://127.0.0.1:{port}",
+                    json.dumps(checks),
+                    str(profile_dir),
+                ],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=60,
                 check=False,
             )
             assert done.returncode == 0, f"Chrome probe failed:\n{done.stdout}\n{done.stderr}"
@@ -311,11 +298,58 @@ try {
             thread.join()
 
 
-def test_scenario_gallery_shows_pass_and_fail_views_and_printable_pages(tmp_path: Path) -> None:
-    class _QuietHandler(SimpleHTTPRequestHandler):
-        def log_message(self, format: str, *args: object) -> None:
-            return
+def test_run_integrity_gallery_shows_view_and_printable_page(tmp_path: Path) -> None:
+    report = HTML / "gallery" / "run-integrity"
+    run_id = "01a27a00-0000-7000-8000-000000000001"
+    views_doc = json.loads((report / "evaluators" / "views.json").read_text(encoding="utf-8"))
+    view_entry = views_doc["views"]["livingproof-run-integrity"]
+    assert view_entry["entry"] == "evaluators/livingproof-run-integrity/view/index.html"
+    assert view_entry["package"] == "livingproof-evaluator-run"
+    for name in ("index.html", "view.css", "view.js"):
+        assert (report / "evaluators" / "livingproof-run-integrity" / "view" / name).is_file()
 
+    print_page = report / "print" / run_id / "index.html"
+    html = print_page.read_text(encoding="utf-8")
+    assert "<script" not in html.lower()
+    assert "<iframe" not in html.lower()
+    for expected in (
+        "Trial evidence is complete",
+        "Trials ended for allowed reasons",
+        "Recordings are usable",
+        "The trial has its observation file.",
+        "Every recording read is a usable MCAP file that matches media.json.",
+    ):
+        assert expected in html
+    rel_svg = (
+        f"../../runs/{run_id}/evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    )
+    assert f'src="{rel_svg}"' in html
+    assert (print_page.parent / rel_svg).resolve().is_file()
+    assert 'class="evaluator-output-image"' in html
+    assert 'class="evaluator-output-description"' in html
+    assert "Primary simulator recording timeline across 11.5 s" in html
+
+    _run_gallery_view_probe(
+        tmp_path,
+        report,
+        [
+            {
+                "runId": run_id,
+                "framePath": "evaluators/livingproof-run-integrity/view/index.html",
+                "probeExpr": (
+                    "(() => { const s = document.querySelector('svg[aria-labelledby]'); "
+                    "const text = document.body.innerText; "
+                    "const title = s?.querySelector('title')?.textContent || null; "
+                    "const hasChannels = Boolean(s && s.textContent.includes('/base_pose') && s.textContent.includes('/joint_states')); "
+                    "const ok = Boolean(text.includes('The trial ran to the end, stopped at the exit as planned, and its recording is complete.') && s && hasChannels && title === 'Recording over time'); "
+                    "return { ok, text, title, hasSvg: Boolean(s), hasChannels }; })()"
+                ),
+            }
+        ],
+    )
+
+
+def test_scenario_gallery_shows_pass_and_fail_views_and_printable_pages(tmp_path: Path) -> None:
     report = HTML / "gallery" / "scenario"
     views_doc = json.loads((report / "evaluators" / "views.json").read_text(encoding="utf-8"))
     view_entry = views_doc["views"]["livingproof-scenario"]
@@ -370,166 +404,21 @@ def test_scenario_gallery_shows_pass_and_fail_views_and_printable_pages(tmp_path
         assert 'class="evaluator-output-image"' in raw_html
         assert 'class="evaluator-output-description"' in raw_html
 
-    node = shutil.which("node")
-    chrome = next(
-        (
-            candidate
-            for candidate in (
-                os.environ.get("CHROME_BIN"),
-                shutil.which("google-chrome"),
-                shutil.which("google-chrome-stable"),
-                shutil.which("chromium"),
-                shutil.which("chromium-browser"),
-            )
-            if candidate and Path(candidate).exists()
-        ),
-        None,
+    _run_gallery_view_probe(
+        tmp_path,
+        report,
+        [
+            {
+                "runId": run_id,
+                "framePath": "evaluators/livingproof-scenario/view/index.html",
+                "probeExpr": (
+                    f"(() => {{ const expected = {json.dumps(list(view_texts))}; "
+                    "const text = document.body.innerText; "
+                    "const hasSvg = Boolean(document.querySelector('figure.map-figure svg')); "
+                    "const ok = Boolean(hasSvg && expected.every((t) => text.includes(t))); "
+                    "return { ok, text, hasSvg }; })()"
+                ),
+            }
+            for run_id, _svg_rel, _print_texts, view_texts in cases
+        ],
     )
-    assert node and chrome, "Node and Chrome are required to verify the Scenario view"
-
-    profile_dir = tmp_path / "chrome-profile"
-    profile_dir.mkdir()
-    probe = """
-import { spawn } from "node:child_process";
-
-const [chromePath, baseUrl, casesJson, profileDir] = process.argv.slice(1);
-const cases = JSON.parse(casesJson);
-let chrome = null;
-let ws = null;
-const cleanExit = () => {
-  if (chrome && chrome.exitCode === null) chrome.kill("SIGKILL");
-};
-process.on("exit", cleanExit);
-try {
-  chrome = spawn(chromePath, [
-    "--headless=new",
-    "--no-sandbox",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--remote-debugging-port=0",
-    "--window-size=1280,900",
-    "--disable-features=IsolateSandboxedIframes",
-    "--disable-site-isolation-trials",
-    "--user-data-dir=" + profileDir,
-    "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"] });
-  const wsUrl = await new Promise((resolve, reject) => {
-    let buf = "";
-    chrome.stderr.on("data", (d) => {
-      buf += d;
-      const m = /DevTools listening on (ws:\\/\\/\\S+)/.exec(buf);
-      if (m) resolve(m[1]);
-    });
-    chrome.on("exit", (code) => reject(new Error("chrome exited early: " + code + " " + buf)));
-  });
-  ws = new WebSocket(wsUrl);
-  await new Promise((res, rej) => {
-    ws.addEventListener("open", res, { once: true });
-    ws.addEventListener("error", rej, { once: true });
-  });
-  let seq = 0;
-  const pending = new Map();
-  ws.addEventListener("message", (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.id !== undefined && pending.has(m.id)) {
-      const p = pending.get(m.id);
-      pending.delete(m.id);
-      if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result);
-    }
-  });
-  const call = (method, params = {}, sessionId) => new Promise((res, rej) => {
-    const id = ++seq;
-    pending.set(id, { res, rej });
-    ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
-  });
-  const { targetId } = await call("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
-  await call("Page.enable", {}, sessionId);
-  await call("Runtime.enable", {}, sessionId);
-
-  for (const [runId, expectedTexts] of cases) {
-    await call("Page.navigate", { url: "about:blank" }, sessionId);
-    await call("Page.navigate", { url: `${baseUrl}/index.html#run=${runId}` }, sessionId);
-    let opened = false;
-    for (let i = 0; i < 120; i++) {
-      const res = await call("Runtime.evaluate", {
-        expression: `(() => {
-          if (document.querySelector(".evaluator-scenario, .trials-status-heading")) return "legacy";
-          const b = document.querySelector("[role=tab]");
-          if (!b) return "wait";
-          if (b.getAttribute("aria-selected") !== "true") { b.click(); return "clicked"; }
-          const f = document.querySelector("iframe.eval-view");
-          return f && parseInt(f.style.height || "0", 10) > 150 ? "ready" : "resizing";
-        })()`,
-        returnByValue: true,
-      }, sessionId);
-      if (res.result.value === "legacy") {
-        throw new Error(`Legacy evaluator-specific DOM rendered for ${runId}`);
-      }
-      if (res.result.value === "ready") { opened = true; break; }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    if (!opened) throw new Error(`Timed out waiting for Scenario view iframe for ${runId}`);
-    const tree = await call("Page.getFrameTree", {}, sessionId);
-    const child = (tree.frameTree.childFrames || [])
-      .map((node) => node.frame)
-      .find((frame) => (frame.url || "").includes("evaluators/livingproof-scenario/view/index.html"));
-    if (!child) throw new Error(`Expected Scenario child iframe in frame tree for ${runId}`);
-    const world = await call("Page.createIsolatedWorld", { frameId: child.id, worldName: "inspect" }, sessionId);
-    let view = null;
-    for (let i = 0; i < 40; i++) {
-      const r = await call("Runtime.evaluate", {
-        expression: `(() => {
-          const svg = document.querySelector("figure.map-figure svg");
-          return { text: document.body.innerText, hasSvg: Boolean(svg) };
-        })()`,
-        contextId: world.executionContextId,
-        returnByValue: true,
-      }, sessionId);
-      view = r.result.value;
-      if (view && expectedTexts.every((t) => view.text.includes(t)) && view.hasSvg) break;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    if (!view || !expectedTexts.every((t) => view.text.includes(t)) || !view.hasSvg) {
-      throw new Error(`Unexpected Scenario iframe content for ${runId}: ${JSON.stringify(view)}`);
-    }
-  }
-} finally {
-  process.off("exit", cleanExit);
-  try { ws?.close(); } catch {}
-  if (chrome && chrome.exitCode === null) {
-    const exited = new Promise((resolve) => chrome.once("exit", resolve));
-    chrome.kill("SIGTERM");
-    await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
-    if (chrome.exitCode === null) chrome.kill("SIGKILL");
-  }
-}
-"""
-    handler = partial(_QuietHandler, directory=str(report))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        port = server.server_address[1]
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            payload = json.dumps([(run_id, list(view_texts)) for run_id, _, _, view_texts in cases])
-            done = subprocess.run(
-                [
-                    node,
-                    "--input-type=module",
-                    "-e",
-                    probe,
-                    chrome,
-                    f"http://127.0.0.1:{port}",
-                    payload,
-                    str(profile_dir),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            assert done.returncode == 0, f"Chrome probe failed:\n{done.stdout}\n{done.stderr}"
-        finally:
-            server.shutdown()
-            thread.join()

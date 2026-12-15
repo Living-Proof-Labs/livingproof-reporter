@@ -562,6 +562,10 @@ def test_viewer_contains_no_evaluator_ids_or_evaluator_specific_result_fields():
         ROOT / "viewer" / "style.css",
         *sorted((ROOT / "viewer" / "src").glob("*.ts")),
         *(STATIC / name for name in ("index.html", "style.css", "app.js", "run-files.js")),
+        *sorted((ROOT / "src" / "livingproof_reporter").glob("*.py")),
+        *sorted((ROOT / "tools" / "printable").glob("*.py")),
+        *sorted((ROOT / "tools" / "printable").glob("*.mjs")),
+        *sorted((ROOT / "tools" / "printable").glob("*.sh")),
     ]
     offenders: list[str] = []
     compiled = [re.compile(pattern) for pattern in FORBIDDEN_VIEWER_PATTERNS]
@@ -584,13 +588,31 @@ def _chrome() -> str:
     pytest.skip(message)
 
 
-def _render_single_run(tmp_path: Path, name: str, result_doc: dict) -> dict:
+def _render_single_run(
+    tmp_path: Path,
+    name: str,
+    result_doc: dict,
+    *,
+    verdict: str = "PASS",
+    manifest_doc: dict | None = None,
+) -> dict:
     run_id = "01a26c00-0000-7000-8000-000000000001"
     src_dir = tmp_path / f"src-{name}"
     src_dir.mkdir()
     result_file = src_dir / "result.json"
     result_file.write_text(json.dumps(result_doc, indent=2) + "\n", encoding="utf-8")
     writer = RunWriter(tmp_path / f"work-{name}", run_id=run_id)
+    if manifest_doc is not None:
+        manifest_file = src_dir / "manifest.json"
+        manifest_file.write_text(json.dumps(manifest_doc, indent=2) + "\n", encoding="utf-8")
+        writer.add_file(
+            manifest_file,
+            "evidence-manifest",
+            title="Evidence index",
+            description="Stored manifest.",
+            producer="verifier",
+            dest="evidence-manifest/manifest.json",
+        )
     writer.add_file(
         result_file,
         "evaluator-result",
@@ -603,12 +625,12 @@ def _render_single_run(tmp_path: Path, name: str, result_doc: dict) -> dict:
         "custom-check",
         title="Custom check",
         version="1.0.0",
-        verdict="PASS",
+        verdict=verdict,
         result_format="livingproof-evaluator-result/2.0.0",
     )
     writer.finish(
         trial="custom-trial",
-        verdict="PASS",
+        verdict=verdict,
         started_at="2026-12-10T08:57:33Z",
     )
     store = tmp_path / f"store-{name}"
@@ -642,49 +664,105 @@ def _render_single_run(tmp_path: Path, name: str, result_doc: dict) -> dict:
 
 
 def test_scenario_block_and_integrity_trials_never_change_generic_card_or_page(tmp_path):
-    evaluator = {
-        "id": "custom-check",
-        "title": "Custom check",
-        "version": "1.0.0",
-        "verdict": "PASS",
+    manifest_doc = {
+        "plan": {"trials": {"count": 1}},
+        "trials": {"results": [{"index": 1, "path": "trials/trial-a.json"}]},
     }
-    baseline_result = {
-        "format": "livingproof-evaluator-result/2.0.0",
-        "evaluator": {"id": "custom-check", "version": "1.0.0", "publisher": "Living Proof Labs"},
-        "descriptor": {
-            "title": "Custom check",
-            "purpose": "Checks generic stored fields.",
-            "tier": "verdict",
-            "success_copy": "All generic checks passed.",
-            "facts": [
-                {"state": "passed", "label": "Generic check", "detail": "Within limits."},
-            ],
-        },
-        "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
-    }
-    augmented_result = {
-        **baseline_result,
-        "scenario": {
-            "verdict": "FAIL",
-            "summary": "Legacy scenario summary that must stay ignored.",
-            "trial_id": "custom-trial",
-            "steps": [{"id": "step-1", "verdict": "FAIL", "summary": "Should not appear"}],
-        },
-        "integrity": {
-            "run": {"id": "run", "test_system_status": "ERROR", "success": False},
-            "trials": [
-                {"id": "trial-01", "test_system_status": "ERROR", "success": False},
-            ],
-        },
-    }
+    cases = (
+        (
+            "pass",
+            "PASS",
+            {
+                "id": "custom-check",
+                "title": "Custom check",
+                "version": "1.0.0",
+                "verdict": "PASS",
+            },
+            {
+                "format": "livingproof-evaluator-result/2.0.0",
+                "evaluator": {
+                    "id": "custom-check",
+                    "version": "1.0.0",
+                    "publisher": "Living Proof Labs",
+                },
+                "descriptor": {
+                    "title": "Custom check",
+                    "purpose": "Checks generic stored fields.",
+                    "tier": "verdict",
+                    "success_copy": "All generic checks passed.",
+                    "facts": [
+                        {"state": "passed", "label": "Generic check", "detail": "Within limits."},
+                    ],
+                },
+                "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+            },
+        ),
+        (
+            "fail",
+            "FAIL",
+            {
+                "id": "custom-check",
+                "title": "Custom check",
+                "version": "1.0.0",
+                "verdict": "FAIL",
+            },
+            {
+                "format": "livingproof-evaluator-result/2.0.0",
+                "evaluator": {
+                    "id": "custom-check",
+                    "version": "1.0.0",
+                    "publisher": "Living Proof Labs",
+                },
+                "descriptor": {
+                    "title": "Custom check",
+                    "purpose": "Checks generic stored fields.",
+                    "tier": "verdict",
+                    "facts": [
+                        {"state": "failed", "label": "Generic check", "detail": "Over limit."},
+                    ],
+                },
+                "timestamps": {"completed_at": "2026-12-10T08:57:33Z"},
+            },
+        ),
+    )
 
-    assert _card(evaluator, augmented_result) == _card(evaluator, baseline_result)
+    for label, verdict, evaluator, baseline_result in cases:
+        augmented_result = {
+            **baseline_result,
+            "scenario": {
+                "verdict": "FAIL" if verdict == "PASS" else "PASS",
+                "summary": "Legacy scenario summary that must stay ignored.",
+                "trial_id": "custom-trial",
+                "steps": [{"id": "step-1", "verdict": "FAIL", "summary": "Should not appear"}],
+            },
+            "integrity": {
+                "run": {"id": "run", "test_system_status": "ERROR", "success": False},
+                "trials": [
+                    {"id": "trial-01", "test_system_status": "ERROR", "success": False},
+                ],
+            },
+        }
 
-    base_view = _render_single_run(tmp_path, "base", baseline_result)
-    extra_view = _render_single_run(tmp_path, "extra", augmented_result)
-    assert extra_view["rest"] == base_view["rest"]
-    assert extra_view["evaluators"] == base_view["evaluators"]
-    assert extra_view["cards"] == base_view["cards"]
-    assert "Legacy scenario summary" not in extra_view["evaluators"][0]
-    assert "Test-system status" not in extra_view["rest"]
-    assert "trial-01" not in extra_view["rest"]
+        assert _card(evaluator, augmented_result) == _card(evaluator, baseline_result)
+
+        base_view = _render_single_run(
+            tmp_path,
+            f"base-{label}",
+            baseline_result,
+            verdict=verdict,
+            manifest_doc=manifest_doc,
+        )
+        extra_view = _render_single_run(
+            tmp_path,
+            f"extra-{label}",
+            augmented_result,
+            verdict=verdict,
+            manifest_doc=manifest_doc,
+        )
+        assert extra_view["rest"] == base_view["rest"]
+        assert extra_view["evaluators"] == base_view["evaluators"]
+        assert extra_view["cards"] == base_view["cards"]
+        assert "trials/trial-a.json" in extra_view["rest"]
+        assert "Legacy scenario summary" not in extra_view["evaluators"][0]
+        assert "Test-system status" not in extra_view["rest"]
+        assert "trial-01" not in extra_view["rest"]
