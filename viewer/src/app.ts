@@ -641,11 +641,16 @@ function renderEvaluatorOutputs(
   if (typeof evaluatorId !== "string" || evaluatorId === "" || evaluatorId === "verifier") {
     return;
   }
-  const outputs = files.findArtifacts(run, { role: ROLE_EVALUATOR_OUTPUT, producer: evaluatorId });
-  const images = outputs.filter(
-    (artifact: any) =>
-      typeof artifact.media_type === "string" && artifact.media_type.startsWith("image/"),
-  );
+  const images: any[] = [];
+  for (const artifact of files.findArtifacts(run, { role: ROLE_EVALUATOR_OUTPUT })) {
+    if (artifact.producer !== evaluatorId) {
+      continue;
+    }
+    if (typeof artifact.media_type !== "string" || !artifact.media_type.startsWith("image/")) {
+      continue;
+    }
+    images.push(artifact);
+  }
   if (images.length === 0) {
     return;
   }
