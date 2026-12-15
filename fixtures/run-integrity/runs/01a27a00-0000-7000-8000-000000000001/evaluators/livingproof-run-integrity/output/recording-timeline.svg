@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 194" width="760" height="194" role="img" aria-labelledby="recording-timeline-title recording-timeline-desc" font-family="system-ui, sans-serif">
+<title id="recording-timeline-title">Recording over time</title>
+<desc id="recording-timeline-desc">Primary simulator recording timeline across 11.5 s (stop: Reached the exit). Allowed gap limit: 0.05 s. Companion robot recording was also checked by recording check. Channel /base_pose: 574 messages recorded cleanly (longest gap 0.020 s). Channel /joint_states: 574 messages recorded cleanly (longest gap 0.020 s).</desc>
+<rect x="0" y="0" width="760" height="194" rx="10" fill="var(--surface, #ffffff)" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<text x="16" y="26" font-size="12.5" font-weight="600" fill="var(--text, #1f2328)">Limit: 0.05 s   ·   Duration: 11.5 s</text>
+<rect x="397" y="17" width="10" height="10" rx="2" fill="var(--pass, #1a7f37)"/>
+<text x="411" y="26" font-size="11" fill="var(--muted, #59636e)">Messages</text>
+<rect x="487" y="17" width="10" height="10" rx="2" fill="var(--fail, #cf222e)"/>
+<text x="501" y="26" font-size="11" fill="var(--muted, #59636e)">Gap &gt; limit</text>
+<polygon points="582,22 587,17 592,22 587,27" fill="var(--fail, #cf222e)"/>
+<text x="596" y="26" font-size="11" fill="var(--muted, #59636e)">Backwards</text>
+<line x1="678" y1="16" x2="678" y2="27" stroke="var(--pass, #1a7f37)" stroke-width="2" stroke-dasharray="2 2"/>
+<text x="688" y="26" font-size="11" fill="var(--muted, #59636e)">Stop</text>
+<line x1="16" y1="46" x2="744" y2="46" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<text x="16" y="72" font-size="12.5" font-weight="600" fill="var(--text, #1f2328)"><title>/base_pose</title>/base_pose</text>
+<text x="16" y="88" font-size="11" fill="var(--muted, #59636e)">574 msgs</text>
+<rect x="212" y="66.0" width="516" height="14" rx="4" fill="var(--bg, #f4f7fb)" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<rect x="212.0" y="66.0" width="516.0" height="14" rx="3" fill="var(--pass, #1a7f37)" opacity="0.28"/>
+<rect x="212.0" y="68.0" width="516.0" height="10" rx="2" fill="var(--pass, #1a7f37)"/>
+<text x="16" y="128" font-size="12.5" font-weight="600" fill="var(--text, #1f2328)"><title>/joint_states</title>/joint_states</text>
+<text x="16" y="144" font-size="11" fill="var(--muted, #59636e)">574 msgs</text>
+<rect x="212" y="122.0" width="516" height="14" rx="4" fill="var(--bg, #f4f7fb)" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<rect x="212.0" y="122.0" width="516.0" height="14" rx="3" fill="var(--pass, #1a7f37)" opacity="0.28"/>
+<rect x="212.0" y="124.0" width="516.0" height="10" rx="2" fill="var(--pass, #1a7f37)"/>
+<line x1="728" y1="58" x2="728" y2="164" stroke="var(--pass, #1a7f37)" stroke-width="2" stroke-dasharray="4 3"/>
+<line x1="212" y1="164" x2="728" y2="164" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<line x1="212.0" y1="161" x2="212.0" y2="168" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<text x="212.0" y="180" text-anchor="start" font-size="11" fill="var(--muted, #59636e)">0 s</text>
+<line x1="470.0" y1="161" x2="470.0" y2="168" stroke="var(--border, #d5dee9)" stroke-width="1"/>
+<text x="470.0" y="180" text-anchor="middle" font-size="11" fill="var(--muted, #59636e)">5.73 s</text>
+<text x="728" y="180" text-anchor="end" font-size="11" font-weight="600" fill="var(--pass, #1a7f37)">11.5 s · Stop: Reached the exit</text>
+</svg>
