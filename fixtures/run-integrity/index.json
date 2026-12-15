@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "id": "01a27a00-0000-7000-8000-000000000001",
+      "verdict": "PASS",
+      "trial": {
+        "name": "unitree-g1-stock-mujoco-hallway"
+      },
+      "started_at": "2026-11-28T05:13:51Z",
+      "manifest": "runs/01a27a00-0000-7000-8000-000000000001/run.json"
+    }
+  ]
+}

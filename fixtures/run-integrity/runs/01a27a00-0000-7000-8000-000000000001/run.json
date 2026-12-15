@@ -1,0 +1,76 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a27a00-0000-7000-8000-000000000001",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-11-28T05:13:51Z",
+  "provenance": {
+    "config_ref": "specs/scenarios/walk-hallway/parameters.json",
+    "config_sha256": "9226aa6bc0e577863bdc210514e7e7c3a7edc32f49c4f7b46aa7249837f08b3d",
+    "commit": null,
+    "completed_at": "2026-11-28T05:14:03Z",
+    "ci_run_url": null,
+    "robot": {
+      "name": "unitree-g1"
+    },
+    "simulator": {
+      "name": "mujoco",
+      "distribution": "livingproof-sim-mujoco",
+      "version": "3.9.7"
+    }
+  },
+  "evaluators": [
+    {
+      "id": "livingproof-run-integrity",
+      "title": "Run Integrity",
+      "version": "3.1.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "666e53eb0d6d9049fcb31c48d78399245e8f3ecb7678bfb4fc3229a980f5b990",
+      "media_type": "application/json",
+      "size_bytes": 18174,
+      "title": "Evidence manifest",
+      "description": "Saved evidence manifest for Unitree G1 hallway simulation run walk-hallway-unitree-g1-stock-20261128T051351Z.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+      "sha256": "16223272b2ddd3e13b4053e2b756a61b251c1c2ff2d858a6936efbefa4120a46",
+      "media_type": "application/json",
+      "size_bytes": 25775,
+      "title": "Trial observation record",
+      "description": "Saved trial observations for unitree-g1-stock-mujoco-hallway.",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/livingproof-run-integrity/result.json",
+      "sha256": "35a93a2132a321f71851700d2f4fc4b8566d79c94298c1c2c0251e52f49bbfda",
+      "media_type": "application/json",
+      "size_bytes": 6795,
+      "title": "Run Integrity result",
+      "description": "Evaluated result written by livingproof-evaluator-run 3.1.0.",
+      "role": "evaluator-result",
+      "producer": "livingproof-run-integrity"
+    },
+    {
+      "path": "evaluators/livingproof-run-integrity/output/recording-timeline.svg",
+      "sha256": "9f22ab4d880dd463035a8932ff9146c3492977412b9c3091882dd71162dbee5c",
+      "media_type": "image/svg+xml",
+      "size_bytes": 3470,
+      "title": "Recording over time",
+      "description": "Primary simulator recording timeline across 11.5 s (stop: Reached the exit). Allowed gap limit: 0.05 s. Companion robot recording was also checked by recording check. Channel /base_pose: 574 messages recorded cleanly (longest gap 0.020 s). Channel /joint_states: 574 messages recorded cleanly (longest gap 0.020 s).",
+      "role": "evaluator-output",
+      "producer": "livingproof-run-integrity"
+    }
+  ]
+}
