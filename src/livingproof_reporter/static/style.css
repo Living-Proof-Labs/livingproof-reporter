@@ -534,6 +534,7 @@ a:hover {
 .badge-PASS { color: var(--pass); }
 .badge-FAIL { color: var(--fail); }
 .badge-INCONCLUSIVE { color: var(--inconclusive); }
+.badge-NONE { color: var(--muted); }
 
 .meta-table {
   width: 100%;

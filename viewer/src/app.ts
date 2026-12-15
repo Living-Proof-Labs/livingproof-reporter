@@ -91,7 +91,7 @@ function clear(node: HTMLElement): void {
 
 function badge(verdict: string | null | undefined): HTMLSpanElement {
   const span = document.createElement("span");
-  const known = verdict !== null && verdict !== undefined && ["PASS", "FAIL", "INCONCLUSIVE"].includes(verdict);
+  const known = verdict !== null && verdict !== undefined && ["PASS", "FAIL", "INCONCLUSIVE", "NONE"].includes(verdict);
   const safe = known ? verdict : "INCONCLUSIVE";
   span.className = "badge badge-" + safe;
   span.textContent = verdict || "UNKNOWN";
@@ -530,7 +530,7 @@ function renderCard(
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function verdictPipClass(verdict: string | null): string {
-  if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE") {
+  if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE" || verdict === "NONE") {
     return "pip-" + verdict;
   }
   return "pip-UNKNOWN";
@@ -874,7 +874,7 @@ function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
       if (
         column.key === "status" &&
         value !== null &&
-        ["PASS", "FAIL", "INCONCLUSIVE"].includes(value)
+        ["PASS", "FAIL", "INCONCLUSIVE", "NONE"].includes(value)
       ) {
         cell.appendChild(badge(value));
       } else {
@@ -1684,6 +1684,9 @@ function marksNode(run: HistoryRun, titles: Map<string, string>): HTMLSpanElemen
     return marks;
   }
   for (const mark of run.marks) {
+    if (mark.verdict === "NONE") {
+      continue;
+    }
     const title = titles.get(mark.id) || mark.id;
     marks.appendChild(historyMark(mark.verdict, title + ": " + (mark.verdict || "UNKNOWN")));
   }

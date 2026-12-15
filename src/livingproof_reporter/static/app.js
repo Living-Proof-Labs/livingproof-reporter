@@ -876,7 +876,8 @@
 	var VERDICT_ORDER = {
 		FAIL: 0,
 		INCONCLUSIVE: 1,
-		PASS: 2
+		PASS: 2,
+		NONE: 3
 	};
 	function verdictRank(verdict) {
 		return verdict != null && verdict in VERDICT_ORDER ? VERDICT_ORDER[verdict] : -1;
@@ -1382,7 +1383,8 @@
 		span.className = "badge badge-" + (verdict !== null && verdict !== void 0 && [
 			"PASS",
 			"FAIL",
-			"INCONCLUSIVE"
+			"INCONCLUSIVE",
+			"NONE"
 		].includes(verdict) ? verdict : "INCONCLUSIVE");
 		span.textContent = verdict || "UNKNOWN";
 		return span;
@@ -1724,7 +1726,7 @@
 	}
 	var SVG_NS = "http://www.w3.org/2000/svg";
 	function verdictPipClass(verdict) {
-		if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE") return "pip-" + verdict;
+		if (verdict === "PASS" || verdict === "FAIL" || verdict === "INCONCLUSIVE" || verdict === "NONE") return "pip-" + verdict;
 		return "pip-UNKNOWN";
 	}
 	function pipGlyph(verdict) {
@@ -1984,7 +1986,8 @@
 				if (column.key === "status" && value !== null && [
 					"PASS",
 					"FAIL",
-					"INCONCLUSIVE"
+					"INCONCLUSIVE",
+					"NONE"
 				].includes(value)) cell.appendChild(badge(value));
 				else cell.textContent = value === null ? "—" : value;
 				tr.appendChild(cell);
@@ -2608,6 +2611,7 @@
 			return marks;
 		}
 		for (const mark of run.marks) {
+			if (mark.verdict === "NONE") continue;
 			const title = titles.get(mark.id) || mark.id;
 			marks.appendChild(historyMark(mark.verdict, title + ": " + (mark.verdict || "UNKNOWN")));
 		}
