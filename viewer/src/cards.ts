@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Display fields for one evaluator card. The page draws only what the run and
 // the evaluator result already store: id, version, and verdict on the run;
-// descriptor title, purpose, findings, icon, and facts, plus the scenario
-// verdict and summary, on the result. The origin line is the stored publisher,
-// tier, and graded time from that same result. No DOM access, so tests can
-// load this file under Node.
+// descriptor title, purpose, findings, icon, and facts on the result. The
+// origin line is the stored publisher, tier, and graded time from that same
+// result. No DOM access, so tests can load this file under Node.
 
 export interface EvaluatorFinding {
   text: string;
@@ -39,11 +38,9 @@ export interface EvaluatorCard {
   checks: EvaluatorFact[];
   notChecked: EvaluatorFact[];
   settings: EvaluatorFact[];
-  scenarioVerdict: string | null;
-  scenarioSummary: string | null;
-  // The evaluator's own one-line text for its mark, as stored: the scenario
-  // summary, else success_copy, else the first finding, else details_copy.
-  // Null when the result stores none of them. The page adds no words of its own.
+  // The evaluator's own one-line text for its mark, as stored: success_copy,
+  // else the first finding, else details_copy. Null when the result stores
+  // none of them. The page adds no words of its own.
   line: string | null;
   // The files the evaluator read, in stored order. Empty when none are stored.
   inputs: EvaluatorInput[];
@@ -190,7 +187,6 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
   const record = objectRecord(evaluator) || {};
   const stored = objectRecord(result);
   const descriptor = stored ? objectRecord(stored.descriptor) : null;
-  const scenario = stored ? objectRecord(stored.scenario) : null;
   const id = typeof record.id === "string" ? record.id : "";
   const findings: EvaluatorFinding[] = [];
   const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
@@ -204,9 +200,7 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
   }
   const title = (descriptor && textOrNull(descriptor.title)) || textOrNull(record.title) || id || "Evaluator";
   const facts = storedFacts(descriptor);
-  const scenarioSummary = scenario ? textOrNull(scenario.summary) : null;
   const line =
-    scenarioSummary ||
     (descriptor && textOrNull(descriptor.success_copy)) ||
     (findings.length > 0 ? findings[0].text : null) ||
     (descriptor && textOrNull(descriptor.details_copy)) ||
@@ -222,8 +216,6 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     checks: factsInStates(facts, ["failed", "passed"]),
     notChecked: factsInStates(facts, ["not_checked"]),
     settings: factsInStates(facts, ["setting"]),
-    scenarioVerdict: scenario ? textOrNull(scenario.verdict) : null,
-    scenarioSummary: scenarioSummary,
     line: line,
     inputs: storedInputs(stored),
     origin: originLine(stored),

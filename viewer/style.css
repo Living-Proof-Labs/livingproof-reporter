@@ -975,7 +975,6 @@ a.sim-tile:focus-visible {
 }
 
 .evaluator-purpose,
-.scenario-summary,
 .evaluator-error {
   margin: 0.75rem 0 0;
   overflow-wrap: anywhere;
@@ -1088,15 +1087,6 @@ a.sim-tile:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.evaluator-scenario .badge {
-  display: inline-block;
-  margin-top: 0.35rem;
-}
-
-.scenario-summary {
-  margin-top: 0.45rem;
-}
-
 .evaluator-error {
   color: var(--fail);
 }
@@ -1176,13 +1166,6 @@ a.sim-tile:focus-visible {
 .trials-note {
   color: var(--muted);
   font-size: 0.9rem;
-}
-
-.trials-status-heading {
-  margin: 1rem 0 0;
-  font-size: 1rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .trials-table {
