@@ -17,7 +17,14 @@ import {
   type RunDate,
 } from "./friendly";
 import { observationRows } from "./evidence";
-import { ROLE_EVALUATOR_OUTPUT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION } from "./roles";
+import { runDescription, type RunDescription, type StoredRef } from "./description";
+import {
+  EXT_SCENARIO_DESCRIPTION,
+  EXT_WORLD,
+  ROLE_EVALUATOR_OUTPUT,
+  ROLE_EVIDENCE_MANIFEST,
+  ROLE_OBSERVATION,
+} from "./roles";
 import { provenanceRows } from "./provenance";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -1165,6 +1172,125 @@ interface TrialsCards {
   digests: { label: string; value: string }[];
 }
 
+async function loadDescriptionJson(entry: any, artifact: any): Promise<{ doc: unknown; problem: string | null }> {
+  try {
+    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    return { doc: await response.json(), problem: null };
+  } catch (err) {
+    return { doc: null, problem: (err as Error).message };
+  }
+}
+
+function appendRefRow(parent: HTMLElement, ref: StoredRef): void {
+  const meta = document.createElement("p");
+  meta.className = "description-meta";
+  if (ref.id !== null) {
+    meta.appendChild(storedId(ref.id));
+  }
+  if (ref.id !== null && ref.version !== null) {
+    meta.appendChild(document.createTextNode(" \u00b7 "));
+  }
+  if (ref.version !== null) {
+    meta.appendChild(storedId(ref.version));
+  }
+  parent.appendChild(meta);
+}
+
+function renderRefTable(ref: StoredRef, primaryLabel: string): HTMLTableElement {
+  const table = document.createElement("table");
+  table.className = "meta-table";
+  const rows: [string, string][] = [];
+  if (ref.id !== null) {
+    rows.push([primaryLabel, ref.id]);
+  }
+  if (ref.version !== null) {
+    rows.push(["Version", ref.version]);
+  }
+  for (const [label, value] of rows) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    const td = document.createElement("td");
+    td.appendChild(storedId(value));
+    tr.appendChild(th);
+    tr.appendChild(td);
+    table.appendChild(tr);
+  }
+  return table;
+}
+
+// "What this run does": stored mission title, description, criteria, and
+// optional world details from stored files. No wording or verdict is added.
+function renderDescriptionCard(desc: RunDescription | null, problems: string[]): HTMLElement | null {
+  if (desc === null && problems.length === 0) {
+    return null;
+  }
+  const section = sectionCard("What this run does");
+  section.classList.add("what-this-run-does");
+  section.setAttribute("aria-labelledby", "description-heading");
+  section.querySelector("h2")!.id = "description-heading";
+
+  if (desc !== null) {
+    const hasScenarioProse =
+      desc.scenarioTitle !== null ||
+      desc.scenarioDescription !== null ||
+      desc.successCriteria.length > 0;
+    if (desc.scenarioTitle !== null) {
+      const title = document.createElement("h3");
+      title.className = "description-title";
+      title.textContent = desc.scenarioTitle;
+      section.appendChild(title);
+    }
+    if (desc.scenarioRef !== null) {
+      if (hasScenarioProse) {
+        appendRefRow(section, desc.scenarioRef);
+      } else {
+        section.appendChild(renderRefTable(desc.scenarioRef, "Scenario"));
+      }
+    }
+    if (desc.scenarioDescription !== null) {
+      addText(section, "description-text", desc.scenarioDescription);
+    }
+    if (desc.successCriteria.length > 0) {
+      addText(section, "description-label", "Success criteria");
+      const list = document.createElement("ul");
+      list.className = "criteria-list";
+      for (const criterion of desc.successCriteria) {
+        const li = document.createElement("li");
+        li.textContent = criterion;
+        list.appendChild(li);
+      }
+      section.appendChild(list);
+    }
+    if (desc.world !== null) {
+      const worldEl = document.createElement("div");
+      worldEl.className = "description-world";
+      addText(worldEl, "description-label", "World");
+      if (desc.world.title !== null) {
+        const worldTitle = document.createElement("h3");
+        worldTitle.className = "description-world-title";
+        worldTitle.textContent = desc.world.title;
+        worldEl.appendChild(worldTitle);
+      }
+      if (desc.world.ref !== null) {
+        appendRefRow(worldEl, desc.world.ref);
+      }
+      if (desc.world.description !== null) {
+        addText(worldEl, "description-text", desc.world.description);
+      }
+      section.appendChild(worldEl);
+    }
+  }
+  for (const problem of problems) {
+    addText(section, "evaluator-error", problem);
+  }
+  return section;
+}
+
 // The run's screencast, first inside Run details: a native player labelled
 // with the file's stored title, its stored description as the accessible
 // text, and a link to the file inside the player as the fallback. The file
@@ -1451,6 +1577,39 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     }),
   );
 
+  const scenarioArtifact = files.findArtifacts(run, { role: EXT_SCENARIO_DESCRIPTION })[0] ?? null;
+  const worldArtifact = files.findArtifacts(run, { role: EXT_WORLD })[0] ?? null;
+  let descriptionCard: HTMLElement | null = null;
+  if (scenarioArtifact !== null || worldArtifact !== null) {
+    descriptionCard = loadingSlot("Loading scenario description…", "description-loading");
+    pending.push(
+      fillSlot(descriptionCard, async function () {
+        const [scenarioLoaded, worldLoaded] = await Promise.all([
+          scenarioArtifact === null
+            ? Promise.resolve({ doc: null, problem: null })
+            : loadDescriptionJson(entry, scenarioArtifact),
+          worldArtifact === null
+            ? Promise.resolve({ doc: null, problem: null })
+            : loadDescriptionJson(entry, worldArtifact),
+        ]);
+        const problems: string[] = [];
+        if (scenarioLoaded.problem !== null) {
+          problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
+        }
+        if (worldLoaded.problem !== null) {
+          problems.push("Could not load the world document: " + worldLoaded.problem);
+        }
+        const card = renderDescriptionCard(
+          runDescription(run, scenarioLoaded.doc, worldLoaded.doc),
+          problems,
+        );
+        return card === null ? [] : [card];
+      }),
+    );
+  } else {
+    descriptionCard = renderDescriptionCard(runDescription(run, null, null), []);
+  }
+
   const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
   pending.push(
     fillSlot(detailsSlot, async function () {
@@ -1509,6 +1668,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
 
   const cards: Record<RunPageCard, HTMLElement[]> = {
     summary: [summary],
+    "what-this-run-does": descriptionCard === null ? [] : [descriptionCard],
     "run-details": [detailsSlot],
     trials: [],
     similar: similarSlot === null ? [] : [similarSlot],

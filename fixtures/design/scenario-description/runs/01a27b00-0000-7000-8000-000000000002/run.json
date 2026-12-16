@@ -1,0 +1,69 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a27b00-0000-7000-8000-000000000002",
+  "trial": {
+    "name": "example-hallway-world-only"
+  },
+  "scenario": {
+    "id": "example-hallway-world-only",
+    "version": "0.1.0",
+    "sha256": "f12b9da94e8b81e1abbb33e89fe3a70cfa248ee6ec182edf05906797cde5a206"
+  },
+  "world": {
+    "id": "example-courtyard-world",
+    "version": "0.1.0",
+    "sha256": "4893fdb8488ceceed209c68378f6b7aa852662cfc58f055004b3290234726820"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-12T09:00:00Z",
+  "provenance": {
+    "verifier_version": "11.4.0",
+    "config_ref": "verifier.json",
+    "config_sha256": "8ffb632d466022b02f50907935014b277584024a10b437d5ddbe66169208dde8",
+    "commit": null,
+    "completed_at": "2026-12-12T09:00:18Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-path-check",
+      "title": "Example Path Check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "37e7abcf16fd88306bd5d66ea1cd63ee28da1ecb4889deefd88678d2ef7ce735",
+      "media_type": "application/json",
+      "size_bytes": 131,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/example-path-check/result.json",
+      "sha256": "6483832c7e7360e029667ab4ae231e10334b6e84e82054a6f921d67b85cdaea4",
+      "media_type": "application/json",
+      "size_bytes": 1803,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-path-check"
+    },
+    {
+      "path": "world/world.json",
+      "sha256": "4893fdb8488ceceed209c68378f6b7aa852662cfc58f055004b3290234726820",
+      "media_type": "application/json",
+      "size_bytes": 260,
+      "title": "World document",
+      "description": "Example data \u2014 fictional runs for design. Stored world title and description.",
+      "role": "x-world",
+      "producer": "verifier"
+    }
+  ]
+}

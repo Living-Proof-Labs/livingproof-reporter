@@ -398,6 +398,7 @@ def test_the_run_page_sections_come_in_the_planned_order():
     order = _view({})["order"]
     assert order == [
         "summary",
+        "what-this-run-does",
         "run-details",
         "trials",
         "similar",

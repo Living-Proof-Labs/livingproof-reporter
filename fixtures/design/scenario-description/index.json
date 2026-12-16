@@ -1,0 +1,32 @@
+{
+  "runs": [
+    {
+      "id": "01a27b00-0000-7000-8000-000000000001",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-hallway-described"
+      },
+      "started_at": "2026-12-12T10:00:00Z",
+      "manifest": "runs/01a27b00-0000-7000-8000-000000000001/run.json"
+    },
+    {
+      "id": "01a27b00-0000-7000-8000-000000000002",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-hallway-world-only"
+      },
+      "started_at": "2026-12-12T09:00:00Z",
+      "manifest": "runs/01a27b00-0000-7000-8000-000000000002/run.json"
+    },
+    {
+      "id": "01a27b00-0000-7000-8000-000000000003",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-hallway-undescribed"
+      },
+      "started_at": "2026-12-12T08:00:00Z",
+      "manifest": "runs/01a27b00-0000-7000-8000-000000000003/run.json"
+    }
+  ],
+  "generated_at": "2026-12-12T10:01:00Z"
+}

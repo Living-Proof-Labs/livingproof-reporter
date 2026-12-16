@@ -271,12 +271,14 @@ export function runDetailsRows(card: TrialCard): RunDetailsRow[] {
 }
 
 // The order of the run page's cards. Summary holds the compact evaluator row.
-// Run details follows it, then Similar runs, then the evidence cards, the
+// What this run does follows Summary when the run stores a description or a
+// scenario reference, then Run details, Similar runs, evidence cards, the
 // collapsed full report, and Provenance last and collapsed. The older Trials
 // card (plan and results) is the trial detail of runs whose manifest has no
 // `trial` record, so it sits with Run details.
 export type RunPageCard =
   | "summary"
+  | "what-this-run-does"
   | "run-details"
   | "trials"
   | "similar"
@@ -287,6 +289,7 @@ export type RunPageCard =
 
 export const RUN_PAGE_ORDER: readonly RunPageCard[] = [
   "summary",
+  "what-this-run-does",
   "run-details",
   "trials",
   "similar",

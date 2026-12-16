@@ -2,7 +2,7 @@
 // Pure helpers that resolve a run's files from its run.json `artifacts`.
 // The viewer never guesses paths: it lists runs from the index `manifest` entries and
 // finds files by role and producer. No DOM access, so the built file also runs under Node.
-import type { ArtifactRole } from "./roles.ts";
+import type { ArtifactRole, ExtensionRole } from "./roles.ts";
 
 export function listEntries(index: any): any[] {
   const runs = index && Array.isArray(index.runs) ? index.runs : [];
@@ -41,7 +41,7 @@ export function manifestUrl(entry: any): string {
 }
 
 export interface ArtifactQuery {
-  role?: ArtifactRole;
+  role?: ArtifactRole | ExtensionRole;
   producer?: unknown;
 }
 

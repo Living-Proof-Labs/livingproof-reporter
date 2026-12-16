@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { ROLE_EVALUATOR_RESULT, ROLE_EVIDENCE_MANIFEST, ROLE_OBSERVATION, ROLE_VIDEO } from "./roles.ts";
+import {
+  EXT_SCENARIO_DESCRIPTION,
+  EXT_WORLD,
+  ROLE_EVALUATOR_RESULT,
+  ROLE_EVIDENCE_MANIFEST,
+  ROLE_OBSERVATION,
+  ROLE_VIDEO,
+} from "./roles.ts";
 import { storedClockPlain, storedDayShort, storedDayText } from "./time.ts";
 
 // Kind labels for the run report. Every function here is a pure display rule
@@ -123,6 +130,8 @@ const ROLE_LABELS: Record<string, string> = {
   [ROLE_OBSERVATION]: "Robot observations",
   [ROLE_EVIDENCE_MANIFEST]: "Evidence index",
   [ROLE_VIDEO]: "Screencast",
+  [EXT_SCENARIO_DESCRIPTION]: "Scenario description",
+  [EXT_WORLD]: "World document",
 };
 
 function titleWords(text: string): string {
