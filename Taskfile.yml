@@ -33,7 +33,10 @@ tasks:
       - uv venv --python 3.12 .venv-docs
       - uv pip sync --python .venv-docs/bin/python --require-hashes tools/manual/requirements.lock
       - uv venv --python 3.12 .venv-gallery
-      - uv pip install --python .venv-gallery/bin/python -e . 'livingproof-evaluator-run==3.1.0' 'livingproof-evaluator-scenario==2.1.0'
+      # The reporter's own dependencies come from uv.lock, as in .venv, so a new
+      # livingproof-results release can't change what the gallery assembles.
+      - uv export --frozen --no-hashes --no-emit-project --no-dev --output-file .venv-gallery/constraints.txt
+      - uv pip install --python .venv-gallery/bin/python --constraint .venv-gallery/constraints.txt -e . 'livingproof-evaluator-run==3.1.0' 'livingproof-evaluator-scenario==2.1.0'
   manual:build:
     desc: Build the repository manual
     cmds:
