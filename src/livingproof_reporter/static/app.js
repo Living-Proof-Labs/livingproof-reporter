@@ -587,16 +587,18 @@
 		const scenarioTitle = storedText(mission?.title) ?? storedText(scenarioRoot?.title);
 		const scenarioDescription = storedText(mission?.description) ?? storedText(scenarioRoot?.description);
 		const successCriteria = extractCriteria(mission?.success_criteria ?? scenarioRoot?.success_criteria);
+		const runWorldRecord = objectRecord$3(runRecord?.world);
 		const docWorld = objectRecord$3(scenarioRoot?.world);
 		const fileWorld = objectRecord$3(worldDoc);
+		const usableDocWorld = docWorld !== null && (runWorldRecord === null || sameWorld(docWorld, runWorldRecord)) ? docWorld : null;
 		let worldTitle = null;
 		let worldText = null;
-		if (fileWorld !== null && docWorld !== null && !sameWorld(docWorld, fileWorld)) {
+		if (fileWorld !== null && usableDocWorld !== null && !sameWorld(usableDocWorld, fileWorld)) {
 			worldTitle = storedText(fileWorld.title);
 			worldText = storedText(fileWorld.description);
 		} else {
-			worldTitle = storedText(docWorld?.title) ?? storedText(fileWorld?.title);
-			worldText = storedText(docWorld?.description) ?? storedText(fileWorld?.description);
+			worldTitle = storedText(usableDocWorld?.title) ?? storedText(fileWorld?.title);
+			worldText = storedText(usableDocWorld?.description) ?? storedText(fileWorld?.description);
 		}
 		const world = worldTitle !== null || worldText !== null ? {
 			title: worldTitle,
@@ -2328,16 +2330,28 @@
 	function renderRefTable(ref, primaryLabel) {
 		const table = document.createElement("table");
 		table.className = "meta-table";
-		if (ref.id !== null) addRow(table, primaryLabel, storedId(ref.id));
-		if (ref.version !== null) addRow(table, "Version", storedId(ref.version));
+		const rows = [];
+		if (ref.id !== null) rows.push([primaryLabel, ref.id]);
+		if (ref.version !== null) rows.push(["Version", ref.version]);
+		for (const [label, value] of rows) {
+			const tr = document.createElement("tr");
+			const th = document.createElement("th");
+			th.scope = "row";
+			th.textContent = label;
+			const td = document.createElement("td");
+			td.appendChild(storedId(value));
+			tr.appendChild(th);
+			tr.appendChild(td);
+			table.appendChild(tr);
+		}
 		return table;
 	}
 	function renderDescriptionCard(desc, problems) {
 		if (desc === null && problems.length === 0) return null;
 		const section = sectionCard("What this run does");
 		section.classList.add("what-this-run-does");
-		section.setAttribute("aria-labelledby", "description-title");
-		section.querySelector("h2").id = "description-title";
+		section.setAttribute("aria-labelledby", "description-heading");
+		section.querySelector("h2").id = "description-heading";
 		if (desc !== null) {
 			const hasScenarioProse = desc.scenarioTitle !== null || desc.scenarioDescription !== null || desc.successCriteria.length > 0;
 			if (desc.scenarioTitle !== null) {

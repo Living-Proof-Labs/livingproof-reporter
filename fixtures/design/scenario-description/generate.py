@@ -270,7 +270,7 @@ def build_fixture(output: Path = HERE) -> None:
             "2026-12-12T10:00:20Z",
             stage,
             scenario_doc={
-                "schema": "livingproof-scenario-description/0.1",
+                "format": "livingproof-scenario-description/0.1",
                 "scenario": {
                     "id": "example-hallway-pass",
                     "revision": "0.2.0",

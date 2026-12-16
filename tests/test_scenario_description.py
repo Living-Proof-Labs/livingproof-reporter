@@ -156,6 +156,32 @@ def test_description_helper_resolves_verbatim_fields_and_fallbacks():
             "scenarioDoc": {"mission": {"title": "   ", "description": ""}},
             "worldDoc": {"title": ""},
         },
+        # 7. Stale docWorld disagreeing with run.world when worldDoc is absent -> ignored cleanly
+        {
+            "run": {
+                "scenario": {"id": "walk-hallway"},
+                "world": {"id": "hallway-tight", "version": "0.3.0"},
+            },
+            "scenarioDoc": {
+                "mission": {"title": "Walk tight hallway"},
+                "world": {
+                    "id": "hallway-open",
+                    "content_version": "0.2.0",
+                    "title": "Stale open hallway",
+                    "description": "Must not pair with hallway-tight.",
+                },
+            },
+            "worldDoc": None,
+        },
+        # 8. Partial version-only scenario ref and verbatim HTML metacharacters
+        {
+            "run": {"scenario": {"version": "0.9.0"}},
+            "scenarioDoc": {
+                "title": "<script>alert(1)</script> & <img onerror=x>",
+                "description": "Keep <angle> & ampersands verbatim.",
+            },
+            "worldDoc": None,
+        },
     ]
 
     results = _node_eval(cases)
@@ -203,6 +229,20 @@ def test_description_helper_resolves_verbatim_fields_and_fallbacks():
         "world": None,
     }
     assert results[5] is None
+    assert results[6] == {
+        "scenarioTitle": "Walk tight hallway",
+        "scenarioDescription": None,
+        "successCriteria": [],
+        "scenarioRef": {"id": "walk-hallway", "version": None},
+        "world": None,
+    }
+    assert results[7] == {
+        "scenarioTitle": "<script>alert(1)</script> & <img onerror=x>",
+        "scenarioDescription": "Keep <angle> & ampersands verbatim.",
+        "successCriteria": [],
+        "scenarioRef": {"id": None, "version": "0.9.0"},
+        "world": None,
+    }
 
 
 def test_design_fixture_conforms_and_regenerates_deterministically(tmp_path: Path):
@@ -313,6 +353,13 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
                         "runId": FULL_RUN_ID,
                     },
                     {
+                        "name": "full-mobile",
+                        "url": f"{design_base}index.html#run={FULL_RUN_ID}",
+                        "runId": FULL_RUN_ID,
+                        "width": 375,
+                        "height": 844,
+                    },
+                    {
                         "name": "world-only",
                         "url": f"{design_base}index.html#run={WORLD_ONLY_RUN_ID}",
                         "runId": WORLD_ONLY_RUN_ID,
@@ -388,6 +435,10 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
     assert "Scenario description" in full["files"]
     assert "World document" in full["files"]
     assert full["horizontalOverflow"] is False
+
+    mobile = by_name["full-mobile"]
+    assert mobile["hasCard"] is True
+    assert mobile["horizontalOverflow"] is False
 
     world_only = by_name["world-only"]
     assert world_only["h2Headings"][:3] == ["Summary", "What this run does", "Run details"]
@@ -510,3 +561,30 @@ def test_loading_placeholder_and_fetch_error_display(tmp_path: Path):
         ["Version", "0.2.0"],
     ]
     assert errored["card"]["world"]["title"] == "Fictional straight corridor (10 m by 2.4 m)"
+
+    world_err_server, world_err_base = _serve_with_gate(
+        report,
+        fail_suffix=f"runs/{WORLD_ONLY_RUN_ID}/world/world.json",
+    )
+    try:
+        world_errored = _run_probe(
+            {
+                "cases": [
+                    {
+                        "name": "world-errored",
+                        "url": f"{world_err_base}index.html#run={WORLD_ONLY_RUN_ID}",
+                        "runId": WORLD_ONLY_RUN_ID,
+                    }
+                ]
+            }
+        )["cases"][0]
+    finally:
+        world_err_server.shutdown()
+        world_err_server.server_close()
+
+    assert world_errored["hasCard"] is True
+    assert world_errored["card"]["errors"] == ["Could not load the world document: HTTP 500"]
+    assert world_errored["card"]["metaTable"] == [
+        ["Scenario", "example-hallway-world-only"],
+        ["Version", "0.1.0"],
+    ]

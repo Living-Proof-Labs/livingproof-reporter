@@ -106,18 +106,23 @@ export function runDescription(
     mission?.success_criteria ?? scenarioRoot?.success_criteria,
   );
 
+  const runWorldRecord = objectRecord(runRecord?.world);
   const docWorld = objectRecord(scenarioRoot?.world);
   const fileWorld = objectRecord(worldDoc);
+  const usableDocWorld =
+    docWorld !== null && (runWorldRecord === null || sameWorld(docWorld, runWorldRecord))
+      ? docWorld
+      : null;
 
   let worldTitle: string | null = null;
   let worldText: string | null = null;
-  if (fileWorld !== null && docWorld !== null && !sameWorld(docWorld, fileWorld)) {
+  if (fileWorld !== null && usableDocWorld !== null && !sameWorld(usableDocWorld, fileWorld)) {
     // The stored x-world document is the world this trial actually ran in.
     worldTitle = storedText(fileWorld.title);
     worldText = storedText(fileWorld.description);
   } else {
-    worldTitle = storedText(docWorld?.title) ?? storedText(fileWorld?.title);
-    worldText = storedText(docWorld?.description) ?? storedText(fileWorld?.description);
+    worldTitle = storedText(usableDocWorld?.title) ?? storedText(fileWorld?.title);
+    worldText = storedText(usableDocWorld?.description) ?? storedText(fileWorld?.description);
   }
 
   const world: WorldDescription | null =

@@ -18,7 +18,8 @@ and saved without its scripts. The viewer's own code and `style.css` define
 the layout, so the printable page and the interactive page stay in step.
 
 - **Order:** Summary first, then every evaluator open with its checks,
-  settings, findings and evidence files, then Run details, Similar runs, Files
+  settings, findings and evidence files, then What this run does (when the run
+  stores a description or scenario reference), Run details, Similar runs, Files
   and the Full lossless report. Provenance comes last, with full digests.
 - **Light only:** the page is light even on a dark system. On paper it fits A4
   and US Letter.

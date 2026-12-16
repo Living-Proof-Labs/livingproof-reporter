@@ -1202,11 +1202,23 @@ function appendRefRow(parent: HTMLElement, ref: StoredRef): void {
 function renderRefTable(ref: StoredRef, primaryLabel: string): HTMLTableElement {
   const table = document.createElement("table");
   table.className = "meta-table";
+  const rows: [string, string][] = [];
   if (ref.id !== null) {
-    addRow(table, primaryLabel, storedId(ref.id));
+    rows.push([primaryLabel, ref.id]);
   }
   if (ref.version !== null) {
-    addRow(table, "Version", storedId(ref.version));
+    rows.push(["Version", ref.version]);
+  }
+  for (const [label, value] of rows) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    const td = document.createElement("td");
+    td.appendChild(storedId(value));
+    tr.appendChild(th);
+    tr.appendChild(td);
+    table.appendChild(tr);
   }
   return table;
 }
@@ -1219,8 +1231,8 @@ function renderDescriptionCard(desc: RunDescription | null, problems: string[]):
   }
   const section = sectionCard("What this run does");
   section.classList.add("what-this-run-does");
-  section.setAttribute("aria-labelledby", "description-title");
-  section.querySelector("h2")!.id = "description-title";
+  section.setAttribute("aria-labelledby", "description-heading");
+  section.querySelector("h2")!.id = "description-heading";
 
   if (desc !== null) {
     const hasScenarioProse =

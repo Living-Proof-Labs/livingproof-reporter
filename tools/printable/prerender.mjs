@@ -385,7 +385,9 @@ function withReaderLinks(html) {
 //   #runs-status                 "Cannot load index.json: …"
 //   #run-detail > p.card-note    "Failed to load run: …"
 //   .evaluator-error             "Could not load the evaluator result: …",
-//                                "Could not load the evidence manifest: …"
+//                                "Could not load the evidence manifest: …",
+//                                "Could not load the scenario description: …",
+//                                "Could not load the world document: …"
 function viewerFetchError() {
   const message = /^(Cannot load|Could not load|Failed to load)[^:]{0,80}: Failed to fetch$/;
   for (const el of document.querySelectorAll("#runs-status, #run-detail > p.card-note, .evaluator-error")) {

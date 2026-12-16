@@ -7,7 +7,7 @@
   "scenario": {
     "id": "example-hallway-pass",
     "version": "0.2.0",
-    "sha256": "b94bd69164a0cebc4d37d8c80b8b04cf768256070020225ad508f68270c0c745"
+    "sha256": "3601a6b9fdf216d0544bd2351b3af001c6ad80cf5ea5da79d5204f863a4fc675"
   },
   "world": {
     "id": "example-hallway-world",
@@ -57,7 +57,7 @@
     },
     {
       "path": "scenario/description.json",
-      "sha256": "b94bd69164a0cebc4d37d8c80b8b04cf768256070020225ad508f68270c0c745",
+      "sha256": "3601a6b9fdf216d0544bd2351b3af001c6ad80cf5ea5da79d5204f863a4fc675",
       "media_type": "application/json",
       "size_bytes": 1020,
       "title": "Scenario description",
