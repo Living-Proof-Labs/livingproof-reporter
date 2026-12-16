@@ -49,6 +49,7 @@ import {
   type TrendPoint,
 } from "./compare";
 import { mountView, viewEntry, viewFiles } from "./views";
+import { screencast } from "./screencast";
 import { closestEarlier, deltaText, earlierTimeText, similarView } from "./similar";
 import {
   goToCardInPlace,
@@ -1162,6 +1163,50 @@ interface TrialsCards {
   digests: { label: string; value: string }[];
 }
 
+// The run's screencast, first inside Run details: a native player labelled
+// with the file's stored title, its stored description as the accessible
+// text, and a link to the file inside the player as the fallback. The file
+// stays in Files too. Nothing is shown for a run with no video.
+function screencastFigure(entry: any, run: any): HTMLElement | null {
+  const found = screencast(files.findArtifacts(run));
+  if (found === null) {
+    return null;
+  }
+  const url = files.artifactUrl(entry, found.artifact);
+  const title = found.title ?? artifactLabel(run, found.artifact);
+  const figure = document.createElement("figure");
+  figure.className = "screencast";
+  const caption = document.createElement("figcaption");
+  caption.className = "screencast-title";
+  caption.id = "screencast-title";
+  caption.textContent = title;
+  figure.appendChild(caption);
+  const video = document.createElement("video");
+  video.className = "screencast-video";
+  video.controls = true;
+  video.preload = "metadata";
+  video.setAttribute("playsinline", "");
+  video.setAttribute("aria-labelledby", caption.id);
+  const source = document.createElement("source");
+  source.src = url;
+  source.type = found.mediaType;
+  video.appendChild(source);
+  const fallback = document.createElement("a");
+  fallback.href = url;
+  fallback.textContent = title;
+  video.appendChild(fallback);
+  figure.appendChild(video);
+  if (found.description !== null) {
+    const description = document.createElement("p");
+    description.className = "screencast-description";
+    description.id = "screencast-description";
+    description.textContent = found.description;
+    video.setAttribute("aria-describedby", description.id);
+    figure.appendChild(description);
+  }
+  return figure;
+}
+
 async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   const details: HTMLElement[] = [];
   const blocks: HTMLElement[] = [];
@@ -1184,6 +1229,14 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   // as every other run: a Run details card holding only the trial name.
   if (details.length === 0 && name !== null) {
     details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
+  }
+  const video = screencastFigure(entry, run);
+  if (video !== null) {
+    if (details.length === 0) {
+      details.push(sectionCard(RUN_DETAILS_HEADING));
+    }
+    const heading = details[0].querySelector("h2");
+    details[0].insertBefore(video, heading === null ? details[0].firstChild : heading.nextSibling);
   }
   if (blocks.length === 0) {
     return { details: details, trials: null, digests: digests };
@@ -1331,18 +1384,17 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   }
   summary.appendChild(head);
   if ((run.evaluators || []).length > 0) {
-    // The row is built in a hidden host that is already in the page, so an
-    // evaluator's view frame loads once, where it will stay.
+    // The row is built off the page and put in place whole, as before: an
+    // evaluator's view frame starts loading only once the row is in the page,
+    // after the evaluator's own result has been read.
     const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
-    const evaluatorsHost = document.createElement("div");
-    evaluatorsHost.className = "evaluators-host";
-    evaluatorsHost.hidden = true;
     summary.appendChild(evaluatorsSlot);
-    summary.appendChild(evaluatorsHost);
     pending.push(
-      renderEvaluators(entry, run, evaluatorsHost).then(function () {
-        evaluatorsSlot.remove();
-        evaluatorsHost.hidden = false;
+      fillSlot(evaluatorsSlot, async function () {
+        const host = document.createElement("div");
+        host.className = "evaluators-host";
+        await renderEvaluators(entry, run, host);
+        return [host];
       }),
     );
   }

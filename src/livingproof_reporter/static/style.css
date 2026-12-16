@@ -2302,6 +2302,26 @@ a.sim-tile:focus-visible {
     display: none;
   }
 }
+/* The run's screencast, first inside Run details. */
+.screencast {
+  margin: 0 0 1rem;
+}
+.screencast-title {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.screencast-video {
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+  max-height: 70vh;
+  border-radius: 8px;
+  background: #000;
+}
+.screencast-description {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 
 /* The Files card's count sits beside its title in the summary. */
 .files-card .file-count {

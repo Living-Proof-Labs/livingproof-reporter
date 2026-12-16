@@ -143,7 +143,7 @@ def test_the_run_page_fills_in_and_leaves_no_placeholder(loading):
     assert done["slots"] == 0
     assert done["similarCard"] is True
     assert done["marks"] > 0
-    assert done["hostHidden"] is False
+    assert done["host"] is True
 
 
 def test_history_rows_show_at_once_and_the_marks_hold_their_place(loading):
