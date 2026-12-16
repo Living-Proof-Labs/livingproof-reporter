@@ -162,9 +162,12 @@ async function openRun(base, id) {
   await waitFor(RUN_SELECTOR);
 }
 
+// While a navigation is in flight the page can briefly have no documentElement,
+// so a throw from the expression counts as "not yet", not as a probe failure.
 async function waitForExpression(expression, tries = 160) {
+  const guarded = "(() => { try { return Boolean(" + expression + "); } catch { return false; } })()";
   for (let i = 0; i < tries; i += 1) {
-    if (await evaluate(expression)) return true;
+    if (await evaluate(guarded)) return true;
     await sleep(50);
   }
   return false;
