@@ -11,7 +11,7 @@
 		if (/<script\b|<\/script|on[a-z]+\s*=|javascript:/i.test(svg)) return null;
 		return svg;
 	}
-	function objectRecord$4(value) {
+	function objectRecord$5(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
@@ -29,12 +29,12 @@
 		observation: "Observation"
 	};
 	function gradedAt(result) {
-		const timestamps = result ? objectRecord$4(result.timestamps) : null;
+		const timestamps = result ? objectRecord$5(result.timestamps) : null;
 		return timestamps ? textOrNull$2(timestamps.completed_at) : null;
 	}
 	function originLine(result) {
-		const storedEvaluator = result ? objectRecord$4(result.evaluator) : null;
-		const descriptor = result ? objectRecord$4(result.descriptor) : null;
+		const storedEvaluator = result ? objectRecord$5(result.evaluator) : null;
+		const descriptor = result ? objectRecord$5(result.descriptor) : null;
 		const publisher = storedEvaluator ? textOrNull$2(storedEvaluator.publisher) : null;
 		const source = descriptor ? textOrNull$2(descriptor.source) : null;
 		const tier = descriptor ? textOrNull$2(descriptor.tier) : null;
@@ -52,7 +52,7 @@
 		const raw = descriptor && Array.isArray(descriptor.facts) ? descriptor.facts : [];
 		const facts = [];
 		for (const item of raw) {
-			const fact = objectRecord$4(item);
+			const fact = objectRecord$5(item);
 			const state = fact ? textOrNull$2(fact.state) : null;
 			const label = fact ? textOrNull$2(fact.label) : null;
 			const detail = fact ? textOrNull$2(fact.detail) : null;
@@ -75,7 +75,7 @@
 		const raw = result && Array.isArray(result.inputs) ? result.inputs : [];
 		const inputs = [];
 		for (const item of raw) {
-			const input = objectRecord$4(item);
+			const input = objectRecord$5(item);
 			const uri = input ? textOrNull$2(input.uri) : null;
 			if (input === null || uri === null) continue;
 			inputs.push({
@@ -87,14 +87,14 @@
 		return inputs;
 	}
 	function evaluatorCard(evaluator, result) {
-		const record = objectRecord$4(evaluator) || {};
-		const stored = objectRecord$4(result);
-		const descriptor = stored ? objectRecord$4(stored.descriptor) : null;
+		const record = objectRecord$5(evaluator) || {};
+		const stored = objectRecord$5(result);
+		const descriptor = stored ? objectRecord$5(stored.descriptor) : null;
 		const id = typeof record.id === "string" ? record.id : "";
 		const findings = [];
 		const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
 		for (const item of rawFindings) {
-			const finding = objectRecord$4(item);
+			const finding = objectRecord$5(item);
 			const text = finding ? textOrNull$2(finding.text) : null;
 			if (finding === null || text === null) continue;
 			findings.push({
@@ -227,6 +227,8 @@
 	var ROLE_EVIDENCE_MANIFEST = "evidence-manifest";
 	var ROLE_OBSERVATION = "observation";
 	var ROLE_VIDEO = "video";
+	var EXT_SCENARIO_DESCRIPTION = "x-scenario-description";
+	var EXT_WORLD = "x-world";
 	function hasRole(artifact, role) {
 		return artifact !== null && typeof artifact === "object" && artifact.role === role;
 	}
@@ -428,7 +430,9 @@
 		trial: "Trial setup",
 		[ROLE_OBSERVATION]: "Robot observations",
 		[ROLE_EVIDENCE_MANIFEST]: "Evidence index",
-		[ROLE_VIDEO]: "Screencast"
+		[ROLE_VIDEO]: "Screencast",
+		[EXT_SCENARIO_DESCRIPTION]: "Scenario description",
+		[EXT_WORLD]: "World document"
 	};
 	function titleWords(text) {
 		return text.split("-").filter((word) => word !== "").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
@@ -504,28 +508,109 @@
 		});
 	}
 	// src/evidence.ts
-	function objectRecord$3(value) {
+	function objectRecord$4(value) {
 		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 		return value;
 	}
-	function storedText(value) {
+	function storedText$1(value) {
 		return typeof value === "string" && value !== "" ? value : null;
 	}
 	function observationRows(artifacts) {
 		if (!Array.isArray(artifacts)) return [];
 		const rows = [];
 		for (const item of artifacts) {
-			const record = objectRecord$3(item);
+			const record = objectRecord$4(item);
 			if (record === null || !hasRole(record, "observation")) continue;
-			const path = storedText(record.path);
+			const path = storedText$1(record.path);
 			if (path === null) continue;
 			rows.push({
 				path,
-				mediaType: storedText(record.media_type),
-				digest: storedText(record.sha256)
+				mediaType: storedText$1(record.media_type),
+				digest: storedText$1(record.sha256)
 			});
 		}
 		return rows;
+	}
+	// src/description.ts
+	function objectRecord$3(value) {
+		if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+		return value;
+	}
+	function storedText(value) {
+		return typeof value === "string" && value.trim() !== "" ? value : null;
+	}
+	function storedRef(value) {
+		const record = objectRecord$3(value);
+		if (record === null) return null;
+		const id = storedText(record.id);
+		const version = storedText(record.version);
+		if (id === null && version === null) return null;
+		return {
+			id,
+			version
+		};
+	}
+	function docVersion(record) {
+		return storedText(record.content_version) ?? storedText(record.version);
+	}
+	function sameWorld(a, b) {
+		const aId = storedText(a.id);
+		const bId = storedText(b.id);
+		if (aId !== null && bId !== null && aId !== bId) return false;
+		const aVersion = docVersion(a);
+		const bVersion = docVersion(b);
+		if (aVersion !== null && bVersion !== null && aVersion !== bVersion) return false;
+		return true;
+	}
+	function extractCriteria(value) {
+		if (!Array.isArray(value)) return [];
+		const out = [];
+		for (const item of value) {
+			if (typeof item === "string") {
+				if (item.trim() !== "") out.push(item);
+				continue;
+			}
+			const record = objectRecord$3(item);
+			if (record !== null) {
+				const text = storedText(record.text);
+				if (text !== null) out.push(text);
+			}
+		}
+		return out;
+	}
+	function runDescription(run, scenarioDoc, worldDoc) {
+		const runRecord = objectRecord$3(run);
+		const scenarioRef = storedRef(runRecord?.scenario);
+		const worldRef = storedRef(runRecord?.world);
+		const scenarioRoot = objectRecord$3(scenarioDoc);
+		const mission = objectRecord$3(scenarioRoot?.mission);
+		const scenarioTitle = storedText(mission?.title) ?? storedText(scenarioRoot?.title);
+		const scenarioDescription = storedText(mission?.description) ?? storedText(scenarioRoot?.description);
+		const successCriteria = extractCriteria(mission?.success_criteria ?? scenarioRoot?.success_criteria);
+		const docWorld = objectRecord$3(scenarioRoot?.world);
+		const fileWorld = objectRecord$3(worldDoc);
+		let worldTitle = null;
+		let worldText = null;
+		if (fileWorld !== null && docWorld !== null && !sameWorld(docWorld, fileWorld)) {
+			worldTitle = storedText(fileWorld.title);
+			worldText = storedText(fileWorld.description);
+		} else {
+			worldTitle = storedText(docWorld?.title) ?? storedText(fileWorld?.title);
+			worldText = storedText(docWorld?.description) ?? storedText(fileWorld?.description);
+		}
+		const world = worldTitle !== null || worldText !== null ? {
+			title: worldTitle,
+			description: worldText,
+			ref: worldRef
+		} : null;
+		if (scenarioTitle === null && scenarioDescription === null && successCriteria.length === 0 && scenarioRef === null && world === null) return null;
+		return {
+			scenarioTitle,
+			scenarioDescription,
+			successCriteria,
+			scenarioRef,
+			world
+		};
 	}
 	// src/provenance.ts
 	var SCALAR_FIELDS = [
@@ -1359,6 +1444,7 @@
 	var RUN_DETAILS_HEADING = "Run details";
 	var RUN_PAGE_ORDER = [
 		"summary",
+		"what-this-run-does",
 		"run-details",
 		"trials",
 		"similar",
@@ -2216,6 +2302,84 @@
 		}
 		return section;
 	}
+	async function loadDescriptionJson(entry, artifact) {
+		try {
+			const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+			if (!response.ok) throw new Error("HTTP " + response.status);
+			return {
+				doc: await response.json(),
+				problem: null
+			};
+		} catch (err) {
+			return {
+				doc: null,
+				problem: err.message
+			};
+		}
+	}
+	function appendRefRow(parent, ref) {
+		const meta = document.createElement("p");
+		meta.className = "description-meta";
+		if (ref.id !== null) meta.appendChild(storedId(ref.id));
+		if (ref.id !== null && ref.version !== null) meta.appendChild(document.createTextNode(" · "));
+		if (ref.version !== null) meta.appendChild(storedId(ref.version));
+		parent.appendChild(meta);
+	}
+	function renderRefTable(ref, primaryLabel) {
+		const table = document.createElement("table");
+		table.className = "meta-table";
+		if (ref.id !== null) addRow(table, primaryLabel, storedId(ref.id));
+		if (ref.version !== null) addRow(table, "Version", storedId(ref.version));
+		return table;
+	}
+	function renderDescriptionCard(desc, problems) {
+		if (desc === null && problems.length === 0) return null;
+		const section = sectionCard("What this run does");
+		section.classList.add("what-this-run-does");
+		section.setAttribute("aria-labelledby", "description-title");
+		section.querySelector("h2").id = "description-title";
+		if (desc !== null) {
+			const hasScenarioProse = desc.scenarioTitle !== null || desc.scenarioDescription !== null || desc.successCriteria.length > 0;
+			if (desc.scenarioTitle !== null) {
+				const title = document.createElement("h3");
+				title.className = "description-title";
+				title.textContent = desc.scenarioTitle;
+				section.appendChild(title);
+			}
+			if (desc.scenarioRef !== null) {
+				if (hasScenarioProse) appendRefRow(section, desc.scenarioRef);
+				else section.appendChild(renderRefTable(desc.scenarioRef, "Scenario"));
+			}
+			if (desc.scenarioDescription !== null) addText(section, "description-text", desc.scenarioDescription);
+			if (desc.successCriteria.length > 0) {
+				addText(section, "description-label", "Success criteria");
+				const list = document.createElement("ul");
+				list.className = "criteria-list";
+				for (const criterion of desc.successCriteria) {
+					const li = document.createElement("li");
+					li.textContent = criterion;
+					list.appendChild(li);
+				}
+				section.appendChild(list);
+			}
+			if (desc.world !== null) {
+				const worldEl = document.createElement("div");
+				worldEl.className = "description-world";
+				addText(worldEl, "description-label", "World");
+				if (desc.world.title !== null) {
+					const worldTitle = document.createElement("h3");
+					worldTitle.className = "description-world-title";
+					worldTitle.textContent = desc.world.title;
+					worldEl.appendChild(worldTitle);
+				}
+				if (desc.world.ref !== null) appendRefRow(worldEl, desc.world.ref);
+				if (desc.world.description !== null) addText(worldEl, "description-text", desc.world.description);
+				section.appendChild(worldEl);
+			}
+		}
+		for (const problem of problems) addText(section, "evaluator-error", problem);
+		return section;
+	}
 	function screencastFigure(entry, run) {
 		const found = screencast(files.findArtifacts(run));
 		if (found === null) return null;
@@ -2445,6 +2609,26 @@
 				addRow(provenanceTable, digestLabels[index], node);
 			});
 		}));
+		const scenarioArtifact = files.findArtifacts(run, { role: "x-scenario-description" })[0] ?? null;
+		const worldArtifact = files.findArtifacts(run, { role: "x-world" })[0] ?? null;
+		let descriptionCard = null;
+		if (scenarioArtifact !== null || worldArtifact !== null) {
+			descriptionCard = loadingSlot("Loading scenario description…", "description-loading");
+			pending.push(fillSlot(descriptionCard, async function() {
+				const [scenarioLoaded, worldLoaded] = await Promise.all([scenarioArtifact === null ? Promise.resolve({
+					doc: null,
+					problem: null
+				}) : loadDescriptionJson(entry, scenarioArtifact), worldArtifact === null ? Promise.resolve({
+					doc: null,
+					problem: null
+				}) : loadDescriptionJson(entry, worldArtifact)]);
+				const problems = [];
+				if (scenarioLoaded.problem !== null) problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
+				if (worldLoaded.problem !== null) problems.push("Could not load the world document: " + worldLoaded.problem);
+				const card = renderDescriptionCard(runDescription(run, scenarioLoaded.doc, worldLoaded.doc), problems);
+				return card === null ? [] : [card];
+			}));
+		} else descriptionCard = renderDescriptionCard(runDescription(run, null, null), []);
 		const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
 		pending.push(fillSlot(detailsSlot, async function() {
 			const trials = await trialsLoad;
@@ -2487,6 +2671,7 @@
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 		const cards = {
 			summary: [summary],
+			"what-this-run-does": descriptionCard === null ? [] : [descriptionCard],
 			"run-details": [detailsSlot],
 			trials: [],
 			similar: similarSlot === null ? [] : [similarSlot],

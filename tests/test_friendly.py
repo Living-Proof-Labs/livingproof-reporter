@@ -103,6 +103,8 @@ def test_files_are_named_in_words_by_their_role():
                 ["evidence-manifest", None],
                 ["evaluator-result", "example-path-check"],
                 ["video", None],
+                ["x-scenario-description", None],
+                ["x-world", None],
                 [None, None],
             ],
         }
@@ -113,6 +115,8 @@ def test_files_are_named_in_words_by_their_role():
         "Evidence index",
         "Example Path Check result",
         "Screencast",
+        "Scenario description",
+        "World document",
         "Saved file",
     ]
 

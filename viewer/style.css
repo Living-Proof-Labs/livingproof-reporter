@@ -2328,8 +2328,75 @@ a.sim-tile:focus-visible {
   margin: 0.5rem 0 0;
   color: var(--muted);
   font-size: 0.875rem;
+}
 
 /* The Files card's count sits beside its title in the summary. */
 .files-card .file-count {
   letter-spacing: 0;
+}
+
+/* "What this run does": stored scenario mission, criteria, and world details. */
+.card.description-loading {
+  min-height: 9rem;
+}
+.what-this-run-does .description-title,
+.what-this-run-does .description-world-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--text);
+}
+.what-this-run-does .description-world-title {
+  font-size: 0.98rem;
+}
+.what-this-run-does .description-meta {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.what-this-run-does .description-text {
+  margin: 0.65rem 0 0;
+  white-space: pre-line;
+  line-height: 1.55;
+}
+.what-this-run-does .description-title + .description-text,
+.what-this-run-does .description-world-title + .description-text {
+  margin-top: 0.5rem;
+}
+.what-this-run-does .description-label {
+  margin: 0.95rem 0 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.what-this-run-does > .description-label:first-of-type {
+  margin-top: 0.85rem;
+}
+.what-this-run-does .criteria-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+}
+.what-this-run-does .criteria-list li + li {
+  margin-top: 0.3rem;
+}
+.what-this-run-does .description-world {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.what-this-run-does > .meta-table {
+  margin-bottom: 0;
+}
+.what-this-run-does > .meta-table + .description-world {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0.85rem;
+}
+.what-this-run-does .description-world > .description-label:first-child {
+  margin-top: 0;
 }

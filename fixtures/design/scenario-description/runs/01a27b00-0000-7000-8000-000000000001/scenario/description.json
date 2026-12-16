@@ -1,0 +1,27 @@
+{
+  "schema": "livingproof-scenario-description/0.1",
+  "scenario": {
+    "id": "example-hallway-pass",
+    "revision": "0.2.0"
+  },
+  "mission": {
+    "title": "Walk along a fictional corridor",
+    "description": "Example data — fictional runs for design. Walk smoothly from a settled start down an obstacle-free corridor to the turnaround zone and stop inside the marker.",
+    "success_criteria": [
+      {
+        "evaluator": "example-path-check",
+        "text": "The robot reaches the turnaround zone within the corridor without touching either wall."
+      },
+      {
+        "evaluator": "example-health",
+        "text": "No health telemetry check reports a critical fault during the trial."
+      }
+    ]
+  },
+  "world": {
+    "id": "example-hallway-world",
+    "content_version": "0.2.0",
+    "title": "Fictional straight corridor (10 m by 2.4 m)",
+    "description": "Example data — fictional runs for design. A level indoor corridor 10 m long with flat walls 2.4 m apart and clear sight lines."
+  }
+}

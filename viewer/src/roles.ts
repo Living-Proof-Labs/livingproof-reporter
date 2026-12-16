@@ -28,8 +28,15 @@ export const ROLES = [
 
 export type ArtifactRole = (typeof ROLES)[number];
 
-// True when a stored artifact record carries exactly this contract role.
-export function hasRole(artifact: unknown, role: ArtifactRole): boolean {
+// Extension artifact roles under the contract's `x-*` pattern. Kept separate
+// from ROLES and without the ROLE_ prefix because ROLES mirrors the schema enum.
+export const EXT_SCENARIO_DESCRIPTION = "x-scenario-description";
+export const EXT_WORLD = "x-world";
+
+export type ExtensionRole = typeof EXT_SCENARIO_DESCRIPTION | typeof EXT_WORLD;
+
+// True when a stored artifact record carries exactly this contract or extension role.
+export function hasRole(artifact: unknown, role: ArtifactRole | ExtensionRole): boolean {
   return (
     artifact !== null &&
     typeof artifact === "object" &&
