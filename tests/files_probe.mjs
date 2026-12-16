@@ -134,9 +134,12 @@ async function evaluate(expression) {
   }
   return reply.result.result.value;
 }
+// While a navigation is in flight the page can briefly have no documentElement,
+// so a throw from the expression counts as "not yet", not as a probe failure.
 async function waitForExpression(expression) {
+  const guarded = "(() => { try { return Boolean(" + expression + "); } catch { return false; } })()";
   for (let i = 0; i < 300; i += 1) {
-    if (await evaluate(expression)) return;
+    if (await evaluate(guarded)) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await fail("never true: " + expression);
