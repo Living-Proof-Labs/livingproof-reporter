@@ -353,10 +353,14 @@ def test_evidence_note_scrolls_in_place_without_changing_the_route(rendered):
     # the window only when the page has room left to scroll.
     assert -2 <= after["evidenceTop"] <= 2 or after["scrollRoom"] <= 2
     assert after["focusIsEvidenceHeading"]
+    assert after["filesOpen"] is True
 
 
 def test_run_page_sections_come_in_the_planned_order(rendered):
-    order = rendered["run"]["card"]["order"]
+    # The Files summary carries its file count, e.g. "Files (6)".
+    order = [
+        re.sub(r"^Files \(\d+\)$", "Files", title) for title in rendered["run"]["card"]["order"]
+    ]
     assert order == [
         "Summary",
         "Run details",

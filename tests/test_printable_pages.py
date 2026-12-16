@@ -283,8 +283,21 @@ def test_sections_are_real_headings_with_summary_first_and_provenance_last(print
         sections = [h[3:] for h in page["headings"] if h.startswith("H2 ")]
         assert sections[0] == "Summary", run["id"]
         assert sections[-1] == "Provenance", run["id"]
-        assert "Run details" in sections and "Files" in sections
+        assert "Run details" in sections
+        assert [s for s in sections if re.fullmatch(r"Files \(\d+\)", s)], sections
         assert page["headings"][0].startswith("H1 ")
+
+
+def test_the_printable_page_shows_the_files_list_open(printable):
+    # Collapsed on screen, the Files list is open in print and without
+    # JavaScript: innerText leaves out the contents of a closed <details>, and
+    # the printable page writes each file's stored path beside its link.
+    seen = 0
+    for _, run, manifest, page in _runs(printable):
+        for artifact in manifest["artifacts"]:
+            assert artifact["path"] in page["text"], (run["id"], artifact["path"])
+            seen += 1
+    assert seen > 0
 
 
 def test_evaluator_views_fall_back_to_their_stored_fields_as_text(printable):

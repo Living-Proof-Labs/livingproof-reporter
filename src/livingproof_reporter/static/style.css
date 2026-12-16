@@ -2322,4 +2322,8 @@ a.sim-tile:focus-visible {
   margin: 0.5rem 0 0;
   color: var(--muted);
   font-size: 0.875rem;
+
+/* The Files card's count sits beside its title in the summary. */
+.files-card .file-count {
+  letter-spacing: 0;
 }

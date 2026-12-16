@@ -285,9 +285,10 @@ if (input.run) {
   await new Promise((resolve) => setTimeout(resolve, 400));
   const after = await evaluate(`(() => {
     const evidence = document.getElementById("evidence");
-    const heading = evidence === null ? null : evidence.querySelector("h2");
+    const heading = evidence === null ? null : evidence.querySelector("summary");
     const cards = [...document.querySelectorAll("#run-detail > .card")];
     return {
+      filesOpen: evidence === null ? null : evidence.open,
       hash: location.hash,
       hashChanges: window.__hashChanges,
       title: document.querySelector(".page-header h1").textContent,

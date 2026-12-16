@@ -1544,6 +1544,22 @@
 		const nodes = await load();
 		slot.replaceWith(...nodes);
 	}
+	function openFiles() {
+		const card = document.getElementById("evidence");
+		if (card instanceof HTMLDetailsElement) {
+			card.open = true;
+			return card;
+		}
+		return null;
+	}
+	function revealFiles() {
+		const card = openFiles();
+		if (card === null) return false;
+		card.scrollIntoView({ block: "start" });
+		const summary = card.querySelector("summary");
+		if (summary !== null) summary.focus({ preventScroll: true });
+		return true;
+	}
 	function showDetailMessage(text) {
 		clear(detailEl);
 		const note = document.createElement("p");
@@ -2182,8 +2198,8 @@
 			link.href = "#evidence";
 			link.textContent = "Recorded files for this trial are listed under Files.";
 			link.addEventListener("click", function(event) {
-				const target = document.getElementById("evidence");
-				goToCardInPlace(event, target, target === null ? null : target.querySelector("h2"));
+				const target = openFiles();
+				goToCardInPlace(event, target, target === null ? null : target.querySelector("summary"));
 			});
 			note.appendChild(link);
 			section.appendChild(note);
@@ -2429,8 +2445,15 @@
 			const similar = await renderSimilarRuns(entry, run);
 			return similar === null ? [] : [similar];
 		}));
-		const filesCard = sectionCard("Files");
+		const fileCount = files.findArtifacts(run).length;
+		const filesDetails = collapsedCard("Files", "files-card");
+		const filesCard = filesDetails.card;
 		filesCard.id = "evidence";
+		const countNode = document.createElement("span");
+		countNode.className = "file-count";
+		countNode.textContent = " (" + String(fileCount) + ")";
+		filesCard.querySelector("summary").appendChild(countNode);
+		filesCard.querySelector("summary").setAttribute("aria-label", fileCount === 1 ? "Files, 1 file" : "Files, " + String(fileCount) + " files");
 		const list = document.createElement("ul");
 		list.className = "file-list";
 		for (const artifact of files.findArtifacts(run)) {
@@ -2450,7 +2473,7 @@
 			}
 			list.appendChild(item);
 		}
-		filesCard.appendChild(list);
+		filesDetails.body.appendChild(list);
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 		const cards = {
 			summary: [summary],
@@ -3553,13 +3576,20 @@
 			statusEl.hidden = true;
 			if (runs.length > 1) {
 				historyEntries = runs;
-				window.addEventListener("hashchange", function() {
+				window.addEventListener("hashchange", function(event) {
+					if (window.location.hash === "#evidence" && revealFiles()) {
+						history.replaceState(null, "", new URL(event.oldURL).hash || "#");
+						return;
+					}
 					showRoute();
 				});
 				await showRoute();
 				return;
 			}
 			switchEl.hidden = runs.length < 2;
+			window.addEventListener("hashchange", function() {
+				if (window.location.hash === "#evidence") revealFiles();
+			});
 			runs.forEach(function(entry, idx) {
 				const li = document.createElement("li");
 				const button = document.createElement("button");
@@ -3572,7 +3602,9 @@
 				});
 				li.appendChild(button);
 				listEl.appendChild(li);
-				if (idx === 0) loadRun(entry, button);
+				if (idx === 0) loadRun(entry, button).then(function() {
+					if (window.location.hash === "#evidence") revealFiles();
+				});
 			});
 		} catch (err) {
 			statusEl.hidden = false;

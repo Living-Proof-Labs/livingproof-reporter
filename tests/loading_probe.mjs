@@ -95,7 +95,9 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 
-timer = setTimeout(() => fail("timed out"), 45000);
+// The step the probe is on, so a timeout says where it stopped.
+let step = "start";
+timer = setTimeout(() => fail("timed out at step: " + step), 80000);
 
 const browserUrl = await new Promise((resolve) => {
   let text = "";
@@ -158,7 +160,11 @@ const facts = {};
 
 // Run page, with every file under runs/ but the run's own run.json held back.
 await send("Page.navigate", { url: input.base + "index.html" });
-await waitForExpression("document.readyState === 'complete'");
+// Let the first page's own history reads finish before anything is held, so
+// no read from a page we leave is still waiting at the server.
+step = "first history";
+await waitForExpression("document.documentElement.dataset.historyReady === 'true'");
+step = "run page held";
 await hold();
 await open("#run=" + input.run);
 await waitForExpression("document.querySelector('#run-detail .loading-slot') !== null");
@@ -179,6 +185,7 @@ facts.runHeld = await evaluate(`({
   order: [...document.querySelectorAll("#run-detail > *")].map((node) => node.className),
 })`);
 await release();
+step = "run page released";
 await waitForExpression("document.documentElement.dataset.runReady === " + JSON.stringify(input.run));
 facts.runDone = await evaluate(`({
   busy: document.querySelectorAll('[aria-busy="true"]').length,
@@ -189,6 +196,7 @@ facts.runDone = await evaluate(`({
 })`);
 
 // History: the rows come from index.json; the marks wait on held run files.
+step = "history held";
 await hold();
 await open("");
 await waitForExpression("document.querySelectorAll('.history-row').length > 0");
@@ -202,6 +210,7 @@ facts.historyHeld = await evaluate(`({
   ready: document.documentElement.dataset.historyReady ?? null,
 })`);
 await release();
+step = "history released";
 await waitForExpression("document.documentElement.dataset.historyReady === 'true'");
 facts.historyDone = await evaluate(`({
   rows: document.querySelectorAll(".history-row").length,
@@ -213,6 +222,7 @@ facts.historyDone = await evaluate(`({
 
 // Reduced motion: the spinner holds still and shows at once.
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+step = "reduced motion";
 await hold();
 await open("#run=" + input.run);
 await waitForExpression("document.querySelector('#run-detail .loading-slot .spinner') !== null");
