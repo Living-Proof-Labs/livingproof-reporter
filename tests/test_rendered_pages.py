@@ -358,7 +358,9 @@ def test_evidence_note_scrolls_in_place_without_changing_the_route(rendered):
 
 def test_run_page_sections_come_in_the_planned_order(rendered):
     # The Files summary carries its file count, e.g. "Files (6)".
-    order = [re.sub(r"^Files \(\d+\)$", "Files", title) for title in rendered["run"]["card"]["order"]]
+    order = [
+        re.sub(r"^Files \(\d+\)$", "Files", title) for title in rendered["run"]["card"]["order"]
+    ]
     assert order == [
         "Summary",
         "Run details",
