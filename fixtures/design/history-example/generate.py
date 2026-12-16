@@ -27,7 +27,7 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from livingproof_results import RunWriter, rebuild_index
+from livingproof_results import RunWriter, derived_index
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from example_evaluators import CLEARANCE_ID, build_result
@@ -243,7 +243,10 @@ def generate(dest: Path) -> None:
             manifest_template=manifest_template,
             observation=observation,
         )
-    rebuild_index(dest)
+    # The runs list alone: a descriptor's generated_at would change on every run.
+    (dest / "index.json").write_text(
+        json.dumps(derived_index(dest), indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def convert_hallway(run_dir: Path = HALLWAY_RUN) -> None:
