@@ -1522,6 +1522,28 @@
 		section.appendChild(heading);
 		return section;
 	}
+	function loadingSlot(text, className, card = true) {
+		const slot = document.createElement("div");
+		slot.className = (card ? "card " : "") + "loading-slot " + className;
+		slot.setAttribute("aria-busy", "true");
+		const inner = document.createElement("div");
+		inner.className = "loading-inner";
+		const spinner = document.createElement("span");
+		spinner.className = "spinner";
+		spinner.setAttribute("aria-hidden", "true");
+		const note = document.createElement("p");
+		note.className = "loading-note";
+		note.setAttribute("role", "status");
+		note.textContent = text;
+		inner.appendChild(spinner);
+		inner.appendChild(note);
+		slot.appendChild(inner);
+		return slot;
+	}
+	async function fillSlot(slot, load) {
+		const nodes = await load();
+		slot.replaceWith(...nodes);
+	}
 	function showDetailMessage(text) {
 		clear(detailEl);
 		const note = document.createElement("p");
@@ -2337,15 +2359,32 @@
 		addText(verdict, "verdict-label", "Run verdict");
 		verdict.appendChild(badge(run && run.verdict));
 		head.appendChild(verdict);
-		if (typeof entry.id === "string" && (await printableRuns()).has(entry.id)) {
-			const printable = document.createElement("a");
-			printable.className = "printable-link";
-			printable.href = "print/" + encodeURIComponent(entry.id) + "/";
-			printable.textContent = "Printable version";
-			verdict.appendChild(printable);
+		const pending = [];
+		if (typeof entry.id === "string") {
+			const id = entry.id;
+			pending.push(printableRuns().then(function(ids) {
+				if (ids.has(id)) {
+					const printable = document.createElement("a");
+					printable.className = "printable-link";
+					printable.href = "print/" + encodeURIComponent(id) + "/";
+					printable.textContent = "Printable version";
+					verdict.appendChild(printable);
+				}
+			}));
 		}
 		summary.appendChild(head);
-		await renderEvaluators(entry, run, summary);
+		if ((run.evaluators || []).length > 0) {
+			const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
+			const evaluatorsHost = document.createElement("div");
+			evaluatorsHost.className = "evaluators-host";
+			evaluatorsHost.hidden = true;
+			summary.appendChild(evaluatorsSlot);
+			summary.appendChild(evaluatorsHost);
+			pending.push(renderEvaluators(entry, run, evaluatorsHost).then(function() {
+				evaluatorsSlot.remove();
+				evaluatorsHost.hidden = false;
+			}));
+		}
 		const provenance = collapsedCard("Provenance", "provenance");
 		const provenanceTable = document.createElement("table");
 		provenanceTable.className = "meta-table";
@@ -2354,33 +2393,44 @@
 		for (const row of provenanceRows(run && run.provenance)) if (row.label === "Config Digest" && typeof row.value === "string" && row.value !== "") addRow(provenanceTable, row.label, shortIdNode(row.value, "config digest"));
 		else addRow(provenanceTable, row.label, displayValue(row.label, row.value));
 		for (const evaluator of run.evaluators || []) if (evaluator && typeof evaluator.id === "string") addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
-		const trials = await renderTrials(entry, run);
-		const seenDigests = /* @__PURE__ */ new Set();
-		const digestRows = [];
-		for (const artifact of files.findArtifacts(run)) if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
-			seenDigests.add(artifact.sha256);
-			digestRows.push({
-				label: artifactLabel(run, artifact),
-				value: artifact.sha256,
-				path: artifact.path
-			});
-		}
-		for (const extra of trials.digests) if (!seenDigests.has(extra.value)) {
-			seenDigests.add(extra.value);
-			digestRows.push({
-				label: extra.label,
-				value: extra.value,
-				path: null
-			});
-		}
-		const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
-		digestRows.forEach(function(row, index) {
-			const node = shortIdNode(row.value, digestLabels[index]);
-			if (row.path !== null) node.title = row.path;
-			addRow(provenanceTable, digestLabels[index], node);
-		});
+		const trialsLoad = renderTrials(entry, run);
 		provenance.body.appendChild(provenanceTable);
-		const similar = await renderSimilarRuns(entry, run);
+		pending.push(trialsLoad.then(function(trials) {
+			const seenDigests = /* @__PURE__ */ new Set();
+			const digestRows = [];
+			for (const artifact of files.findArtifacts(run)) if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
+				seenDigests.add(artifact.sha256);
+				digestRows.push({
+					label: artifactLabel(run, artifact),
+					value: artifact.sha256,
+					path: artifact.path
+				});
+			}
+			for (const extra of trials.digests) if (!seenDigests.has(extra.value)) {
+				seenDigests.add(extra.value);
+				digestRows.push({
+					label: extra.label,
+					value: extra.value,
+					path: null
+				});
+			}
+			const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+			digestRows.forEach(function(row, index) {
+				const node = shortIdNode(row.value, digestLabels[index]);
+				if (row.path !== null) node.title = row.path;
+				addRow(provenanceTable, digestLabels[index], node);
+			});
+		}));
+		const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
+		pending.push(fillSlot(detailsSlot, async function() {
+			const trials = await trialsLoad;
+			return trials.trials === null ? trials.details : [...trials.details, trials.trials];
+		}));
+		const similarSlot = historyEntries.length >= 2 && trialName !== null ? loadingSlot("Loading similar runs…", "similar-loading") : null;
+		if (similarSlot !== null) pending.push(fillSlot(similarSlot, async function() {
+			const similar = await renderSimilarRuns(entry, run);
+			return similar === null ? [] : [similar];
+		}));
 		const filesCard = sectionCard("Files");
 		filesCard.id = "evidence";
 		const list = document.createElement("ul");
@@ -2406,9 +2456,9 @@
 		const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 		const cards = {
 			summary: [summary],
-			"run-details": trials.details,
-			trials: trials.trials === null ? [] : [trials.trials],
-			similar: similar === null ? [] : [similar],
+			"run-details": [detailsSlot],
+			trials: [],
+			similar: similarSlot === null ? [] : [similarSlot],
 			evidence: [],
 			files: [filesCard],
 			"stored-report": [renderStoredReport(manifestPath, stored)],
@@ -2418,6 +2468,7 @@
 			for (const card of cards[key]) detailEl.appendChild(card);
 			if (key === "summary" && !switchEl.hidden) detailEl.appendChild(switchEl);
 		}
+		await Promise.all(pending);
 	}
 	function expandForPrint() {
 		document.documentElement.dataset.printExpanded = "true";
@@ -2610,9 +2661,17 @@
 		mark.appendChild(pipGlyph(verdict));
 		return mark;
 	}
-	function marksNode(run, titles) {
+	function marksNode(run, titles, loading = false) {
 		const marks = document.createElement("span");
 		marks.className = "history-marks";
+		if (loading) {
+			marks.classList.add("is-loading");
+			const skeleton = document.createElement("span");
+			skeleton.className = "mark-skeleton";
+			skeleton.setAttribute("aria-hidden", "true");
+			marks.appendChild(skeleton);
+			return marks;
+		}
 		if (run.marks === null) {
 			marks.classList.add("is-missing");
 			marks.textContent = "Run file not read";
@@ -2668,7 +2727,7 @@
 			meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
 			cell.appendChild(meta);
 			row.appendChild(cell);
-			const marks = marksNode(item.latest, data.titles);
+			const marks = marksNode(item.latest, data.titles, data.loading === true);
 			marks.setAttribute("aria-label", "Latest run");
 			marks.setAttribute("role", "group");
 			row.appendChild(marks);
@@ -2739,7 +2798,7 @@
 				row.className = "history-row";
 				row.appendChild(storedTimeNode("history-time", run.startedAt, storedClockText(run.startedAt)));
 				row.appendChild(run.trial === null ? trialNameNode(null, run.id) : scenarioNode(run.trial));
-				row.appendChild(marksNode(run, data.titles));
+				row.appendChild(marksNode(run, data.titles, data.loading === true));
 				const verdict = badge(run.verdict);
 				verdict.classList.add("history-verdict");
 				row.appendChild(verdict);
@@ -2816,12 +2875,37 @@
 		return printablePromise;
 	}
 	async function renderHistory() {
-		showDetailMessage("Loading run history…");
+		delete document.documentElement.dataset.historyReady;
+		clear(detailEl);
+		const early = {
+			runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
+			titles: /* @__PURE__ */ new Map(),
+			loading: true
+		};
+		const names = renderTrialNames(early);
+		const all = renderAllRuns(early);
+		names.setAttribute("aria-busy", "true");
+		all.setAttribute("aria-busy", "true");
+		all.insertBefore(loadingSlot("Loading evaluator marks…", "history-loading", false), all.children[1] || null);
+		detailEl.appendChild(names);
+		detailEl.appendChild(all);
 		const data = await loadHistory();
 		await printableRuns();
-		clear(detailEl);
-		detailEl.appendChild(renderTrialNames(data));
-		detailEl.appendChild(renderAllRuns(data));
+		if (!names.isConnected || !all.isConnected) return;
+		const oldInput = all.querySelector("input[type=search]");
+		const query = oldInput === null ? "" : oldInput.value;
+		const focused = oldInput !== null && document.activeElement === oldInput;
+		const fullNames = renderTrialNames(data);
+		const fullAll = renderAllRuns(data);
+		names.replaceWith(fullNames);
+		all.replaceWith(fullAll);
+		const input = fullAll.querySelector("input[type=search]");
+		if (input !== null && query !== "") {
+			input.value = query;
+			input.dispatchEvent(new Event("input"));
+		}
+		if (input !== null && focused) input.focus();
+		document.documentElement.dataset.historyReady = "true";
 	}
 	var findingsCache = /* @__PURE__ */ new Map();
 	async function storedFindings(entry, run) {

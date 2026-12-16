@@ -145,7 +145,8 @@ async function evaluate(expression) {
 }
 async function waitFor(selector) {
   for (let i = 0; i < 200; i += 1) {
-    if (await evaluate("document.querySelectorAll(" + JSON.stringify(selector) + ").length > 0")) return;
+    // Placeholders mark a page still filling in with aria-busy; wait them out.
+    if (await evaluate("document.querySelectorAll(" + JSON.stringify(selector) + ").length > 0 && !document.querySelector('[aria-busy=\"true\"]')")) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await fail("never rendered " + selector);

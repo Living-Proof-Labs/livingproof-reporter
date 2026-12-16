@@ -2228,6 +2228,80 @@ a.sim-tile:focus-visible {
   }
 }
 
+/* Placeholders for slow panels: about the final size, a spinner and a status
+   line. The content fades in after a short pause so a quick load does not
+   flash it; reduced motion keeps the spinner still and shows it at once. */
+.loading-slot {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+.card.loading-slot {
+  min-height: 7.5rem;
+}
+.card.run-details-loading {
+  min-height: 11rem;
+}
+.card.similar-loading {
+  min-height: 12rem;
+}
+.evaluators-loading {
+  min-height: 5.5rem;
+  margin-top: 1rem;
+}
+.history-loading {
+  margin: 0.5rem 0;
+}
+.loading-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  animation: lp-appear 0.2s ease 0.3s both;
+}
+.loading-note {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation: lp-spin 0.8s linear infinite;
+}
+.history-marks.is-loading .mark-skeleton {
+  display: inline-block;
+  width: 2.5rem;
+  height: 0.9rem;
+  border-radius: 999px;
+  background: var(--bg-muted);
+}
+@keyframes lp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lp-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .loading-inner {
+    animation: none;
+  }
+}
+@media print {
+  .loading-slot {
+    display: none;
+  }
+}
 /* The run's screencast, first inside Run details. */
 .screencast {
   margin: 0 0 1rem;
