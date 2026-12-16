@@ -48,8 +48,10 @@ def _open_report(home: str, links: dict[str, str], label: str, expected: str) ->
 def _published_runs(report: str, fixture: Path) -> list[dict]:
     with urlopen(urljoin(report, "index.json")) as response:
         index = response.read()
-    assert index == (fixture / "index.json").read_bytes()
     runs = json.loads(index)["runs"]
+    # Assemble adds the index descriptor (producer, generated_at, limit, source),
+    # so the published index matches the fixture by its runs, not byte for byte.
+    assert runs == json.loads((fixture / "index.json").read_bytes())["runs"]
     assert runs
     for entry in runs:
         manifest = entry["manifest"]
