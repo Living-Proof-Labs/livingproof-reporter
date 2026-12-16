@@ -773,6 +773,16 @@
 	function runCountText(count) {
 		return count === 1 ? "1 run" : String(count) + " runs";
 	}
+	function historyCap(index) {
+		if (index === null || typeof index !== "object") return null;
+		const { limit, more_available: more } = index;
+		if (more !== true || typeof limit !== "number" || !Number.isInteger(limit) || limit < 1) return null;
+		return limit;
+	}
+	function historyCountText(count, cap) {
+		if (cap === null) return runCountText(count);
+		return (count === 1 ? "Latest run" : "Latest " + String(count) + " runs") + ", more available";
+	}
 	function runHref(id) {
 		return "#run=" + encodeURIComponent(id);
 	}
@@ -2555,6 +2565,14 @@
 	var COMPARE_TITLE = "Compare runs";
 	var COMPARE_SUBTITLE = "Past runs of one scenario, side by side. Runs of the same scenario are similar runs; a ×10 or ×20 chip tells repeat variants apart.";
 	var historyEntries = [];
+	var historyLimit = null;
+	function cappedNote() {
+		if (historyLimit === null) return null;
+		const note = document.createElement("p");
+		note.className = "history-cap-note";
+		note.textContent = "Counted from the latest " + runCountText(historyEntries.length) + "; more runs are available.";
+		return note;
+	}
 	var historyItems = [];
 	var historyPromise = null;
 	function navCrumb(text, href) {
@@ -2726,7 +2744,7 @@
 		const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
 		const span = document.createElement("p");
 		span.className = "history-span";
-		let spanText = runCountText(data.runs.length);
+		let spanText = historyCountText(data.runs.length, historyLimit);
 		if (days.length > 0) {
 			const newest = days[0];
 			const oldest = days[days.length - 1];
@@ -2873,7 +2891,7 @@
 		section.appendChild(days);
 		function update() {
 			const shown = filterRuns(data.runs, input.value);
-			count.textContent = runCountText(shown.length);
+			count.textContent = input.value.trim() === "" ? historyCountText(shown.length, historyLimit) : runCountText(shown.length);
 			renderRunRows(days, shown, data, input.value);
 		}
 		input.addEventListener("input", update);
@@ -3122,6 +3140,8 @@
 		name.className = "compare-name";
 		name.appendChild(scenarioNode(trial));
 		section.appendChild(name);
+		const capped = cappedNote();
+		if (capped !== null) section.appendChild(capped);
 		addText(section, "compare-span", (summary.firstDay === null ? "" : summary.firstDay === summary.lastDay ? summary.firstDay + " · " : summary.firstDay + " to " + summary.lastDay + " · ") + "runs ordered by start time");
 		const stats = document.createElement("div");
 		stats.className = "compare-stats";
@@ -3425,6 +3445,8 @@
 				line.appendChild(document.createTextNode("."));
 			}
 			card.appendChild(line);
+			const capped = cappedNote();
+			if (capped !== null) card.appendChild(capped);
 			const table = document.createElement("table");
 			table.className = "meta-table sim-table";
 			const findings = document.createElement("span");
@@ -3576,6 +3598,7 @@
 			statusEl.hidden = true;
 			if (runs.length > 1) {
 				historyEntries = runs;
+				historyLimit = historyCap(index);
 				window.addEventListener("hashchange", function(event) {
 					if (window.location.hash === "#evidence" && revealFiles()) {
 						history.replaceState(null, "", new URL(event.oldURL).hash || "#");
