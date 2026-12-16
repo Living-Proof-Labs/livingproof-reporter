@@ -26,6 +26,8 @@ import {
   compareHref,
   dayGroups,
   filterRuns,
+  historyCap,
+  historyCountText,
   historyRun,
   markOrder,
   newestFirst,
@@ -1631,6 +1633,19 @@ const COMPARE_SUBTITLE =
   "Past runs of one scenario, side by side. Runs of the same scenario are similar runs; a \u00d710 or \u00d720 chip tells repeat variants apart.";
 
 let historyEntries: any[] = [];
+// The history's limit when index.json says more runs exist beyond it, else null.
+let historyLimit: number | null = null;
+
+// Under a cut-off history, a count drawn from it says where it comes from.
+function cappedNote(): HTMLElement | null {
+  if (historyLimit === null) {
+    return null;
+  }
+  const note = document.createElement("p");
+  note.className = "history-cap-note";
+  note.textContent = "Counted from the latest " + runCountText(historyEntries.length) + "; more runs are available.";
+  return note;
+}
 let historyItems: { id: string; entry: any; run: any }[] = [];
 let historyPromise: Promise<HistoryData> | null = null;
 
@@ -1850,7 +1865,7 @@ function renderTrialNames(data: HistoryData): HTMLElement {
   const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
   const span = document.createElement("p");
   span.className = "history-span";
-  let spanText = runCountText(data.runs.length);
+  let spanText = historyCountText(data.runs.length, historyLimit);
   if (days.length > 0) {
     const newest = days[0] as string;
     const oldest = days[days.length - 1] as string;
@@ -2012,7 +2027,8 @@ function renderAllRuns(data: HistoryData): HTMLElement {
   section.appendChild(days);
   function update(): void {
     const shown = filterRuns(data.runs, input.value);
-    count.textContent = runCountText(shown.length);
+    // Unfiltered, the count is the whole list, so it says when the list is cut off.
+    count.textContent = input.value.trim() === "" ? historyCountText(shown.length, historyLimit) : runCountText(shown.length);
     renderRunRows(days, shown, data, input.value);
   }
   input.addEventListener("input", update);
@@ -2339,6 +2355,10 @@ function renderCompareSummary(
   name.className = "compare-name";
   name.appendChild(scenarioNode(trial));
   section.appendChild(name);
+  const capped = cappedNote();
+  if (capped !== null) {
+    section.appendChild(capped);
+  }
   const span =
     summary.firstDay === null
       ? ""
@@ -2705,6 +2725,10 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
       line.appendChild(document.createTextNode("."));
     }
     card.appendChild(line);
+    const capped = cappedNote();
+    if (capped !== null) {
+      card.appendChild(capped);
+    }
 
     const table = document.createElement("table");
     table.className = "meta-table sim-table";
@@ -2884,6 +2908,7 @@ async function init(): Promise<void> {
     if (runs.length > 1) {
       // More than one run: the run history page replaces the flat run list.
       historyEntries = runs;
+      historyLimit = historyCap(index);
       window.addEventListener("hashchange", function (event) {
         // On a run page, #evidence opens Files in place and the run stays
         // open: the address goes back to the run's own route.
