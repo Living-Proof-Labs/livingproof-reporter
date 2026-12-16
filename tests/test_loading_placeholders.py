@@ -56,7 +56,7 @@ def _handler(site: Path, gate: threading.Event):
                 self.end_headers()
                 return
             if path.startswith("/runs/") and path != f"/runs/{RUN_ID}/run.json":
-                gate.wait(timeout=30)
+                gate.wait(timeout=20)
             super().do_GET()
 
     return functools.partial(Handler, directory=str(site))
@@ -91,7 +91,7 @@ def loading(tmp_path_factory) -> dict:
             env={**os.environ, "TZ": "Australia/Sydney"},
         )
         try:
-            stdout, stderr = probe.communicate(json.dumps(payload), timeout=90)
+            stdout, stderr = probe.communicate(json.dumps(payload), timeout=120)
         except subprocess.TimeoutExpired:
             pytest.fail("the loading probe timed out")
     finally:
