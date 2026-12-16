@@ -265,6 +265,35 @@ function sectionCard(title: string): HTMLElement {
   return section;
 }
 
+// A slow panel's place on the page: a frame of about its final size with a
+// spinner and a status line, so the page does not jump when the panel arrives.
+// aria-busy marks the region until it fills. The CSS waits a moment before
+// showing the spinner, so a quick load does not flash it.
+function loadingSlot(text: string, className: string, card = true): HTMLElement {
+  const slot = document.createElement("div");
+  slot.className = (card ? "card " : "") + "loading-slot " + className;
+  slot.setAttribute("aria-busy", "true");
+  const inner = document.createElement("div");
+  inner.className = "loading-inner";
+  const spinner = document.createElement("span");
+  spinner.className = "spinner";
+  spinner.setAttribute("aria-hidden", "true");
+  const note = document.createElement("p");
+  note.className = "loading-note";
+  note.setAttribute("role", "status");
+  note.textContent = text;
+  inner.appendChild(spinner);
+  inner.appendChild(note);
+  slot.appendChild(inner);
+  return slot;
+}
+
+// Swaps a placeholder for what it was holding a place for (or for nothing).
+async function fillSlot(slot: HTMLElement, load: () => Promise<HTMLElement[]>): Promise<void> {
+  const nodes = await load();
+  slot.replaceWith(...nodes);
+}
+
 function showDetailMessage(text: string): void {
   clear(detailEl);
   const note = document.createElement("p");
@@ -1258,15 +1287,42 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   addText(verdict, "verdict-label", "Run verdict");
   verdict.appendChild(badge(run && run.verdict));
   head.appendChild(verdict);
-  if (typeof entry.id === "string" && (await printableRuns()).has(entry.id)) {
-    const printable = document.createElement("a");
-    printable.className = "printable-link";
-    printable.href = "print/" + encodeURIComponent(entry.id) + "/";
-    printable.textContent = "Printable version";
-    verdict.appendChild(printable);
+  // Everything read from run.json is drawn at once. Slower parts (the
+  // evaluator results, the trial record, other runs) hold a placeholder and
+  // fill in as they arrive. Each promise ends when its part is in place; one
+  // that fails still fails the run, as before.
+  const pending: Promise<void>[] = [];
+  if (typeof entry.id === "string") {
+    const id: string = entry.id;
+    pending.push(
+      printableRuns().then(function (ids) {
+        if (ids.has(id)) {
+          const printable = document.createElement("a");
+          printable.className = "printable-link";
+          printable.href = "print/" + encodeURIComponent(id) + "/";
+          printable.textContent = "Printable version";
+          verdict.appendChild(printable);
+        }
+      }),
+    );
   }
   summary.appendChild(head);
-  await renderEvaluators(entry, run, summary);
+  if ((run.evaluators || []).length > 0) {
+    // The row is built in a hidden host that is already in the page, so an
+    // evaluator's view frame loads once, where it will stay.
+    const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
+    const evaluatorsHost = document.createElement("div");
+    evaluatorsHost.className = "evaluators-host";
+    evaluatorsHost.hidden = true;
+    summary.appendChild(evaluatorsSlot);
+    summary.appendChild(evaluatorsHost);
+    pending.push(
+      renderEvaluators(entry, run, evaluatorsHost).then(function () {
+        evaluatorsSlot.remove();
+        evaluatorsHost.hidden = false;
+      }),
+    );
+  }
 
   const provenance = collapsedCard("Provenance", "provenance");
   const provenanceTable = document.createElement("table");
@@ -1285,36 +1341,56 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
       addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
     }
   }
-  const trials = await renderTrials(entry, run);
-  // Every stored file digest lives here: eight characters, the whole value
-  // behind the copy button and in the tooltip.
-  // Labels are unique within the run, and numbered again here in case a
-  // trial-record digest shares a label with a listed file.
-  const seenDigests = new Set<string>();
-  const digestRows: { label: string; value: string; path: string | null }[] = [];
-  for (const artifact of files.findArtifacts(run)) {
-    if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
-      seenDigests.add(artifact.sha256);
-      digestRows.push({ label: artifactLabel(run, artifact), value: artifact.sha256, path: artifact.path });
-    }
-  }
-  for (const extra of trials.digests) {
-    if (!seenDigests.has(extra.value)) {
-      seenDigests.add(extra.value);
-      digestRows.push({ label: extra.label, value: extra.value, path: null });
-    }
-  }
-  const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
-  digestRows.forEach(function (row, index) {
-    const node = shortIdNode(row.value, digestLabels[index]);
-    if (row.path !== null) {
-      node.title = row.path;
-    }
-    addRow(provenanceTable, digestLabels[index], node);
-  });
+  const trialsLoad = renderTrials(entry, run);
   provenance.body.appendChild(provenanceTable);
+  pending.push(
+    trialsLoad.then(function (trials) {
+      // Every stored file digest lives here: eight characters, the whole value
+      // behind the copy button and in the tooltip.
+      // Labels are unique within the run, and numbered again here in case a
+      // trial-record digest shares a label with a listed file.
+      const seenDigests = new Set<string>();
+      const digestRows: { label: string; value: string; path: string | null }[] = [];
+      for (const artifact of files.findArtifacts(run)) {
+        if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
+          seenDigests.add(artifact.sha256);
+          digestRows.push({ label: artifactLabel(run, artifact), value: artifact.sha256, path: artifact.path });
+        }
+      }
+      for (const extra of trials.digests) {
+        if (!seenDigests.has(extra.value)) {
+          seenDigests.add(extra.value);
+          digestRows.push({ label: extra.label, value: extra.value, path: null });
+        }
+      }
+      const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+      digestRows.forEach(function (row, index) {
+        const node = shortIdNode(row.value, digestLabels[index]);
+        if (row.path !== null) {
+          node.title = row.path;
+        }
+        addRow(provenanceTable, digestLabels[index], node);
+      });
+    }),
+  );
 
-  const similar = await renderSimilarRuns(entry, run);
+  const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
+  pending.push(
+    fillSlot(detailsSlot, async function () {
+      const trials = await trialsLoad;
+      return trials.trials === null ? trials.details : [...trials.details, trials.trials];
+    }),
+  );
+  const similarSlot =
+    historyEntries.length >= 2 && trialName !== null ? loadingSlot("Loading similar runs…", "similar-loading") : null;
+  if (similarSlot !== null) {
+    pending.push(
+      fillSlot(similarSlot, async function () {
+        const similar = await renderSimilarRuns(entry, run);
+        return similar === null ? [] : [similar];
+      }),
+    );
+  }
 
   // One Files list for every saved file: a label in words and a type. The
   // stored path is the tooltip; digests are under Provenance.
@@ -1346,9 +1422,9 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
 
   const cards: Record<RunPageCard, HTMLElement[]> = {
     summary: [summary],
-    "run-details": trials.details,
-    trials: trials.trials === null ? [] : [trials.trials],
-    similar: similar === null ? [] : [similar],
+    "run-details": [detailsSlot],
+    trials: [],
+    similar: similarSlot === null ? [] : [similarSlot],
     evidence: [],
     files: [filesCard],
     "stored-report": [renderStoredReport(manifestPath, stored)],
@@ -1362,6 +1438,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
       detailEl.appendChild(switchEl);
     }
   }
+  await Promise.all(pending);
 }
 
 // Print layout: nobody will click, so everything collapsed opens, the
@@ -1475,6 +1552,8 @@ let historyPromise: Promise<HistoryData> | null = null;
 interface HistoryData {
   runs: HistoryRun[];
   titles: Map<string, string>;
+  // True while only index.json is read: the rows show, the marks are pending.
+  loading?: boolean;
 }
 
 function navCrumb(text: string, href: string | null): void {
@@ -1638,9 +1717,17 @@ function historyMark(verdict: string | null, label: string): HTMLSpanElement {
   return mark;
 }
 
-function marksNode(run: HistoryRun, titles: Map<string, string>): HTMLSpanElement {
+function marksNode(run: HistoryRun, titles: Map<string, string>, loading = false): HTMLSpanElement {
   const marks = document.createElement("span");
   marks.className = "history-marks";
+  if (loading) {
+    marks.classList.add("is-loading");
+    const skeleton = document.createElement("span");
+    skeleton.className = "mark-skeleton";
+    skeleton.setAttribute("aria-hidden", "true");
+    marks.appendChild(skeleton);
+    return marks;
+  }
   if (run.marks === null) {
     marks.classList.add("is-missing");
     marks.textContent = "Run file not read";
@@ -1700,7 +1787,7 @@ function renderTrialNames(data: HistoryData): HTMLElement {
     meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
     cell.appendChild(meta);
     row.appendChild(cell);
-    const marks = marksNode(item.latest, data.titles);
+    const marks = marksNode(item.latest, data.titles, data.loading === true);
     marks.setAttribute("aria-label", "Latest run");
     marks.setAttribute("role", "group");
     row.appendChild(marks);
@@ -1782,7 +1869,7 @@ function renderRunRows(container: HTMLElement, runs: HistoryRun[], data: History
       row.className = "history-row";
       row.appendChild(storedTimeNode("history-time", run.startedAt, storedClockText(run.startedAt)));
       row.appendChild(run.trial === null ? trialNameNode(null, run.id) : scenarioNode(run.trial));
-      row.appendChild(marksNode(run, data.titles));
+      row.appendChild(marksNode(run, data.titles, data.loading === true));
       const verdict = badge(run.verdict);
       verdict.classList.add("history-verdict");
       row.appendChild(verdict);
@@ -1875,13 +1962,46 @@ function printableRuns(): Promise<Set<string>> {
   return printablePromise;
 }
 
+// The rows come from index.json alone, so they show at once. The evaluator
+// marks need each run's run.json: they hold a place until those are read,
+// then both cards are drawn again, keeping what the reader typed.
 async function renderHistory(): Promise<void> {
-  showDetailMessage("Loading run history…");
+  delete document.documentElement.dataset.historyReady;
+  clear(detailEl);
+  const early: HistoryData = {
+    runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
+    titles: new Map(),
+    loading: true,
+  };
+  const names = renderTrialNames(early);
+  const all = renderAllRuns(early);
+  names.setAttribute("aria-busy", "true");
+  all.setAttribute("aria-busy", "true");
+  all.insertBefore(loadingSlot("Loading evaluator marks…", "history-loading", false), all.children[1] || null);
+  detailEl.appendChild(names);
+  detailEl.appendChild(all);
   const data = await loadHistory();
   await printableRuns();
-  clear(detailEl);
-  detailEl.appendChild(renderTrialNames(data));
-  detailEl.appendChild(renderAllRuns(data));
+  if (!names.isConnected || !all.isConnected) {
+    return;
+  }
+  const oldInput = all.querySelector<HTMLInputElement>("input[type=search]");
+  const query = oldInput === null ? "" : oldInput.value;
+  const focused = oldInput !== null && document.activeElement === oldInput;
+  const fullNames = renderTrialNames(data);
+  const fullAll = renderAllRuns(data);
+  names.replaceWith(fullNames);
+  all.replaceWith(fullAll);
+  const input = fullAll.querySelector<HTMLInputElement>("input[type=search]");
+  if (input !== null && query !== "") {
+    input.value = query;
+    input.dispatchEvent(new Event("input"));
+  }
+  if (input !== null && focused) {
+    input.focus();
+  }
+  // A signal for tests and tools: the history is drawn with its marks.
+  document.documentElement.dataset.historyReady = "true";
 }
 
 // Compare runs: one trial name's runs. Findings come from each run's stored

@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+// Opens the assembled viewer in headless Chrome behind a server that can hold
+// back files, and reports what the run and history pages show while they wait
+// and once they have filled in. Uses Node's built-in WebSocket and the Chrome
+// DevTools protocol, so it needs no npm packages.
+// stdin: {"chrome": path, "profile": optional folder, "base": "http://127.0.0.1:<port>/",
+//         "run": run id to open, "filter": text typed into Find a run}
+// stdout: JSON facts read from the rendered pages.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const input = JSON.parse(await new Promise((resolve) => {
+  let text = "";
+  process.stdin.on("data", (chunk) => (text += chunk));
+  process.stdin.on("end", () => resolve(text));
+}));
+
+// The test passes its own profile folder so it can remove it even if this
+// process is killed. Run by hand, the probe makes its own.
+const profile = input.profile || mkdtempSync(join(tmpdir(), "reporter-chrome-"));
+const chrome = spawn(input.chrome, [
+  "--headless=new",
+  "--no-sandbox",
+  "--disable-gpu",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--remote-debugging-port=0",
+  "--window-size=1280,900",
+  "--user-data-dir=" + profile,
+  "about:blank",
+], { stdio: ["ignore", "ignore", "pipe"] });
+let chromeRunning = true;
+const chromeExited = new Promise((resolve) => chrome.once("exit", () => {
+  chromeRunning = false;
+  resolve();
+}));
+let socket = null;
+let shuttingDown = false;
+let timer = null;
+
+// Chrome keeps writing to its profile for a moment after it is told to stop,
+// so remove the folder only after Chrome has exited, and retry while it empties.
+function removeProfile() {
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    process.stderr.write("could not remove " + profile + ": " + error.message + "\n");
+  }
+}
+
+function waitForChrome(ms) {
+  return Promise.race([chromeExited, new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+// Every way out goes through here: close the socket, stop Chrome, wait for it
+// to exit, then remove the profile folder.
+async function shutdown(code, message) {
+  if (shuttingDown) return new Promise(() => {});
+  shuttingDown = true;
+  clearTimeout(timer);
+  try {
+    socket?.close();
+  } catch {
+    // The socket may never have opened.
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGTERM");
+    await waitForChrome(5000);
+  }
+  if (chromeRunning) {
+    chrome.kill("SIGKILL");
+    await waitForChrome(2000);
+  }
+  removeProfile();
+  if (message) process.stderr.write(message + "\n");
+  process.exit(code);
+}
+
+// Stops the probe with a message. Await it: it never resolves.
+function fail(message) {
+  shutdown(1, message);
+  return new Promise(() => {});
+}
+
+// Last-chance cleanup if the process ends some other way.
+process.on("exit", () => {
+  if (chromeRunning) chrome.kill("SIGKILL");
+  removeProfile();
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => shutdown(1, "stopped by " + signal));
+}
+process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
+
+timer = setTimeout(() => fail("timed out"), 45000);
+
+const browserUrl = await new Promise((resolve) => {
+  let text = "";
+  chrome.stderr.on("data", (chunk) => {
+    text += chunk;
+    const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
+    if (match) resolve(match[1]);
+  });
+  chrome.on("exit", () => {
+    if (!shuttingDown) fail("chrome exited: " + text);
+  });
+});
+const port = new URL(browserUrl).port;
+const target = await (await fetch("http://127.0.0.1:" + port + "/json/new?about:blank", { method: "PUT" })).json();
+socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  socket.onopen = resolve;
+  socket.onerror = reject;
+});
+let nextId = 0;
+const pending = new Map();
+socket.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    pending.get(message.id)(message);
+    pending.delete(message.id);
+  }
+};
+function send(method, params = {}) {
+  const id = ++nextId;
+  socket.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve) => pending.set(id, resolve));
+}
+async function evaluate(expression) {
+  const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (reply.error || reply.result.exceptionDetails) {
+    return await fail("evaluate failed: " + JSON.stringify(reply.error || reply.result.exceptionDetails));
+  }
+  return reply.result.result.value;
+}
+async function waitForExpression(expression) {
+  for (let i = 0; i < 300; i += 1) {
+    if (await evaluate(expression)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await fail("never true: " + expression);
+}
+// Asked from Node, not the page: held requests can use up the browser's
+// connections to the server, and a release must still get through.
+const hold = () => fetch(input.base + "__hold");
+const release = () => fetch(input.base + "__release");
+async function open(hash) {
+  await send("Page.navigate", { url: "about:blank" });
+  await send("Page.navigate", { url: input.base + "index.html" + hash });
+}
+
+await send("Page.enable");
+await send("Runtime.enable");
+const facts = {};
+
+// Run page, with every file under runs/ but the run's own run.json held back.
+await send("Page.navigate", { url: input.base + "index.html" });
+await waitForExpression("document.readyState === 'complete'");
+await hold();
+await open("#run=" + input.run);
+await waitForExpression("document.querySelector('#run-detail .loading-slot') !== null");
+facts.runHeld = await evaluate(`({
+  summary: document.querySelector("#run-detail .summary-head") !== null,
+  files: document.querySelector("#run-detail #evidence") !== null,
+  provenance: document.querySelector("#run-detail .provenance") !== null,
+  storedReport: document.querySelector("#run-detail .lossless") !== null,
+  similarCard: document.querySelector("#run-detail .similar-runs") !== null,
+  slots: [...document.querySelectorAll("#run-detail .loading-slot")].map((slot) => ({
+    className: slot.className,
+    busy: slot.getAttribute("aria-busy"),
+    status: slot.querySelector("[role=status]")?.textContent ?? null,
+    spinnerHidden: slot.querySelector(".spinner")?.getAttribute("aria-hidden") ?? null,
+    height: slot.getBoundingClientRect().height,
+  })),
+  ready: document.documentElement.dataset.runReady ?? null,
+  order: [...document.querySelectorAll("#run-detail > *")].map((node) => node.className),
+})`);
+await release();
+await waitForExpression("document.documentElement.dataset.runReady === " + JSON.stringify(input.run));
+facts.runDone = await evaluate(`({
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  slots: document.querySelectorAll("#run-detail .loading-slot").length,
+  similarCard: document.querySelector("#run-detail .similar-runs") !== null,
+  marks: document.querySelectorAll("#run-detail .eval-mark").length,
+  hostHidden: document.querySelector("#run-detail .evaluators-host")?.hidden ?? null,
+})`);
+
+// History: the rows come from index.json; the marks wait on held run files.
+await hold();
+await open("");
+await waitForExpression("document.querySelectorAll('.history-row').length > 0");
+await evaluate("(() => { const i = document.querySelector('#history-filter'); i.value = " + JSON.stringify(input.filter) + "; i.dispatchEvent(new Event('input')); return true; })()");
+facts.historyHeld = await evaluate(`({
+  rows: document.querySelectorAll(".history-row").length,
+  loadingMarks: document.querySelectorAll(".history-marks.is-loading").length,
+  readMissing: document.querySelectorAll(".history-marks:not(.is-loading).is-missing").length,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  status: document.querySelector(".history-loading [role=status]")?.textContent ?? null,
+  ready: document.documentElement.dataset.historyReady ?? null,
+})`);
+await release();
+await waitForExpression("document.documentElement.dataset.historyReady === 'true'");
+facts.historyDone = await evaluate(`({
+  rows: document.querySelectorAll(".history-row").length,
+  loadingMarks: document.querySelectorAll(".history-marks.is-loading").length,
+  marks: document.querySelectorAll(".history-row .history-mark").length,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  filter: document.querySelector("#history-filter").value,
+})`);
+
+// Reduced motion: the spinner holds still and shows at once.
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await hold();
+await open("#run=" + input.run);
+await waitForExpression("document.querySelector('#run-detail .loading-slot .spinner') !== null");
+facts.reduced = await evaluate(`(() => {
+  const spinner = document.querySelector("#run-detail .loading-slot .spinner");
+  const inner = document.querySelector("#run-detail .loading-slot .loading-inner");
+  return { spinner: getComputedStyle(spinner).animationName, inner: getComputedStyle(inner).animationName, opacity: getComputedStyle(inner).opacity };
+})()`);
+await send("Emulation.setEmulatedMedia", { features: [] });
+facts.motion = await evaluate("getComputedStyle(document.querySelector('#run-detail .loading-slot .spinner')).animationName");
+await release();
+
+process.stdout.write(JSON.stringify(facts));
+await shutdown(0);

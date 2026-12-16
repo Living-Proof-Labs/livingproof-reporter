@@ -143,7 +143,7 @@ def printable(tmp_path_factory) -> dict:
     run_url = f"{base}history-example/index.html#run={SAMPLE}"
     run_ready = f"document.documentElement.dataset.runReady === {json.dumps(SAMPLE)}"
     history_url = f"{base}history-example/index.html"
-    history_ready = "document.querySelectorAll('.history-row').length > 0"
+    history_ready = "document.documentElement.dataset.historyReady === 'true'"
     live = [{"url": run_url, "ready": run_ready}, {"url": history_url, "ready": history_ready}]
     try:
         # Before the CI step: an assembled report alone has no printable pages.
