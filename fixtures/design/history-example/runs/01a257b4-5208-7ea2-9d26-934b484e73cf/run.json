@@ -72,6 +72,16 @@
       "producer": "verifier"
     },
     {
+      "path": "video/unitree-g1-stock-mujoco-out-and-back-20.webm",
+      "sha256": "c4382f6bbccc43cc8ec64a9331b5832c609b56b1af27ba44f86517186c4f0d4f",
+      "media_type": "video/webm",
+      "size_bytes": 7711,
+      "title": "Trial video",
+      "description": "Example data \u2014 fictional runs for design. A made-up two-second test pattern standing in for the simulator's video of the trial, as a WebM file.",
+      "role": "video",
+      "producer": "verifier"
+    },
+    {
       "path": "evaluators/example-path-check/result.json",
       "sha256": "72c7f949ada3fbae1f99dc9a6071a9dc2205a59735129d3452f009c8fa888342",
       "media_type": "application/json",
