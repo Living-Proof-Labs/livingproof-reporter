@@ -82,11 +82,11 @@ def test_a_hostile_icon_is_not_painted_and_cannot_request_another_host():
     page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    assert "safeMarkIcon" in page
+    assert "encodeURIComponent(safe)" in page
+    assert "encodeURIComponent(card.iconSvg)" not in page
+    assert "encodeURIComponent(markup)" not in page
     for text in (app, page):
-        assert "safeMarkIcon" in text
-        assert "encodeURIComponent(safe)" in text
-        assert "encodeURIComponent(card.iconSvg)" not in text
-        assert "encodeURIComponent(markup)" not in text
         assert "importNode" not in text
         assert "DOMParser" not in text
         assert "innerHTML" not in text
@@ -103,8 +103,9 @@ def test_a_hostile_icon_is_not_painted_and_cannot_request_another_host():
         "  mask-mode: alpha;\n"
         "}"
     )
-    for text in (style, source):
-        assert mask in text
+    assert mask in source
+    assert ".eval-glyph{" in style
+    assert "mask-image:var(--mark-icon)" in style
 
 
 def test_the_stored_example_icon_can_still_be_painted():

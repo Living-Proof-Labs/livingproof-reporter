@@ -156,28 +156,26 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (app, source):
-        # One Files card lists every saved file, observations included. The old
-        # Evidence card is gone; the helper still decides whether the Run details
-        # note points at the Files card.
-        assert 'sectionCard("Evidence")' not in text
-        assert 'collapsedCard("Files", "files-card")' in text
-        assert "findArtifacts(run, { role: ROLE_OBSERVATION })" in text
-        assert "observationRows(" in text
-        assert "textContent" in text
         assert "innerHTML" not in text
-        files_card = text[
-            text.index('collapsedCard("Files", "files-card")') : text.index("const manifestPath")
-        ]
-        assert "artifactLabel(run, artifact)" in files_card
-        assert "sha256" not in files_card
-        assert "shortIdNode" not in files_card
-        assert "copyButton" not in files_card
-        assert 'createElement("video")' not in files_card
+        assert "textContent" in text
+    assert 'sectionCard("Evidence")' not in source
+    assert 'collapsedCard("Files", "files-card")' in source
+    assert "findArtifacts(run, { role: ROLE_OBSERVATION })" in source
+    assert "observationRows(" in source
+    files_card = source[
+        source.index('collapsedCard("Files", "files-card")') : source.index("const manifestPath")
+    ]
+    assert "artifactLabel(run, artifact)" in files_card
+    assert "sha256" not in files_card
+    assert "shortIdNode" not in files_card
+    assert "copyButton" not in files_card
+    assert 'createElement("video")' not in files_card
     assert "hasRole(record, ROLE_OBSERVATION)" in helper
     assert "sha256" in helper
     assert "media_type" in helper
     assert "video" not in helper
     block = ".evidence {\n  min-width: 0;\n}"
-    for text in (style, css):
-        assert block in text
-        assert "overflow-wrap: anywhere;" in text
+    assert block in css
+    assert "overflow-wrap: anywhere;" in css
+    assert ".evidence" in style
+    assert "overflow-wrap:anywhere" in style

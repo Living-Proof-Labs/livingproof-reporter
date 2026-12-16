@@ -17,7 +17,7 @@ from livingproof_reporter.viewer import VIEWER_FILES
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "src" / "livingproof_reporter" / "static"
 STYLE = ROOT / "viewer" / "style.css"
-PROBE = b"\n/* packaging-freshness-probe */\n"
+PROBE = b".packaging-freshness-probe{--probe:1}"
 SPDX = b"// SPDX-License-Identifier: Apache-2.0\n"
 
 # Skips without node locally, but fails in CI (see conftest.require_node).

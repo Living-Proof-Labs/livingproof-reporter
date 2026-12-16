@@ -26,6 +26,7 @@ import {
   ROLE_OBSERVATION,
 } from "./roles";
 import { provenanceRows } from "./provenance";
+import type { BootResult, BootRunResult } from "./boot";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
 import { originPieces, storedClockText, storedDayText, storedTimeText } from "./time";
@@ -253,15 +254,77 @@ function runButtonLabel(entry: { trial?: unknown; id?: unknown }): HTMLSpanEleme
 
 const files = window.LivingProofRun;
 let schemaPromise: Promise<any> | null = null;
+const artifactJsonCache = new Map<string, Promise<unknown>>();
+const runJsonCache = new Map<string, any>();
+
+function enableWebFont(): void {
+  const root = document.documentElement;
+  if (root.classList.contains("lp-font")) {
+    return;
+  }
+  const add = (): void => {
+    root.classList.add("lp-font");
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(function () {
+      add();
+    });
+  } else {
+    add();
+  }
+}
+
+function fetchJsonCached(url: string): Promise<unknown> {
+  let cached = artifactJsonCache.get(url);
+  if (!cached) {
+    cached = fetch(url, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        return response.json();
+      })
+      .catch(function (err) {
+        artifactJsonCache.delete(url);
+        throw err;
+      });
+    artifactJsonCache.set(url, cached);
+  }
+  return cached;
+}
+
+function fetchRunText(url: string): Promise<string> {
+  const win = window as unknown as {
+    __lpRunUrl?: string;
+    __lpRunText?: Promise<string>;
+  };
+  if (win.__lpRunText && win.__lpRunUrl === url) {
+    const prefetched = win.__lpRunText;
+    win.__lpRunText = undefined;
+    win.__lpRunUrl = undefined;
+    return prefetched;
+  }
+  return fetch(url, { cache: "no-store" }).then(function (response) {
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    return response.text();
+  });
+}
 
 function loadSchema(): Promise<any> {
   if (schemaPromise === null) {
-    schemaPromise = fetch("run.schema.json", { cache: "no-store" }).then(function (response) {
-      if (!response.ok) {
-        throw new Error("HTTP " + response.status);
-      }
-      return response.json();
-    });
+    schemaPromise = fetch("run.schema.json", { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        return response.json();
+      })
+      .catch(function (err) {
+        schemaPromise = null;
+        throw err;
+      });
   }
   return schemaPromise;
 }
@@ -299,9 +362,30 @@ function loadingSlot(text: string, className: string, card = true): HTMLElement 
 }
 
 // Swaps a placeholder for what it was holding a place for (or for nothing).
-async function fillSlot(slot: HTMLElement, load: () => Promise<HTMLElement[]>): Promise<void> {
-  const nodes = await load();
-  slot.replaceWith(...nodes);
+// On a failed load, replaces the spinner with a short message instead of
+// leaving the indicator spinning forever.
+async function fillSlot(
+  slot: HTMLElement,
+  load: () => Promise<HTMLElement[]>,
+  errorPrefix = "Could not load section",
+): Promise<void> {
+  try {
+    const nodes = await load();
+    slot.replaceWith(...nodes);
+  } catch (err) {
+    const msg = (err as Error)?.message || "Unexpected error";
+    const note = document.createElement("p");
+    note.className = "evaluator-error";
+    note.textContent = errorPrefix + ": " + msg;
+    if (slot.classList.contains("card")) {
+      const wrap = document.createElement("section");
+      wrap.className = "card";
+      wrap.appendChild(note);
+      slot.replaceWith(wrap);
+    } else {
+      slot.replaceWith(note);
+    }
+  }
 }
 
 // Opens the Files card on the run page, if there is one, and returns it.
@@ -758,11 +842,7 @@ async function fillEvaluatorPanel(
     let result: unknown = null;
     let problem: string | null = null;
     try {
-      const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error("HTTP " + response.status);
-      }
-      result = await response.json();
+      result = await fetchJsonCached(files.artifactUrl(entry, artifact));
     } catch (err) {
       problem = (err as Error).message;
     }
@@ -851,29 +931,34 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
   const disclosures: HTMLDetailsElement[] = [];
   const marks: HTMLElement[] = [];
   const panelEls: HTMLElement[] = [];
-  for (let index = 0; index < evaluators.length; index += 1) {
-    const panel = document.createElement("div");
-    panel.className = "eval-tabpanel";
-    panel.id = "evaluator-panel-" + String(index);
-    panel.setAttribute("role", "tabpanel");
-    panel.hidden = true;
-    const body = document.createElement("div");
-    body.className = "eval-panel";
-    panel.appendChild(body);
-    const card = await fillEvaluatorPanel(entry, run, evaluators[index], body);
-    const mark = evaluatorMark(card, index, panel.id);
-    panel.setAttribute("aria-labelledby", mark.id);
-    const disclosure = document.createElement("details");
-    disclosure.className = "eval-disclosure";
-    disclosure.setAttribute("name", "run-evaluators");
-    disclosure.setAttribute("role", "none");
-    disclosure.id = "evaluator-" + String(index);
-    disclosure.appendChild(mark);
-    row.appendChild(disclosure);
-    panels.appendChild(panel);
-    disclosures.push(disclosure);
-    marks.push(mark);
-    panelEls.push(panel);
+  const built = await Promise.all(
+    evaluators.map(async function (evaluator: any, index: number) {
+      const panel = document.createElement("div");
+      panel.className = "eval-tabpanel";
+      panel.id = "evaluator-panel-" + String(index);
+      panel.setAttribute("role", "tabpanel");
+      panel.hidden = true;
+      const body = document.createElement("div");
+      body.className = "eval-panel";
+      panel.appendChild(body);
+      const card = await fillEvaluatorPanel(entry, run, evaluator, body);
+      const mark = evaluatorMark(card, index, panel.id);
+      panel.setAttribute("aria-labelledby", mark.id);
+      const disclosure = document.createElement("details");
+      disclosure.className = "eval-disclosure";
+      disclosure.setAttribute("name", "run-evaluators");
+      disclosure.setAttribute("role", "none");
+      disclosure.id = "evaluator-" + String(index);
+      disclosure.appendChild(mark);
+      return { disclosure, mark, panel };
+    }),
+  );
+  for (const item of built) {
+    row.appendChild(item.disclosure);
+    panels.appendChild(item.panel);
+    disclosures.push(item.disclosure);
+    marks.push(item.mark);
+    panelEls.push(item.panel);
   }
 
   let current: HTMLElement | null = null;
@@ -1018,11 +1103,7 @@ async function loadTrialsBlock(entry: any, run: any, artifact: any, namedElsewhe
   let manifest: unknown = null;
   let problem: string | null = null;
   try {
-    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
-    manifest = await response.json();
+    manifest = await fetchJsonCached(files.artifactUrl(entry, artifact));
   } catch (err) {
     problem = (err as Error).message;
   }
@@ -1174,11 +1255,7 @@ interface TrialsCards {
 
 async function loadDescriptionJson(entry: any, artifact: any): Promise<{ doc: unknown; problem: string | null }> {
   try {
-    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
-    return { doc: await response.json(), problem: null };
+    return { doc: await fetchJsonCached(files.artifactUrl(entry, artifact)), problem: null };
   } catch (err) {
     return { doc: null, problem: (err as Error).message };
   }
@@ -1341,8 +1418,11 @@ async function renderTrials(entry: any, run: any): Promise<TrialsCards> {
   const digests: { label: string; value: string }[] = [];
   const hasFiles = observationRows(files.findArtifacts(run, { role: ROLE_OBSERVATION })).length > 0;
   const name = runTrialName(run);
-  for (const artifact of files.findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })) {
-    const loaded = await loadTrialsBlock(entry, run, artifact, name !== null);
+  const manifestArtifacts = files.findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST });
+  const loadedBlocks = await Promise.all(
+    manifestArtifacts.map((artifact: any) => loadTrialsBlock(entry, run, artifact, name !== null)),
+  );
+  for (const loaded of loadedBlocks) {
     if (loaded.card) {
       details.push(renderTrialCard(entry, loaded.card, hasFiles, name));
       if (loaded.card.sha256 !== null) {
@@ -1462,45 +1542,68 @@ function openingMeta(startedAt: unknown, chipText: string | null, suffix: string
   return line;
 }
 
-async function renderRunDetail(entry: any, run: any, stored: string): Promise<void> {
-  clear(detailEl);
+async function renderRunDetail(
+  entry: any,
+  run: any,
+  stored: string,
+  bootRun: BootRunResult | null = null,
+): Promise<void> {
+  const canReuseSummary = bootRun !== null && detailEl.contains(bootRun.summaryCard);
+  if (!canReuseSummary) {
+    clear(detailEl);
+  }
+  enableWebFont();
   // Summary: the run's name and stored start time, the stored run verdict, and
   // the compact evaluator row. No sentence of the reporter's own.
-  const summary = sectionCard("Summary");
-  summary.setAttribute("aria-labelledby", "summary-title");
-  summary.querySelector("h2")!.id = "summary-title";
-  const head = document.createElement("div");
-  head.className = "summary-head";
-  const who = document.createElement("div");
-  const title = document.createElement("h3");
-  title.id = "opening-title";
-  title.className = "run-title";
+  let summary: HTMLElement;
+  let verdict: HTMLElement;
+  let evaluatorsSlot: HTMLElement | null = null;
   const trialName = run && run.trial && typeof run.trial.name === "string" && run.trial.name !== "" ? run.trial.name : null;
-  const scenario = trialName === null ? null : scenarioLabel(trialName);
-  title.textContent = scenario === null ? shownOpeningTitle(run, entry) : scenario.words;
-  if (trialName !== null) {
-    title.title = trialName;
+  if (canReuseSummary && bootRun !== null) {
+    summary = bootRun.summaryCard;
+    verdict = summary.querySelector(".summary-verdict") as HTMLElement;
+    evaluatorsSlot = summary.querySelector(".evaluators-loading") as HTMLElement | null;
+  } else {
+    summary = sectionCard("Summary");
+    summary.setAttribute("aria-labelledby", "summary-title");
+    summary.querySelector("h2")!.id = "summary-title";
+    const head = document.createElement("div");
+    head.className = "summary-head";
+    const who = document.createElement("div");
+    const title = document.createElement("h3");
+    title.id = "opening-title";
+    title.className = "run-title";
+    const scenario = trialName === null ? null : scenarioLabel(trialName);
+    title.textContent = scenario === null ? shownOpeningTitle(run, entry) : scenario.words;
+    if (trialName !== null) {
+      title.title = trialName;
+    }
+    who.appendChild(title);
+    who.appendChild(
+      openingMeta(run && run.started_at, scenario === null ? null : scenario.chip, trialName === null ? null : trialNameParts(trialName).suffix),
+    );
+    head.appendChild(who);
+    verdict = document.createElement("div");
+    verdict.className = "summary-verdict";
+    addText(verdict, "verdict-label", "Run verdict");
+    verdict.appendChild(badge(run && run.verdict));
+    head.appendChild(verdict);
+    summary.appendChild(head);
+    if ((run.evaluators || []).length > 0) {
+      evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
+      summary.appendChild(evaluatorsSlot);
+    }
   }
-  who.appendChild(title);
-  who.appendChild(
-    openingMeta(run && run.started_at, scenario === null ? null : scenario.chip, trialName === null ? null : trialNameParts(trialName).suffix),
-  );
-  head.appendChild(who);
-  const verdict = document.createElement("div");
-  verdict.className = "summary-verdict";
-  addText(verdict, "verdict-label", "Run verdict");
-  verdict.appendChild(badge(run && run.verdict));
-  head.appendChild(verdict);
   // Everything read from run.json is drawn at once. Slower parts (the
   // evaluator results, the trial record, other runs) hold a placeholder and
-  // fill in as they arrive. Each promise ends when its part is in place; one
-  // that fails still fails the run, as before.
+  // fill in as they arrive. Each promise ends when its part is in place; a
+  // failing slow slot turns into a short error message instead of stalling.
   const pending: Promise<void>[] = [];
   if (typeof entry.id === "string") {
     const id: string = entry.id;
     pending.push(
       printableRuns().then(function (ids) {
-        if (ids.has(id)) {
+        if (ids.has(id) && !verdict.querySelector(".printable-link")) {
           const printable = document.createElement("a");
           printable.className = "printable-link";
           printable.href = "print/" + encodeURIComponent(id) + "/";
@@ -1510,20 +1613,21 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
       }),
     );
   }
-  summary.appendChild(head);
-  if ((run.evaluators || []).length > 0) {
+  if (evaluatorsSlot !== null) {
     // The row is built off the page and put in place whole, as before: an
     // evaluator's view frame starts loading only once the row is in the page,
     // after the evaluator's own result has been read.
-    const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
-    summary.appendChild(evaluatorsSlot);
     pending.push(
-      fillSlot(evaluatorsSlot, async function () {
-        const host = document.createElement("div");
-        host.className = "evaluators-host";
-        await renderEvaluators(entry, run, host);
-        return [host];
-      }),
+      fillSlot(
+        evaluatorsSlot,
+        async function () {
+          const host = document.createElement("div");
+          host.className = "evaluators-host";
+          await renderEvaluators(entry, run, host);
+          return [host];
+        },
+        "Could not load evaluators",
+      ),
     );
   }
 
@@ -1547,34 +1651,38 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   const trialsLoad = renderTrials(entry, run);
   provenance.body.appendChild(provenanceTable);
   pending.push(
-    trialsLoad.then(function (trials) {
-      // Every stored file digest lives here: eight characters, the whole value
-      // behind the copy button and in the tooltip.
-      // Labels are unique within the run, and numbered again here in case a
-      // trial-record digest shares a label with a listed file.
-      const seenDigests = new Set<string>();
-      const digestRows: { label: string; value: string; path: string | null }[] = [];
-      for (const artifact of files.findArtifacts(run)) {
-        if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
-          seenDigests.add(artifact.sha256);
-          digestRows.push({ label: artifactLabel(run, artifact), value: artifact.sha256, path: artifact.path });
+    trialsLoad
+      .then(function (trials) {
+        // Every stored file digest lives here: eight characters, the whole value
+        // behind the copy button and in the tooltip.
+        // Labels are unique within the run, and numbered again here in case a
+        // trial-record digest shares a label with a listed file.
+        const seenDigests = new Set<string>();
+        const digestRows: { label: string; value: string; path: string | null }[] = [];
+        for (const artifact of files.findArtifacts(run)) {
+          if (typeof artifact.sha256 === "string" && artifact.sha256 !== "") {
+            seenDigests.add(artifact.sha256);
+            digestRows.push({ label: artifactLabel(run, artifact), value: artifact.sha256, path: artifact.path });
+          }
         }
-      }
-      for (const extra of trials.digests) {
-        if (!seenDigests.has(extra.value)) {
-          seenDigests.add(extra.value);
-          digestRows.push({ label: extra.label, value: extra.value, path: null });
+        for (const extra of trials.digests) {
+          if (!seenDigests.has(extra.value)) {
+            seenDigests.add(extra.value);
+            digestRows.push({ label: extra.label, value: extra.value, path: null });
+          }
         }
-      }
-      const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
-      digestRows.forEach(function (row, index) {
-        const node = shortIdNode(row.value, digestLabels[index]);
-        if (row.path !== null) {
-          node.title = row.path;
-        }
-        addRow(provenanceTable, digestLabels[index], node);
-      });
-    }),
+        const digestLabels = numberRepeats(digestRows.map((row) => row.label + " digest"));
+        digestRows.forEach(function (row, index) {
+          const node = shortIdNode(row.value, digestLabels[index]);
+          if (row.path !== null) {
+            node.title = row.path;
+          }
+          addRow(provenanceTable, digestLabels[index], node);
+        });
+      })
+      .catch(function () {
+        // Handled by the Run details loading slot.
+      }),
   );
 
   const scenarioArtifact = files.findArtifacts(run, { role: EXT_SCENARIO_DESCRIPTION })[0] ?? null;
@@ -1583,28 +1691,32 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   if (scenarioArtifact !== null || worldArtifact !== null) {
     descriptionCard = loadingSlot("Loading scenario description…", "description-loading");
     pending.push(
-      fillSlot(descriptionCard, async function () {
-        const [scenarioLoaded, worldLoaded] = await Promise.all([
-          scenarioArtifact === null
-            ? Promise.resolve({ doc: null, problem: null })
-            : loadDescriptionJson(entry, scenarioArtifact),
-          worldArtifact === null
-            ? Promise.resolve({ doc: null, problem: null })
-            : loadDescriptionJson(entry, worldArtifact),
-        ]);
-        const problems: string[] = [];
-        if (scenarioLoaded.problem !== null) {
-          problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
-        }
-        if (worldLoaded.problem !== null) {
-          problems.push("Could not load the world document: " + worldLoaded.problem);
-        }
-        const card = renderDescriptionCard(
-          runDescription(run, scenarioLoaded.doc, worldLoaded.doc),
-          problems,
-        );
-        return card === null ? [] : [card];
-      }),
+      fillSlot(
+        descriptionCard,
+        async function () {
+          const [scenarioLoaded, worldLoaded] = await Promise.all([
+            scenarioArtifact === null
+              ? Promise.resolve({ doc: null, problem: null })
+              : loadDescriptionJson(entry, scenarioArtifact),
+            worldArtifact === null
+              ? Promise.resolve({ doc: null, problem: null })
+              : loadDescriptionJson(entry, worldArtifact),
+          ]);
+          const problems: string[] = [];
+          if (scenarioLoaded.problem !== null) {
+            problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
+          }
+          if (worldLoaded.problem !== null) {
+            problems.push("Could not load the world document: " + worldLoaded.problem);
+          }
+          const card = renderDescriptionCard(
+            runDescription(run, scenarioLoaded.doc, worldLoaded.doc),
+            problems,
+          );
+          return card === null ? [] : [card];
+        },
+        "Could not load scenario description",
+      ),
     );
   } else {
     descriptionCard = renderDescriptionCard(runDescription(run, null, null), []);
@@ -1612,19 +1724,27 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
 
   const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
   pending.push(
-    fillSlot(detailsSlot, async function () {
-      const trials = await trialsLoad;
-      return trials.trials === null ? trials.details : [...trials.details, trials.trials];
-    }),
+    fillSlot(
+      detailsSlot,
+      async function () {
+        const trials = await trialsLoad;
+        return trials.trials === null ? trials.details : [...trials.details, trials.trials];
+      },
+      "Could not load run details",
+    ),
   );
   const similarSlot =
     historyEntries.length >= 2 && trialName !== null ? loadingSlot("Loading similar runs…", "similar-loading") : null;
   if (similarSlot !== null) {
     pending.push(
-      fillSlot(similarSlot, async function () {
-        const similar = await renderSimilarRuns(entry, run);
-        return similar === null ? [] : [similar];
-      }),
+      fillSlot(
+        similarSlot,
+        async function () {
+          const similar = await renderSimilarRuns(entry, run);
+          return similar === null ? [] : [similar];
+        },
+        "Could not load similar runs",
+      ),
     );
   }
 
@@ -1677,8 +1797,16 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     "stored-report": [renderStoredReport(manifestPath, stored)],
     provenance: [provenance.card],
   };
+  if (canReuseSummary && bootRun !== null) {
+    for (const stale of bootRun.tailSlots) {
+      stale.remove();
+    }
+  }
   for (const key of RUN_PAGE_ORDER) {
     for (const card of cards[key]) {
+      if (canReuseSummary && key === "summary") {
+        continue;
+      }
       detailEl.appendChild(card);
     }
     if (key === "summary" && !switchEl.hidden) {
@@ -1739,7 +1867,19 @@ window.addEventListener("beforeprint", expandForPrint);
   runDates,
 });
 
-async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<void> {
+let currentRouteToken = 0;
+
+function consumeBootResult(): BootResult | null {
+  const win = window as unknown as { __lpBootResult?: BootResult };
+  const result = win.__lpBootResult ?? null;
+  win.__lpBootResult = undefined;
+  return result;
+}
+
+async function loadRun(entry: any, button: HTMLButtonElement | null, routeToken?: number): Promise<void> {
+  const stale = (): boolean => routeToken !== undefined && routeToken !== currentRouteToken;
+  delete document.documentElement.dataset.runReady;
+  delete document.documentElement.dataset.runFailed;
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
     btn.removeAttribute("aria-current");
   }
@@ -1752,25 +1892,60 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
     document.documentElement.dataset.runFailed = String(entry.id);
     return;
   }
-  showDetailMessage("Loading " + entry.manifest + "…");
+  const url = files.manifestUrl(entry);
+  const boot = consumeBootResult();
+  const bootRun =
+    boot &&
+    boot.route === "run" &&
+    boot.entryId === entry.id &&
+    boot.hash === window.location.hash &&
+    detailEl.contains(boot.summaryCard)
+      ? boot
+      : null;
+  if (bootRun === null) {
+    showDetailMessage("Loading " + entry.manifest + "…");
+  }
   try {
-    const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
+    let stored: string;
+    let run: any;
+    if (bootRun !== null) {
+      stored = bootRun.stored;
+      run = bootRun.run;
+    } else {
+      stored = await fetchRunText(url);
+      if (stale()) {
+        return;
+      }
+      run = JSON.parse(stored);
     }
-    const stored = await response.text();
-    const run = JSON.parse(stored);
-    const problem = files.formatProblem(await loadSchema(), run);
+    const cacheCandidate = run !== null && typeof run === "object" && !Array.isArray(run);
+    if (cacheCandidate) {
+      runJsonCache.set(url, run);
+    }
+    const schemaCheck = loadSchema();
+    await renderRunDetail(entry, run, stored, bootRun);
+    if (stale()) {
+      return;
+    }
+    const problem = files.formatProblem(await schemaCheck, run);
+    if (stale()) {
+      return;
+    }
     if (problem) {
+      if (cacheCandidate) {
+        runJsonCache.delete(url);
+      }
       throw new Error(problem);
     }
-    await renderRunDetail(entry, run, stored);
     if (window.matchMedia("print").matches) {
       expandForPrint();
     }
     // A signal for the build-time prerender: this run's page is drawn.
     document.documentElement.dataset.runReady = String(entry.id);
   } catch (err) {
+    if (stale()) {
+      return;
+    }
     showDetailMessage("Failed to load run: " + (err as Error).message);
     document.documentElement.dataset.runFailed = String(entry.id);
   }
@@ -1782,8 +1957,9 @@ async function loadRun(entry: any, button: HTMLButtonElement | null): Promise<vo
 const headerTitleEl = document.querySelector(".page-header h1") as HTMLElement | null;
 const headerSubtitleEl = document.querySelector(".page-header .subtitle") as HTMLElement | null;
 const siteNavEl = document.querySelector(".site-nav") as HTMLElement | null;
-const reportTitle = headerTitleEl ? headerTitleEl.textContent || "" : "";
-const reportSubtitle = headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
+const origHeader = (window as unknown as { __lpOrigHeader?: { title: string; subtitle: string } }).__lpOrigHeader;
+const reportTitle = origHeader ? origHeader.title : headerTitleEl ? headerTitleEl.textContent || "" : "";
+const reportSubtitle = origHeader ? origHeader.subtitle : headerSubtitleEl ? headerSubtitleEl.textContent || "" : "";
 const HISTORY_TITLE = "Run history";
 const HISTORY_SUBTITLE =
   "Every run these results hold, newest first, across scenarios. Find a run here, or pick a scenario to compare its runs.";
@@ -1814,6 +1990,7 @@ interface HistoryData {
   titles: Map<string, string>;
   // True while only index.json is read: the rows show, the marks are pending.
   loading?: boolean;
+  loadError?: string | null;
 }
 
 function navCrumb(text: string, href: string | null): void {
@@ -1866,18 +2043,27 @@ function setHeader(view: "history" | "run" | "compare"): void {
   }
 }
 
-async function fetchStoredRun(entry: any): Promise<any | null> {
+async function fetchStoredRun(entry: any): Promise<{ run: any | null; error: string | null; skipped?: boolean; cached?: boolean }> {
   if (files.entryProblem(entry)) {
-    return null;
+    return { run: null, error: null, skipped: true };
+  }
+  const url = files.manifestUrl(entry);
+  if (runJsonCache.has(url)) {
+    return { run: runJsonCache.get(url), error: null, cached: true };
   }
   try {
-    const response = await fetch(files.manifestUrl(entry), { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) {
-      return null;
+      return { run: null, error: "HTTP " + response.status };
     }
-    return await response.json();
-  } catch {
-    return null;
+    const run = await response.json();
+    if (run === null || typeof run !== "object" || Array.isArray(run)) {
+      return { run: null, error: "Invalid run file" };
+    }
+    runJsonCache.set(url, run);
+    return { run: run, error: null };
+  } catch (err) {
+    return { run: null, error: (err as Error)?.message || "Failed to fetch" };
   }
 }
 
@@ -1893,10 +2079,8 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
     }
     for (const artifact of files.evaluatorResults(run, evaluator.id)) {
       try {
-        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-        if (response.ok) {
-          return evaluatorCard(evaluator, await response.json()).title;
-        }
+        const result = await fetchJsonCached(files.artifactUrl(entry, artifact));
+        return evaluatorCard(evaluator, result).title;
       } catch {
         // The id below stands in for a title that cannot be read.
       }
@@ -1911,9 +2095,25 @@ function loadHistory(): Promise<HistoryData> {
     historyPromise = (async function () {
       const loaded = await Promise.all(
         historyEntries.map(async function (entry) {
-          return { entry: entry, run: await fetchStoredRun(entry) };
+          const fetched = await fetchStoredRun(entry);
+          return {
+            entry: entry,
+            run: fetched.run,
+            error: fetched.error,
+            skipped: Boolean(fetched.skipped),
+            cached: Boolean(fetched.cached),
+          };
         }),
       );
+      const network = loaded.filter((item) => !item.skipped && !item.cached);
+      const networkFailed = network.filter((item) => item.run === null);
+      const loadError =
+        network.length > 0 && networkFailed.length === network.length
+          ? networkFailed[0].error || "Failed to fetch"
+          : null;
+      if (loadError !== null) {
+        historyPromise = null;
+      }
       const ordered = newestFirst(
         loaded.map(function (item) {
           return { id: typeof item.entry.id === "string" ? item.entry.id : "", entry: item.entry, run: item.run };
@@ -1921,11 +2121,14 @@ function loadHistory(): Promise<HistoryData> {
       );
       historyItems = ordered;
       const runs = ordered.map((item) => historyRun(item.entry, item.run));
-      const titles = new Map<string, string>();
-      for (const id of markOrder(runs)) {
-        titles.set(id, await evaluatorTitle(id, ordered));
-      }
-      return { runs: runs, titles: titles };
+      const ids = markOrder(runs);
+      const titlePairs = await Promise.all(
+        ids.map(async function (id): Promise<[string, string]> {
+          return [id, await evaluatorTitle(id, ordered)];
+        }),
+      );
+      const titles = new Map<string, string>(titlePairs);
+      return { runs: runs, titles: titles, loadError: loadError };
     })();
   }
   return historyPromise;
@@ -2228,41 +2431,105 @@ function printableRuns(): Promise<Set<string>> {
 // then both cards are drawn again, keeping what the reader typed.
 async function renderHistory(): Promise<void> {
   delete document.documentElement.dataset.historyReady;
-  clear(detailEl);
-  const early: HistoryData = {
-    runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
-    titles: new Map(),
-    loading: true,
-  };
-  const names = renderTrialNames(early);
-  const all = renderAllRuns(early);
-  names.setAttribute("aria-busy", "true");
-  all.setAttribute("aria-busy", "true");
-  all.insertBefore(loadingSlot("Loading evaluator marks…", "history-loading", false), all.children[1] || null);
-  detailEl.appendChild(names);
-  detailEl.appendChild(all);
-  const data = await loadHistory();
-  await printableRuns();
-  if (!names.isConnected || !all.isConnected) {
-    return;
+  delete document.documentElement.dataset.historyFailed;
+  enableWebFont();
+  const boot = consumeBootResult();
+  const bootHistory =
+    boot &&
+    boot.route === "history" &&
+    boot.hash === window.location.hash &&
+    detailEl.contains(boot.namesCard) &&
+    detailEl.contains(boot.allCard)
+      ? boot
+      : null;
+  let names: HTMLElement;
+  let all: HTMLElement;
+  let early: HistoryData | null = null;
+  if (bootHistory !== null) {
+    names = bootHistory.namesCard;
+    all = bootHistory.allCard;
+  } else {
+    clear(detailEl);
+    early = {
+      runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
+      titles: new Map(),
+      loading: true,
+    };
+    names = renderTrialNames(early);
+    all = renderAllRuns(early);
+    names.setAttribute("aria-busy", "true");
+    all.setAttribute("aria-busy", "true");
+    all.insertBefore(loadingSlot("Loading evaluator marks…", "history-loading", false), all.children[1] || null);
+    detailEl.appendChild(names);
+    detailEl.appendChild(all);
   }
-  const oldInput = all.querySelector<HTMLInputElement>("input[type=search]");
-  const query = oldInput === null ? "" : oldInput.value;
-  const focused = oldInput !== null && document.activeElement === oldInput;
-  const fullNames = renderTrialNames(data);
-  const fullAll = renderAllRuns(data);
-  names.replaceWith(fullNames);
-  all.replaceWith(fullAll);
-  const input = fullAll.querySelector<HTMLInputElement>("input[type=search]");
-  if (input !== null && query !== "") {
-    input.value = query;
-    input.dispatchEvent(new Event("input"));
+  try {
+    const data = await loadHistory();
+    await printableRuns();
+    if (!names.isConnected || !all.isConnected) {
+      return;
+    }
+    if (data.loadError) {
+      throw new Error(data.loadError);
+    }
+    const oldInput = all.querySelector<HTMLInputElement>("input[type=search]");
+    const query = oldInput === null ? "" : oldInput.value;
+    const focused = oldInput !== null && document.activeElement === oldInput;
+    const selStart = focused && oldInput !== null ? oldInput.selectionStart : null;
+    const selEnd = focused && oldInput !== null ? oldInput.selectionEnd : null;
+    const fullNames = renderTrialNames(data);
+    const fullAll = renderAllRuns(data);
+    names.replaceWith(fullNames);
+    all.replaceWith(fullAll);
+    const input = fullAll.querySelector<HTMLInputElement>("input[type=search]");
+    if (input !== null && query !== "") {
+      input.value = query;
+      input.dispatchEvent(new Event("input"));
+    }
+    if (input !== null && focused) {
+      input.focus();
+      if (selStart !== null && selEnd !== null) {
+        try {
+          input.setSelectionRange(selStart, selEnd);
+        } catch {
+          // Input types that disallow setSelectionRange keep end focus.
+        }
+      }
+    }
+    // A signal for tests and tools: the history is drawn with its marks.
+    document.documentElement.dataset.historyReady = "true";
+  } catch (err) {
+    if (!names.isConnected || !all.isConnected) {
+      return;
+    }
+    if (bootHistory !== null) {
+      bootHistory.historyState.failed = true;
+    }
+    if (early !== null) {
+      early.loading = false;
+    }
+    names.removeAttribute("aria-busy");
+    all.removeAttribute("aria-busy");
+    for (const card of [names, all]) {
+      for (const marks of card.querySelectorAll<HTMLElement>(".history-marks.is-loading")) {
+        marks.classList.remove("is-loading");
+        marks.classList.add("is-missing");
+        marks.removeAttribute("aria-hidden");
+        marks.textContent = "Run file not read";
+      }
+    }
+    const msg = "Could not load evaluator marks: " + ((err as Error)?.message || "Unexpected error");
+    const errEl = document.createElement("p");
+    errEl.className = "evaluator-error";
+    errEl.textContent = msg;
+    const slot = all.querySelector(".history-loading");
+    if (slot) {
+      slot.replaceWith(errEl);
+    } else {
+      all.insertBefore(errEl, all.children[1] || null);
+    }
+    document.documentElement.dataset.historyFailed = "true";
   }
-  if (input !== null && focused) {
-    input.focus();
-  }
-  // A signal for tests and tools: the history is drawn with its marks.
-  document.documentElement.dataset.historyReady = "true";
 }
 
 // Compare runs: one trial name's runs. Findings come from each run's stored
@@ -2273,23 +2540,25 @@ async function storedFindings(entry: any, run: any): Promise<number | null> {
   if (run === null) {
     return null;
   }
-  const loads: { findings: number; loaded: boolean }[] = [];
+  const artifacts: { evaluator: any; artifact: any }[] = [];
   for (const evaluator of run.evaluators || []) {
     for (const artifact of files.evaluatorResults(run, evaluator && evaluator.id)) {
-      try {
-        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error("HTTP " + response.status);
-        }
-        loads.push({ findings: evaluatorCard(evaluator, await response.json()).findings.length, loaded: true });
-      } catch {
-        loads.push({ findings: 0, loaded: false });
-      }
+      artifacts.push({ evaluator, artifact });
     }
   }
-  if (loads.length === 0) {
+  if (artifacts.length === 0) {
     return 0;
   }
+  const loads = await Promise.all(
+    artifacts.map(async function ({ evaluator, artifact }): Promise<{ findings: number; loaded: boolean }> {
+      try {
+        const result = await fetchJsonCached(files.artifactUrl(entry, artifact));
+        return { findings: evaluatorCard(evaluator, result).findings.length, loaded: true };
+      } catch {
+        return { findings: 0, loaded: false };
+      }
+    }),
+  );
   const counted = countedFindings(loads);
   return counted.loaded ? counted.findings : null;
 }
@@ -2393,7 +2662,11 @@ function trendSvg(points: TrendPoint[], measure: "trial-time" | "findings"): SVG
   return svg;
 }
 
-function renderTrend(rows: CompareRow[]): HTMLElement {
+function renderTrend(
+  rows: CompareRow[],
+  loading: "runs" | "findings" | false = false,
+  trendState: { measure: "trial-time" | "findings" } = { measure: "trial-time" },
+): HTMLElement {
   const block = document.createElement("div");
   block.className = "compare-trend";
   const top = document.createElement("div");
@@ -2417,11 +2690,17 @@ function renderTrend(rows: CompareRow[]): HTMLElement {
     ["findings", "Findings"],
   ];
   function show(measure: "trial-time" | "findings"): void {
+    trendState.measure = measure;
     for (const button of buttons) {
       button.setAttribute("aria-pressed", button.dataset.measure === measure ? "true" : "false");
     }
     while (chart.firstChild) {
       chart.removeChild(chart.firstChild);
+    }
+    if (loading === "runs" || (loading === "findings" && measure === "findings")) {
+      chart.appendChild(loadingSlot("Loading trend…", "trend-loading", false));
+      caption.textContent = "";
+      return;
     }
     const points = trendPoints(rows, measure);
     chart.appendChild(trendSvg(points, measure));
@@ -2439,7 +2718,7 @@ function renderTrend(rows: CompareRow[]): HTMLElement {
     buttons.push(button);
     toggle.appendChild(button);
   }
-  show("trial-time");
+  show(trendState.measure);
   return block;
 }
 
@@ -2455,20 +2734,26 @@ function renderFailureReasons(): HTMLElement {
   return block;
 }
 
-function variantLine(rows: CompareRow[]): string {
+function variantLine(rows: CompareRow[], loading: "runs" | "findings" | false = false): string {
   const summary = compareSummary(rows, storedDayText);
   const parts: string[] = [];
   if (summary.passPercent !== null) {
     parts.push(String(summary.passPercent) + "% PASS");
   }
-  const medianText = durationText(summary.medianSeconds);
-  if (medianText !== null) {
-    parts.push("median " + medianText);
+  if (loading !== "runs") {
+    const medianText = durationText(summary.medianSeconds);
+    if (medianText !== null) {
+      parts.push("median " + medianText);
+    }
   }
   return parts.join(" · ");
 }
 
-function renderVariants(trial: string, allRows: Map<string, CompareRow[]>): HTMLElement | null {
+function renderVariants(
+  trial: string,
+  allRows: Map<string, CompareRow[]>,
+  loading: "runs" | "findings" | false = false,
+): HTMLElement | null {
   const variants = repeatVariants(trial, [...allRows.keys()]);
   if (variants.length === 0) {
     return null;
@@ -2482,12 +2767,13 @@ function renderVariants(trial: string, allRows: Map<string, CompareRow[]>): HTML
     const item = document.createElement("li");
     const rows = allRows.get(name) || [];
     const chip = scenarioLabel(name).chip || scenarioLabel(name).words;
+    const summaryText = variantLine(rows, loading);
     if (name === trial) {
       const here = document.createElement("strong");
       here.textContent = chip;
       here.title = name;
       item.appendChild(here);
-      item.appendChild(document.createTextNode(" · " + variantLine(rows) + " · this page"));
+      item.appendChild(document.createTextNode((summaryText ? " · " + summaryText : "") + " · this page"));
     } else {
       const link = document.createElement("a");
       link.href = compareHref(name);
@@ -2495,7 +2781,9 @@ function renderVariants(trial: string, allRows: Map<string, CompareRow[]>): HTML
       link.title = name;
       link.setAttribute("aria-label", "Compare runs of " + scenarioText(name));
       item.appendChild(link);
-      item.appendChild(document.createTextNode(" · " + variantLine(rows)));
+      if (summaryText) {
+        item.appendChild(document.createTextNode(" · " + summaryText));
+      }
     }
     list.appendChild(item);
   }
@@ -2507,10 +2795,15 @@ function renderCompareSummary(
   trial: string,
   rows: CompareRow[],
   allRows: Map<string, CompareRow[]>,
+  loading: "runs" | "findings" | false = false,
+  trendState: { measure: "trial-time" | "findings" } = { measure: "trial-time" },
 ): HTMLElement {
   const summary = compareSummary(rows, storedDayText);
   const section = sectionCard("Summary of " + runCountText(summary.runs));
   section.classList.add("compare-summary");
+  if (loading !== false) {
+    section.setAttribute("aria-busy", "true");
+  }
   const name = document.createElement("p");
   name.className = "compare-name";
   name.appendChild(scenarioNode(trial));
@@ -2536,40 +2829,69 @@ function renderCompareSummary(
       String(summary.passed) + " of " + runCountText(summary.runs) + " stored PASS",
     ),
   );
-  const medianText = durationText(summary.medianSeconds);
-  let rangeText: string | null = null;
-  if (summary.minSeconds !== null && summary.maxSeconds !== null) {
-    rangeText = "range " + durationText(summary.minSeconds) + " to " + durationText(summary.maxSeconds);
-    if (summary.timed < summary.runs) {
-      rangeText += " · " + String(summary.timed) + " of " + String(summary.runs) + " runs timed";
+  if (loading === "runs") {
+    const timeStat = compareStat("Trial time, median", "Loading…", "Reading run times…");
+    timeStat.querySelector(".compare-stat-value")?.classList.add("is-loading");
+    timeStat.querySelector(".compare-stat-sub")?.classList.add("is-loading");
+    stats.appendChild(timeStat);
+  } else {
+    const medianText = durationText(summary.medianSeconds);
+    let rangeText: string | null = null;
+    if (summary.minSeconds !== null && summary.maxSeconds !== null) {
+      rangeText = "range " + durationText(summary.minSeconds) + " to " + durationText(summary.maxSeconds);
+      if (summary.timed < summary.runs) {
+        rangeText += " · " + String(summary.timed) + " of " + String(summary.runs) + " runs timed";
+      }
     }
+    stats.appendChild(
+      compareStat("Trial time, median", medianText ?? "Not recorded", rangeText ?? "No run stores both times"),
+    );
   }
-  stats.appendChild(
-    compareStat("Trial time, median", medianText ?? "Not recorded", rangeText ?? "No run stores both times"),
-  );
   if (summary.latest !== null) {
     const latest = summary.latest;
     const value = document.createElement("a");
     value.href = runHref(latest.id);
     value.setAttribute("aria-label", "Latest run report, stored verdict " + (latest.verdict || "UNKNOWN"));
     value.appendChild(badge(latest.verdict));
-    const bits = [runDates(allRows.get(trial) || []).get(latest.id)?.label ?? null];
-    bits.push(latest.findings === null ? "findings not read" : findingsText(latest.findings));
-    stats.appendChild(compareStat("Latest run", value, bits.filter(Boolean).join(" · ")));
+    const dateLabel = runDates(allRows.get(trial) || []).get(latest.id)?.label ?? null;
+    if (loading !== false) {
+      const latestStat = compareStat("Latest run", value, "");
+      const subEl = latestStat.querySelector(".compare-stat-sub");
+      if (subEl) {
+        if (dateLabel !== null) {
+          subEl.appendChild(document.createTextNode(dateLabel + " · "));
+        }
+        const status = document.createElement("span");
+        status.className = "compare-findings-status is-loading";
+        status.textContent = "Loading findings…";
+        subEl.appendChild(status);
+      }
+      stats.appendChild(latestStat);
+    } else {
+      const bits = [dateLabel, latest.findings === null ? "findings not read" : findingsText(latest.findings)];
+      stats.appendChild(compareStat("Latest run", value, bits.filter(Boolean).join(" · ")));
+    }
   }
-  let findingsSub = "in " + runCountText(summary.runsWithFindings);
-  if (summary.findingsRuns < summary.runs) {
-    findingsSub += " · " + String(summary.runs - summary.findingsRuns) + " not read";
+  if (loading !== false) {
+    const findingsStat = compareStat("Findings, all runs", "Loading…", "Reading evaluator results…");
+    findingsStat.querySelector(".compare-stat-value")?.classList.add("is-loading");
+    findingsStat.querySelector(".compare-stat-sub")?.classList.add("is-loading");
+    stats.appendChild(findingsStat);
+  } else {
+    let findingsSub = "in " + runCountText(summary.runsWithFindings);
+    if (summary.findingsRuns < summary.runs) {
+      findingsSub += " · " + String(summary.runs - summary.findingsRuns) + " not read";
+    }
+    stats.appendChild(compareStat("Findings, all runs", String(summary.findings), findingsSub));
   }
-  stats.appendChild(compareStat("Findings, all runs", String(summary.findings), findingsSub));
   section.appendChild(stats);
 
   const middle = document.createElement("div");
   middle.className = "compare-middle";
   middle.appendChild(renderFailureReasons());
-  middle.appendChild(renderTrend(rows));
+  middle.appendChild(renderTrend(rows, loading, trendState));
   section.appendChild(middle);
-  const variants = renderVariants(trial, allRows);
+  const variants = renderVariants(trial, allRows, loading);
   if (variants !== null) {
     section.appendChild(variants);
   }
@@ -2582,13 +2904,29 @@ interface CompareColumn {
   className: string;
 }
 
-function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HTMLElement {
+function renderCompareTable(
+  rows: CompareRow[],
+  titles: Map<string, string>,
+  loading: "runs" | "findings" | false = false,
+  sortState: { key: SortKey; direction: SortDirection } = { key: "run", direction: "descending" },
+  tableState: { failed: boolean } = { failed: false },
+): HTMLElement {
   const dates = runDates(rows);
   const section = sectionCard("Results, one row per run");
   section.classList.add("compare-results");
+  if (loading !== false) {
+    section.setAttribute("aria-busy", "true");
+    section.appendChild(
+      loadingSlot(
+        loading === "runs" ? "Loading run details…" : "Loading evaluator results…",
+        "compare-loading",
+        false,
+      ),
+    );
+  }
   const heading = section.querySelector("h2") as HTMLElement;
   heading.id = "compare-results-heading";
-  const evaluatorIds = markOrder(rows.map((row) => ({ ...row, completedAt: null })));
+  const evaluatorIds = loading === "runs" ? [] : markOrder(rows.map((row) => ({ ...row, completedAt: null })));
   const columns: CompareColumn[] = [
     { label: "Run", key: "run", className: "col-run" },
     { label: "Started", key: "started", className: "col-started" },
@@ -2623,25 +2961,32 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
   note.className = "compare-note";
   section.appendChild(note);
 
-  let sortKey: SortKey = "run";
-  let direction: SortDirection = "descending";
+  function addSkeletonCell(tr: HTMLTableRowElement): void {
+    const cell = document.createElement("td");
+    cell.className = "col-num is-loading";
+    const skeleton = document.createElement("span");
+    skeleton.className = "mark-skeleton";
+    skeleton.setAttribute("aria-hidden", "true");
+    cell.appendChild(skeleton);
+    tr.appendChild(cell);
+  }
 
   function fill(): void {
     for (const { th, column } of headCells) {
-      if (column.key === sortKey) {
-        th.setAttribute("aria-sort", direction);
+      if (column.key === sortState.key) {
+        th.setAttribute("aria-sort", sortState.direction);
       } else {
         th.removeAttribute("aria-sort");
       }
       const arrow = th.querySelector(".sort-arrow");
       if (arrow) {
-        arrow.textContent = column.key === sortKey ? (direction === "ascending" ? "\u2191" : "\u2193") : "";
+        arrow.textContent = column.key === sortState.key ? (sortState.direction === "ascending" ? "\u2191" : "\u2193") : "";
       }
     }
     while (body.firstChild) {
       body.removeChild(body.firstChild);
     }
-    for (const row of sortRows(rows, sortKey, direction)) {
+    for (const row of sortRows(rows, sortState.key, sortState.direction)) {
       const tr = document.createElement("tr");
       if (row.verdict === "FAIL") {
         tr.className = "is-failed";
@@ -2665,14 +3010,18 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
         appendStoredTime(started, shown.text, shown.datetime);
       }
       tr.appendChild(started);
-      const time = document.createElement("td");
-      time.className = "col-num";
-      const timeText = durationText(row.trialSeconds);
-      time.textContent = timeText ?? "Not recorded";
-      if (timeText === null) {
-        time.classList.add("is-missing");
+      if (loading === "runs" && !tableState.failed) {
+        addSkeletonCell(tr);
+      } else {
+        const time = document.createElement("td");
+        time.className = "col-num";
+        const timeText = durationText(row.trialSeconds);
+        time.textContent = tableState.failed && timeText === null ? "Not read" : (timeText ?? "Not recorded");
+        if (timeText === null) {
+          time.classList.add("is-missing");
+        }
+        tr.appendChild(time);
       }
-      tr.appendChild(time);
       for (const id of evaluatorIds) {
         const cell = document.createElement("td");
         cell.className = "col-mark";
@@ -2685,31 +3034,35 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
         }
         tr.appendChild(cell);
       }
-      const findings = document.createElement("td");
-      findings.className = "col-num";
-      if (row.findings === null) {
-        findings.textContent = "Not read";
-        findings.classList.add("is-missing");
+      if (loading !== false && !tableState.failed) {
+        addSkeletonCell(tr);
       } else {
-        findings.textContent = String(row.findings);
-        if (row.findings > 0) {
-          findings.classList.add("has-findings");
+        const findings = document.createElement("td");
+        findings.className = "col-num";
+        if (row.findings === null) {
+          findings.textContent = "Not read";
+          findings.classList.add("is-missing");
+        } else {
+          findings.textContent = String(row.findings);
+          if (row.findings > 0) {
+            findings.classList.add("has-findings");
+          }
         }
+        tr.appendChild(findings);
       }
-      tr.appendChild(findings);
       const reason = document.createElement("td");
       reason.className = "col-reason is-missing";
       reason.textContent = "Not stored";
       tr.appendChild(reason);
       body.appendChild(tr);
     }
-    const column = columns.find((item) => item.key === sortKey);
+    const column = columns.find((item) => item.key === sortState.key);
     const order =
-      sortKey === "run"
-        ? direction === "descending"
+      sortState.key === "run"
+        ? sortState.direction === "descending"
           ? "Sorted by run, newest first."
           : "Sorted by run, oldest first."
-        : "Sorted by " + (column ? column.label.toLowerCase() : sortKey) + ", " + direction + ".";
+        : "Sorted by " + (column ? column.label.toLowerCase() : sortState.key) + ", " + sortState.direction + ".";
     note.textContent =
       order +
       " Choose a heading to sort. Hover a run for its id. The results store no failure reason, so that column is empty.";
@@ -2725,6 +3078,7 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
       const button = document.createElement("button");
       button.type = "button";
       button.className = "sort-button";
+      button.dataset.sortKey = column.key;
       button.textContent = column.label;
       const arrow = document.createElement("span");
       arrow.className = "sort-arrow";
@@ -2732,11 +3086,11 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
       button.appendChild(arrow);
       const key = column.key;
       button.addEventListener("click", () => {
-        if (sortKey === key) {
-          direction = direction === "ascending" ? "descending" : "ascending";
+        if (sortState.key === key) {
+          sortState.direction = sortState.direction === "ascending" ? "descending" : "ascending";
         } else {
-          sortKey = key;
-          direction = key === "run" || key === "started" ? "descending" : "ascending";
+          sortState.key = key;
+          sortState.direction = key === "run" || key === "started" ? "descending" : "ascending";
         }
         fill();
       });
@@ -2749,42 +3103,221 @@ function renderCompareTable(rows: CompareRow[], titles: Map<string, string>): HT
   return section;
 }
 
+function showEmptyCompare(trial: string): void {
+  clear(detailEl);
+  const note = document.createElement("p");
+  note.className = "card card-note";
+  note.appendChild(document.createTextNode("index.json lists no runs with the trial name " + trial + ". "));
+  const back = document.createElement("a");
+  back.href = "#history";
+  back.textContent = "Back to run history";
+  note.appendChild(back);
+  detailEl.appendChild(note);
+}
+
 async function renderCompare(trial: string): Promise<void> {
-  showDetailMessage("Loading runs…");
-  const data = await loadHistory();
-  const byName = new Map<string, HistoryRun[]>();
-  for (const run of data.runs) {
+  delete document.documentElement.dataset.compareReady;
+  delete document.documentElement.dataset.compareFailed;
+  enableWebFont();
+
+  const boot = consumeBootResult();
+  const bootCompare =
+    boot &&
+    boot.route === "compare" &&
+    boot.trial === trial &&
+    boot.hash === window.location.hash &&
+    detailEl.contains(boot.summaryCard) &&
+    detailEl.contains(boot.tableCard)
+      ? boot
+      : null;
+
+  const sortState: { key: SortKey; direction: SortDirection } = bootCompare
+    ? bootCompare.sortState
+    : { key: "run", direction: "descending" };
+  const trendState: { measure: "trial-time" | "findings" } = bootCompare
+    ? bootCompare.trendState
+    : { measure: "trial-time" };
+  const tableState = { failed: false };
+
+  const earlyRuns = newestFirst(historyEntries.map((entry) => historyRun(entry, null)));
+  const earlyByName = new Map<string, HistoryRun[]>();
+  for (const run of earlyRuns) {
     if (run.trial === null) {
       continue;
     }
-    const list = byName.get(run.trial) || [];
+    const list = earlyByName.get(run.trial) || [];
     list.push(run);
-    byName.set(run.trial, list);
+    earlyByName.set(run.trial, list);
   }
-  const own = byName.get(trial);
-  if (!own) {
-    clear(detailEl);
-    const note = document.createElement("p");
-    note.className = "card card-note";
-    note.appendChild(document.createTextNode("index.json lists no runs with the trial name " + trial + ". "));
-    const back = document.createElement("a");
-    back.href = "#history";
-    back.textContent = "Back to run history";
-    note.appendChild(back);
-    detailEl.appendChild(note);
+  const earlyOwn = earlyByName.get(trial);
+  if (!earlyOwn && earlyRuns.every((run) => run.trial !== null)) {
+    showEmptyCompare(trial);
     return;
   }
-  const allRows = new Map<string, CompareRow[]>();
-  const variants = repeatVariants(trial, [...byName.keys()]);
-  for (const name of [trial, ...variants]) {
-    const runs = byName.get(name) || [];
-    const rows = await Promise.all(runs.map(async (run) => compareRow(run, await findingsFor(run.id))));
-    allRows.set(name, rows);
+
+  let summaryCard: HTMLElement;
+  let tableCard: HTMLElement | null = null;
+  if (bootCompare !== null) {
+    summaryCard = bootCompare.summaryCard;
+    tableCard = bootCompare.tableCard;
+  } else if (earlyOwn) {
+    const earlyVariants = repeatVariants(trial, [...earlyByName.keys()]);
+    const earlyAllRows = new Map<string, CompareRow[]>();
+    for (const name of [trial, ...earlyVariants]) {
+      const runs = earlyByName.get(name) || [];
+      earlyAllRows.set(name, runs.map((run) => compareRow(run, null)));
+    }
+    const earlyRows = earlyAllRows.get(trial) as CompareRow[];
+    summaryCard = renderCompareSummary(trial, earlyRows, earlyAllRows, "runs", trendState);
+    tableCard = renderCompareTable(earlyRows, new Map(), "runs", sortState, tableState);
+    clear(detailEl);
+    detailEl.appendChild(summaryCard);
+    detailEl.appendChild(tableCard);
+  } else {
+    summaryCard = loadingSlot("Loading runs…", "compare-loading");
+    clear(detailEl);
+    detailEl.appendChild(summaryCard);
   }
-  const rows = allRows.get(trial) as CompareRow[];
-  clear(detailEl);
-  detailEl.appendChild(renderCompareSummary(trial, rows, allRows));
-  detailEl.appendChild(renderCompareTable(rows, data.titles));
+
+  const swapCards = (nextSummary: HTMLElement, nextTable: HTMLElement): void => {
+    const active = document.activeElement;
+    const focusedSort =
+      tableCard && active instanceof HTMLElement && tableCard.contains(active)
+        ? active.dataset.sortKey || null
+        : null;
+    const focusedTrend =
+      summaryCard && active instanceof HTMLElement && summaryCard.contains(active)
+        ? active.dataset.measure || null
+        : null;
+    summaryCard.replaceWith(nextSummary);
+    summaryCard = nextSummary;
+    if (tableCard !== null) {
+      tableCard.replaceWith(nextTable);
+    } else {
+      summaryCard.after(nextTable);
+    }
+    tableCard = nextTable;
+    if (focusedSort !== null) {
+      const btn = [...tableCard.querySelectorAll<HTMLElement>(".sort-button")].find(
+        (el) => el.dataset.sortKey === focusedSort,
+      );
+      btn?.focus();
+    } else if (focusedTrend !== null) {
+      const btn = [...summaryCard.querySelectorAll<HTMLElement>(".trend-option")].find(
+        (el) => el.dataset.measure === focusedTrend,
+      );
+      btn?.focus();
+    }
+  };
+
+  try {
+    const data = await loadHistory();
+    if (!summaryCard.isConnected || (tableCard !== null && !tableCard.isConnected)) {
+      return;
+    }
+    if (data.loadError) {
+      throw new Error(data.loadError);
+    }
+    const byName = new Map<string, HistoryRun[]>();
+    for (const run of data.runs) {
+      if (run.trial === null) {
+        continue;
+      }
+      const list = byName.get(run.trial) || [];
+      list.push(run);
+      byName.set(run.trial, list);
+    }
+    const own = byName.get(trial);
+    if (!own) {
+      showEmptyCompare(trial);
+      return;
+    }
+    const variants = repeatVariants(trial, [...byName.keys()]);
+    const phase1AllRows = new Map<string, CompareRow[]>();
+    for (const name of [trial, ...variants]) {
+      const runs = byName.get(name) || [];
+      phase1AllRows.set(name, runs.map((run) => compareRow(run, null)));
+    }
+    const phase1Rows = phase1AllRows.get(trial) as CompareRow[];
+    swapCards(
+      renderCompareSummary(trial, phase1Rows, phase1AllRows, "findings", trendState),
+      renderCompareTable(phase1Rows, data.titles, "findings", sortState, tableState),
+    );
+
+    const allRows = new Map<string, CompareRow[]>();
+    const builtGroups = await Promise.all(
+      [trial, ...variants].map(async function (name): Promise<[string, CompareRow[]]> {
+        const runs = byName.get(name) || [];
+        const rows = await Promise.all(runs.map(async (run) => compareRow(run, await findingsFor(run.id))));
+        return [name, rows];
+      }),
+    );
+    for (const [name, groupRows] of builtGroups) {
+      allRows.set(name, groupRows);
+    }
+    if (!summaryCard.isConnected || (tableCard !== null && !tableCard.isConnected)) {
+      return;
+    }
+    const rows = allRows.get(trial) as CompareRow[];
+    swapCards(
+      renderCompareSummary(trial, rows, allRows, false, trendState),
+      renderCompareTable(rows, data.titles, false, sortState, tableState),
+    );
+    document.documentElement.dataset.compareReady = trial;
+  } catch (err) {
+    if (!summaryCard.isConnected) {
+      return;
+    }
+    tableState.failed = true;
+    if (bootCompare !== null) {
+      bootCompare.compareState.failed = true;
+    }
+    summaryCard.removeAttribute("aria-busy");
+    const msg = "Could not load run details: " + ((err as Error)?.message || "Unexpected error");
+    const errEl = document.createElement("p");
+    errEl.className = "evaluator-error";
+    errEl.textContent = msg;
+    if (tableCard === null) {
+      const wrap = document.createElement("section");
+      wrap.className = "card";
+      wrap.appendChild(errEl);
+      summaryCard.replaceWith(wrap);
+      document.documentElement.dataset.compareFailed = trial;
+      return;
+    }
+    tableCard.removeAttribute("aria-busy");
+    for (const el of summaryCard.querySelectorAll(".compare-stat-value.is-loading")) {
+      el.textContent = "Not read";
+      el.classList.remove("is-loading");
+    }
+    for (const el of summaryCard.querySelectorAll(".compare-stat-sub.is-loading")) {
+      el.textContent = "Failed to load";
+      el.classList.remove("is-loading");
+    }
+    for (const el of summaryCard.querySelectorAll(".compare-findings-status.is-loading")) {
+      el.textContent = "findings not read";
+      el.classList.remove("is-loading");
+    }
+    const trendSlot = summaryCard.querySelector(".trend-loading");
+    if (trendSlot) {
+      const trendErr = document.createElement("p");
+      trendErr.className = "evaluator-error";
+      trendErr.textContent = msg;
+      trendSlot.replaceWith(trendErr);
+    }
+    const tableSlot = tableCard.querySelector(".compare-loading");
+    if (tableSlot) {
+      tableSlot.replaceWith(errEl);
+    } else {
+      tableCard.insertBefore(errEl, tableCard.children[1] || null);
+    }
+    for (const cell of tableCard.querySelectorAll("td.is-loading")) {
+      cell.classList.remove("is-loading");
+      cell.classList.add("is-missing");
+      cell.textContent = "Not read";
+    }
+    document.documentElement.dataset.compareFailed = trial;
+  }
 }
 
 // Similar runs: the other stored runs that share this run's trial name, with
@@ -2796,8 +3329,11 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
   if (historyEntries.length < 2 || trial === null || id === null) {
     return null;
   }
+  const data = await loadHistory();
+  if (data.loadError) {
+    throw new Error(data.loadError);
+  }
   try {
-    const data = await loadHistory();
     const byName = new Map<string, HistoryRun[]>();
     for (const item of data.runs) {
       if (item.trial !== null) {
@@ -3028,22 +3564,28 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
 }
 
 async function showRoute(): Promise<void> {
+  const token = ++currentRouteToken;
   const route = parseRoute(window.location.hash);
   if (route.view === "run") {
     setHeader("run");
     const entry = historyEntries.find((item) => item && item.id === route.id);
     if (!entry) {
       showDetailMessage("index.json lists no run with the id " + route.id + ".");
+      enableWebFont();
       return;
     }
-    await loadRun(entry, null);
-    window.scrollTo(0, 0);
+    await loadRun(entry, null, token);
+    if (currentRouteToken === token) {
+      window.scrollTo(0, 0);
+    }
     return;
   }
   if (route.view === "compare") {
     setHeader("compare");
     await renderCompare(route.trial);
-    window.scrollTo(0, 0);
+    if (currentRouteToken === token) {
+      window.scrollTo(0, 0);
+    }
     return;
   }
   setHeader("history");
@@ -3051,16 +3593,29 @@ async function showRoute(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  const win = window as unknown as {
+    __lpAppStarted?: boolean;
+    __lpIndex?: Promise<any>;
+  };
+  win.__lpAppStarted = true;
   try {
-    const response = await fetch("index.json", { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
+    let index: any;
+    if (win.__lpIndex) {
+      const prefetched = win.__lpIndex;
+      win.__lpIndex = undefined;
+      index = await prefetched;
+    } else {
+      const response = await fetch("index.json", { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status);
+      }
+      index = await response.json();
     }
-    const index = await response.json();
     const runs = files.listEntries(index);
     if (runs.length === 0) {
       statusEl.hidden = false;
       statusEl.textContent = "No runs listed in index.json.";
+      enableWebFont();
       return;
     }
     statusEl.textContent = "";
@@ -3096,13 +3651,15 @@ async function init(): Promise<void> {
       button.appendChild(runButtonLabel(entry));
       button.appendChild(badge(entry.verdict));
       button.addEventListener("click", function () {
-        void loadRun(entry, button);
+        const token = ++currentRouteToken;
+        void loadRun(entry, button, token);
       });
       li.appendChild(button);
       listEl.appendChild(li);
       if (idx === 0) {
-        void loadRun(entry, button).then(function () {
-          if (window.location.hash === "#evidence") {
+        const token = ++currentRouteToken;
+        void loadRun(entry, button, token).then(function () {
+          if (currentRouteToken === token && window.location.hash === "#evidence") {
             revealFiles();
           }
         });
@@ -3111,6 +3668,7 @@ async function init(): Promise<void> {
   } catch (err) {
     statusEl.hidden = false;
     statusEl.textContent = "Cannot load index.json: " + (err as Error).message;
+    enableWebFont();
   }
 }
 
