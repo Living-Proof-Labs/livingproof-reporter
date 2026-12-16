@@ -54,7 +54,7 @@ tasks:
           results="fixtures/system-test/$example"
           report="artifacts/manual/html/examples/$example"
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
-          cmp "$results/index.json" "$report/index.json"
+          .venv/bin/livingproof-results verify "$report" > /dev/null
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
         done
@@ -62,7 +62,7 @@ tasks:
           results="fixtures/design/$example"
           report="artifacts/manual/html/gallery/$example"
           .venv/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
-          cmp "$results/index.json" "$report/index.json"
+          .venv/bin/livingproof-results verify "$report" > /dev/null
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
         done
@@ -70,7 +70,7 @@ tasks:
           results="fixtures/$example"
           report="artifacts/manual/html/gallery/$example"
           .venv-gallery/bin/livingproof-reporter assemble --results-dir "$results" --output "$report"
-          cmp "$results/index.json" "$report/index.json"
+          .venv-gallery/bin/livingproof-results verify "$report" > /dev/null
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
         done

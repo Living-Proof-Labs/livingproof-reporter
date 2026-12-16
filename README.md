@@ -22,7 +22,7 @@ The Python wheel is how the Living Proof CLI, Report Action, and the candidate s
 
 **Superseded on 2026-12-10.** An earlier note said Reporter ships as a GitHub release tarball for copying into the Living Proof image. The tarball is still attached to the release. The install path for the CLI, Report Action, and the candidate system test is the wheel. The full delivery note is under Proposed direction.
 
-`livingproof report assemble` and `livingproof report serve` are this package's plugin commands. Assemble copies the viewer, any installed evaluator report views discovered through the `livingproof.evaluator_views` entry point, and a results folder into one directory and calls Results code to rebuild `index.json`. See Contracts.
+`livingproof report assemble` and `livingproof report serve` are this package's plugin commands. Assemble copies the viewer, any installed evaluator report views discovered through the `livingproof.evaluator_views` entry point, and a results folder into one directory and calls Results code to rebuild `index.json`. Every run folder is copied, including runs the incoming index leaves out past its limit. The rebuild keeps the incoming index's `limit` and `source` (livingproof-results 4.4.0 or later, the package's floor), so a capped history such as "latest 20 runs" stays capped, and `more_available` is worked out again from the runs that were copied. An index without those keys assembles with `limit: null` and `source: null`. See Contracts.
 
 ```mermaid
 flowchart LR

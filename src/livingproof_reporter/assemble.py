@@ -14,6 +14,7 @@ view, and a stored name is never used as a path.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -136,14 +137,31 @@ def _is_viewer_filename(name: str) -> bool:
 
 
 def _copy_runs(staging: Path, results_dir: Path) -> None:
-    """Copy each run with the Results writer, which also rebuilds ``index.json``."""
+    """Copy each run with the Results writer, then rebuild ``index.json``.
+
+    Every run folder is copied, including runs the incoming index leaves out past its
+    limit, and the index is rebuilt with the incoming ``limit`` and ``source``. So a
+    capped history stays capped, and ``more_available`` is derived again from the runs
+    that really exist rather than copied.
+    """
+    limit, source = _incoming_descriptor(results_dir)
     run_ids = livingproof_results.run_ids(results_dir)
     if not run_ids:
         (staging / RUNS_DIR).mkdir()
-        livingproof_results.rebuild_index(staging)
-        return
     for run_id in run_ids:
         livingproof_results.save_run(staging, results_dir / RUNS_DIR / run_id)
+    livingproof_results.rebuild_index(staging, limit=limit, source=source)
+
+
+def _incoming_descriptor(results_dir: Path) -> tuple[int | None, dict[str, str] | None]:
+    """Return the ``limit`` and ``source`` of a conforming results folder's ``index.json``.
+
+    An index written before the descriptor existed has neither, so both are ``None``.
+    """
+    index = json.loads((results_dir / INDEX_FILE).read_text(encoding="utf-8"))
+    limit = index.get("limit")
+    # JSON Schema's integer type also admits 3.0.
+    return (None if limit is None else int(limit)), index.get("source")
 
 
 def _refuse_symlinks(results_dir: Path, output: Path) -> None:

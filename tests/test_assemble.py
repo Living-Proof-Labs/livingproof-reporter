@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
 
+import livingproof_results
 import pytest
 from click.testing import CliRunner
 from livingproof_results import (
@@ -27,7 +28,6 @@ from livingproof_results import (
     save_run,
     schema_text,
 )
-from livingproof_results import store as results_store
 
 from livingproof_reporter import assemble as assemble_module
 from livingproof_reporter.assemble import AssembleError, assemble
@@ -79,6 +79,23 @@ def _tree_bytes(root: Path) -> tuple:
             else:
                 rows.append(("file", rel, child.read_bytes()))
     return tuple(rows)
+
+
+def _runs(index_bytes: bytes) -> list:
+    return json.loads(index_bytes.decode("utf-8"))["runs"]
+
+
+def _index_without_time(root: Path) -> dict:
+    """index.json without generated_at, which changes on every write."""
+    index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+    index.pop("generated_at", None)
+    return index
+
+
+def _files_without_index_time(root: Path) -> dict:
+    found: dict = _files(root)
+    found["index.json"] = _index_without_time(root)
+    return found
 
 
 def _files(root: Path) -> dict[str, bytes]:
@@ -209,14 +226,14 @@ def test_run_schema_json_matches_schema_text(tmp_path):
 
 def test_index_json_is_written_by_rebuild_index(tmp_path, monkeypatch):
     written: list[bytes] = []
-    real = results_store.rebuild_index
+    real = livingproof_results.rebuild_index
 
-    def spy(store_dir: Path) -> Path:
-        path = real(store_dir)
+    def spy(store_dir: Path, **kwargs) -> Path:
+        path = real(store_dir, **kwargs)
         written.append(Path(path).read_bytes())
         return path
 
-    monkeypatch.setattr(results_store, "rebuild_index", spy)
+    monkeypatch.setattr(livingproof_results, "rebuild_index", spy)
     folder = copy_golden(tmp_path / "golden")
     out = tmp_path / "out"
     result = _invoke(folder, out)
@@ -228,7 +245,7 @@ def test_index_json_is_written_by_rebuild_index(tmp_path, monkeypatch):
     side.mkdir()
     for run_id in run_ids(folder):
         save_run(side, folder / "runs" / run_id)
-    assert (out / "index.json").read_bytes() == (side / "index.json").read_bytes()
+    assert _index_without_time(out) == _index_without_time(side)
 
 
 def test_viewer_files_match_the_shipped_static_directory():
@@ -286,11 +303,11 @@ def test_assemble_is_idempotent(tmp_path):
     out_a = tmp_path / "a"
     out_b = tmp_path / "b"
     assert _invoke(folder, out_a).exit_code == 0
-    first = _files(out_a)
+    first = _files_without_index_time(out_a)
     assert _invoke(folder, out_b).exit_code == 0
-    assert _files(out_b) == first
+    assert _files_without_index_time(out_b) == first
     assert _invoke(folder, out_a).exit_code == 0
-    assert _files(out_a) == first
+    assert _files_without_index_time(out_a) == first
     assert _snapshot(folder) == before
 
 
@@ -852,8 +869,8 @@ def test_serve_reads_the_assembled_directory(tmp_path):
     try:
         base = f"http://127.0.0.1:{server.server_address[1]}"
         served_index = urlopen(f"{base}/index.json").read()
-        assert served_index == (folder / "index.json").read_bytes()
         assert served_index == (out / "index.json").read_bytes()
+        assert _runs(served_index) == _runs((folder / "index.json").read_bytes())
         index = json.loads(served_index.decode("utf-8"))
         manifest = index["runs"][0]["manifest"]
         served_run = urlopen(f"{base}/{manifest}").read()
@@ -894,7 +911,8 @@ def test_static_host_serves_an_assembled_report_under_a_repository_prefix(tmp_pa
         for name in ("style.css", "app.js", "run-files.js", "run.schema.json"):
             assert urlopen(base + name).read() == (out / name).read_bytes()
         served_index = urlopen(base + "index.json").read()
-        assert served_index == (folder / "index.json").read_bytes()
+        assert served_index == (out / "index.json").read_bytes()
+        assert _runs(served_index) == _runs((folder / "index.json").read_bytes())
         manifest = json.loads(served_index.decode("utf-8"))["runs"][0]["manifest"]
         served_run = urlopen(base + manifest).read()
         assert served_run == (folder / manifest).read_bytes()
@@ -922,7 +940,7 @@ def test_static_host_serves_assembled_files_without_the_reporter_server(tmp_path
         assert urlopen(f"{base}/").read() == (out / "index.html").read_bytes()
         assert urlopen(f"{base}/app.js").read() == (out / "app.js").read_bytes()
         assert urlopen(f"{base}/run.schema.json").read() == schema_text().encode("utf-8")
-        assert urlopen(f"{base}/index.json").read() == (folder / "index.json").read_bytes()
+        assert urlopen(f"{base}/index.json").read() == (out / "index.json").read_bytes()
     finally:
         httpd.shutdown()
         httpd.server_close()
