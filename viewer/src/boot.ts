@@ -24,6 +24,7 @@ export interface BootHistoryResult {
   hash: string;
   namesCard: HTMLElement;
   allCard: HTMLElement;
+  historyState: { failed: boolean };
 }
 export interface BootCompareResult {
   route: "compare";
@@ -32,6 +33,8 @@ export interface BootCompareResult {
   summaryCard: HTMLElement;
   tableCard: HTMLElement;
   sortState: { key: SortKey; direction: SortDirection };
+  trendState: { measure: "trial-time" | "findings" };
+  compareState: { failed: boolean };
 }
 export type BootResult = BootRunResult | BootHistoryResult | BootCompareResult;
 
@@ -62,10 +65,13 @@ function sectionCard(title: string, cls?: string): HTMLElement {
   return s;
 }
 
-function badge(v: string | null | undefined): HTMLElement {
-  const u = String(v || "").toUpperCase();
-  const c = u === "PASS" ? "pass" : u === "FAIL" ? "fail" : u === "INCONCLUSIVE" ? "inconclusive" : "unknown";
-  return mk("span", "badge " + c, v || "UNKNOWN");
+function badge(v: string | null | undefined): HTMLSpanElement {
+  const span = document.createElement("span");
+  const known = v !== null && v !== undefined && ["PASS", "FAIL", "INCONCLUSIVE", "NONE"].includes(v);
+  const safe = known ? v : "INCONCLUSIVE";
+  span.className = "badge badge-" + safe;
+  span.textContent = v || "UNKNOWN";
+  return span;
 }
 
 function loadingSlot(text: string, cls: string, card = true): HTMLElement {
@@ -87,6 +93,7 @@ function appendTime(parent: HTMLElement, text: string, dt: string | null): void 
   else {
     const t = mk("time", undefined, text);
     t.dateTime = dt;
+    t.title = dt;
     h.appendChild(t);
   }
   parent.appendChild(h);
@@ -94,7 +101,7 @@ function appendTime(parent: HTMLElement, text: string, dt: string | null): void 
 
 function scenarioNode(trial: string): HTMLSpanElement {
   const l = scenarioLabel(trial);
-  const w = mk("span", "scenario-label");
+  const w = mk("span", "trial-name scenario-name");
   w.title = trial;
   w.appendChild(document.createTextNode(l.words));
   if (l.chip !== null) {
@@ -172,8 +179,9 @@ function renderRunHero(entry: any, run: any): HTMLElement {
   return summary;
 }
 
-function renderBootHistory(entries: any[], limit: number | null, detailEl: HTMLElement): { namesCard: HTMLElement; allCard: HTMLElement } {
+function renderBootHistory(entries: any[], limit: number | null, detailEl: HTMLElement): { namesCard: HTMLElement; allCard: HTMLElement; historyState: { failed: boolean } } {
   const runs = newestFirst(entries.map((e) => historyRun(e, null)));
+  const historyState = { failed: false };
   const datesByTrial = new Map<string, Map<string, RunDate>>();
   const datesFor = (t: string) => {
     let f = datesByTrial.get(t);
@@ -233,21 +241,35 @@ function renderBootHistory(entries: any[], limit: number | null, detailEl: HTMLE
     while (days.firstChild) days.removeChild(days.firstChild);
     const visible = filterRuns(runs, input.value);
     count.textContent = input.value.trim() === "" ? historyCountText(visible.length, limit) : runCountText(visible.length);
+    if (visible.length === 0) {
+      days.appendChild(mk("p", "history-empty", "No runs match \u201c" + input.value.trim() + "\u201d."));
+      return;
+    }
     for (const g of dayGroups(visible, storedDayText)) {
-      days.appendChild(mk("h3", "history-day", g.day));
+      days.appendChild(mk("h3", "history-day", g.day === null ? "Time not recorded" : g.day));
       const ul = mk("ul", "history-list");
       for (const r of g.runs) {
         const li = mk("li", "history-row");
         const ct = storedClockText(r.startedAt);
-        const clk = mk("span", ct === null ? "history-time is-missing" : "history-time", ct ?? "\u2014");
-        const nm = mk("span", "history-name");
-        if (r.trial === null) nm.textContent = r.id;
-        else nm.appendChild(scenarioNode(r.trial));
-        const ms = mk("span", "history-marks is-loading");
-        ms.setAttribute("aria-hidden", "true");
-        ms.append(mk("span", "mark-skeleton"), mk("span", "mark-skeleton"));
-        const ve = mk("span", "history-verdict");
-        ve.appendChild(badge(r.verdict));
+        let clk: HTMLElement;
+        if (r.startedAt === null || ct === null) {
+          clk = mk("span", "history-time is-missing", r.startedAt === null ? "Time not recorded" : r.startedAt);
+        } else {
+          const t = mk("time", "history-time", ct);
+          t.dateTime = r.startedAt;
+          t.title = r.startedAt;
+          clk = t;
+        }
+        const nm = r.trial === null ? mk("span", "trial-name is-missing", r.id) : scenarioNode(r.trial);
+        const ms = historyState.failed
+          ? mk("span", "history-marks is-missing", "Run file not read")
+          : mk("span", "history-marks is-loading");
+        if (!historyState.failed) {
+          ms.setAttribute("aria-hidden", "true");
+          ms.append(mk("span", "mark-skeleton"), mk("span", "mark-skeleton"));
+        }
+        const ve = badge(r.verdict);
+        ve.classList.add("history-verdict");
         const link = mk("a", "view-report", "View report");
         link.href = runHref(r.id);
         const dated = r.trial ? datesFor(r.trial).get(r.id) : undefined;
@@ -262,7 +284,7 @@ function renderBootHistory(entries: any[], limit: number | null, detailEl: HTMLE
   draw();
   while (detailEl.firstChild) detailEl.removeChild(detailEl.firstChild);
   detailEl.append(namesCard, allCard);
-  return { namesCard, allCard };
+  return { namesCard, allCard, historyState };
 }
 
 function renderBootCompare(trial: string, entries: any[], limit: number | null, detailEl: HTMLElement): BootCompareResult | null {
@@ -290,14 +312,19 @@ function renderBootCompare(trial: string, entries: any[], limit: number | null, 
   const span = summary.firstDay === null ? "" : summary.firstDay === summary.lastDay ? summary.firstDay + " \u00b7 " : summary.firstDay + " to " + summary.lastDay + " \u00b7 ";
   summaryCard.appendChild(mk("p", "compare-span", span + "runs ordered by start time"));
 
+  const trendState: { measure: "trial-time" | "findings" } = { measure: "trial-time" };
+  const compareState = { failed: false };
   const stats = mk("div", "compare-stats");
-  const addStat = (label: string, val: Node | string, sub: string, loading = false) => {
+  const addStat = (label: string, val: Node | string, sub: Node | string, loading = false) => {
     const s = mk("div", "compare-stat");
     s.appendChild(mk("p", "compare-stat-label", label));
     const v = mk("p", loading ? "compare-stat-value is-loading" : "compare-stat-value");
     if (typeof val === "string") v.textContent = val;
     else v.appendChild(val);
-    s.append(v, mk("p", loading ? "compare-stat-sub is-loading" : "compare-stat-sub", sub));
+    const subEl = mk("p", loading ? "compare-stat-sub is-loading" : "compare-stat-sub");
+    if (typeof sub === "string") subEl.textContent = sub;
+    else subEl.appendChild(sub);
+    s.append(v, subEl);
     stats.appendChild(s);
   };
   addStat("Pass rate", summary.passPercent === null ? "\u2014" : String(summary.passPercent) + "%", String(summary.passed) + " of " + runCountText(summary.runs) + " stored PASS");
@@ -309,7 +336,11 @@ function renderBootCompare(trial: string, entries: any[], limit: number | null, 
     val.href = runHref(l.id);
     val.setAttribute("aria-label", "Latest run report, stored verdict " + (l.verdict || "UNKNOWN"));
     val.appendChild(badge(l.verdict));
-    addStat("Latest run", val, [dates.get(l.id)?.label ?? null, "Loading findings\u2026"].filter(Boolean).join(" \u00b7 "));
+    const subWrap = document.createDocumentFragment();
+    const dateLabel = dates.get(l.id)?.label ?? null;
+    if (dateLabel !== null) subWrap.appendChild(document.createTextNode(dateLabel + " \u00b7 "));
+    subWrap.appendChild(mk("span", "compare-findings-status is-loading", "Loading findings\u2026"));
+    addStat("Latest run", val, subWrap);
   }
   addStat("Findings, all runs", "Loading\u2026", "Reading evaluator results\u2026", true);
   summaryCard.appendChild(stats);
@@ -320,6 +351,28 @@ function renderBootCompare(trial: string, entries: any[], limit: number | null, 
   const trend = mk("div", "compare-trend");
   const top = mk("div", "compare-trend-top");
   top.appendChild(mk("h3", "compare-subhead", "Trend"));
+  const toggle = mk("div", "trend-toggle");
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Trend measure");
+  const trendButtons: HTMLButtonElement[] = [];
+  for (const [measure, label] of [
+    ["trial-time", "Trial time"],
+    ["findings", "Findings"],
+  ] as const) {
+    const b = mk("button", "trend-option", label);
+    b.type = "button";
+    b.dataset.measure = measure;
+    b.setAttribute("aria-pressed", trendState.measure === measure ? "true" : "false");
+    b.addEventListener("click", () => {
+      trendState.measure = measure;
+      for (const other of trendButtons) {
+        other.setAttribute("aria-pressed", other.dataset.measure === measure ? "true" : "false");
+      }
+    });
+    trendButtons.push(b);
+    toggle.appendChild(b);
+  }
+  top.appendChild(toggle);
   const chart = mk("div", "trend-chart");
   chart.appendChild(loadingSlot("Loading trend\u2026", "trend-loading", false));
   trend.append(top, chart);
@@ -402,11 +455,15 @@ function renderBootCompare(trial: string, entries: any[], limit: number | null, 
       } else appendTime(std, shown.text, shown.datetime);
       tr.append(rtd, std);
       for (let i = 0; i < 2; i += 1) {
-        const td = mk("td", "col-num is-loading");
-        const sk = mk("span", "mark-skeleton");
-        sk.setAttribute("aria-hidden", "true");
-        td.appendChild(sk);
-        tr.appendChild(td);
+        if (compareState.failed) {
+          tr.appendChild(mk("td", "col-num is-missing", "Not read"));
+        } else {
+          const td = mk("td", "col-num is-loading");
+          const sk = mk("span", "mark-skeleton");
+          sk.setAttribute("aria-hidden", "true");
+          td.appendChild(sk);
+          tr.appendChild(td);
+        }
       }
       tr.appendChild(mk("td", "col-reason is-missing", "Not stored"));
       tbody.appendChild(tr);
@@ -440,7 +497,7 @@ function renderBootCompare(trial: string, entries: any[], limit: number | null, 
   fillTable();
   while (detailEl.firstChild) detailEl.removeChild(detailEl.firstChild);
   detailEl.append(summaryCard, tableCard);
-  return { route: "compare", hash: window.location.hash, trial, summaryCard, tableCard, sortState };
+  return { route: "compare", hash: window.location.hash, trial, summaryCard, tableCard, sortState, trendState, compareState };
 }
 
 export async function startBoot(): Promise<void> {
@@ -455,6 +512,7 @@ export async function startBoot(): Promise<void> {
   const nav = document.querySelector(".site-nav") as HTMLElement | null;
   win.__lpOrigHeader = { title: h1?.textContent || "", subtitle: sub?.textContent || "" };
 
+  let usedPrefetchUrl: string | undefined;
   try {
     const index = await win.__lpIndex;
     if (win.__lpAppStarted) return;
@@ -487,13 +545,14 @@ export async function startBoot(): Promise<void> {
     const entry = route && route.view === "run" ? runs.find((item) => item && item.id === route.id) : runs[0];
     if (!entry || entryProblem(entry)) return;
     const url = manifestUrl(entry);
-    const runPromise =
-      win.__lpRunText && win.__lpRunUrl === url
-        ? win.__lpRunText
-        : fetch(url, { cache: "no-store" }).then((r) => {
-            if (!r.ok) throw new Error("HTTP " + r.status);
-            return r.text();
-          });
+    const usePrefetch = Boolean(win.__lpRunText && win.__lpRunUrl === url);
+    if (usePrefetch) usedPrefetchUrl = url;
+    const runPromise = usePrefetch
+      ? (win.__lpRunText as Promise<string>)
+      : fetch(url, { cache: "no-store" }).then((r) => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.text();
+        });
     const stored = await runPromise;
     if (win.__lpAppStarted || window.location.hash !== bootHash) return;
     const run = JSON.parse(stored);
@@ -506,6 +565,10 @@ export async function startBoot(): Promise<void> {
     detailEl.append(summaryCard, detailsSlot);
     win.__lpBootResult = { route: "run", hash: bootHash, entryId: entry.id, entry, run, stored, summaryCard, tailSlots: [detailsSlot] };
   } catch {
+    if (usedPrefetchUrl !== undefined && win.__lpRunUrl === usedPrefetchUrl) {
+      win.__lpRunText = undefined;
+      win.__lpRunUrl = undefined;
+    }
     // Full app.ts handles error reporting and status fallback cleanly.
   }
 }

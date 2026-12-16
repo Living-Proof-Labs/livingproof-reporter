@@ -47,6 +47,10 @@ def _handler(
         def log_message(self, format: str, *args: object) -> None:
             pass
 
+        def end_headers(self) -> None:
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0]
             if path in ("/__hold", "/__release"):
@@ -201,6 +205,7 @@ def test_compare_draws_both_cards_and_rows_at_once_and_fills_in_without_losing_s
     assert held["summary"] is True
     assert held["table"] is True
     assert held["rows"] > 0
+    assert held["startedSort"] == "ascending"
     assert held["busy"] >= 2
     assert held["status"] == "Loading run details…"
     assert held["trendLoading"] is True
@@ -210,7 +215,9 @@ def test_compare_draws_both_cards_and_rows_at_once_and_fills_in_without_losing_s
     assert done["marks"] > 0
     assert done["trendSvg"] is True
     assert done["rows"] == held["rows"]
-    assert done["startedSort"] == "descending"
+    assert done["firstHref"] == held["firstHref"]
+    assert done["startedSort"] == "ascending"
+    assert done["focusedSort"] == "started"
     assert done["ready"] == "unitree-g1-stock-mujoco-out-and-back-20"
 
 
@@ -221,6 +228,12 @@ def test_failed_loads_replace_spinners_with_messages_across_views(loading):
         assert len(view["errors"]) > 0
         assert all(msg.startswith("Could not load ") for msg in view["errors"])
     assert any("similar runs" in msg for msg in loading["runFailed"]["errors"])
+    assert loading["historyFailed"]["loadingMarks"] == 0
+    assert loading["historyFailed"]["loadingMarksAfterFilter"] == 0
+    assert loading["compareFailed"]["loadingSubs"] == 0
+    assert loading["compareFailed"]["loadingCells"] == 0
+    assert loading["compareFailed"]["loadingCellsAfterSort"] == 0
+    assert loading["compareFailed"]["loadingTextLeft"] is False
 
 
 def test_stage1_boot_renders_cards_before_app_js_and_preserves_state(loading):
@@ -228,7 +241,11 @@ def test_stage1_boot_renders_cards_before_app_js_and_preserves_state(loading):
     assert boot_run["appStarted"] is False
     assert boot_run["summary"] is True
     assert boot_run["detailsLoading"] is True
+    assert "badge-FAIL" in (boot_run["verdictClass"] or "")
+    assert boot_run["timeTitle"] is not None
     assert loading["bootRunDone"]["ready"] == RUN_ID
+    assert "badge-FAIL" in (loading["bootRunDone"]["verdictClass"] or "")
+    assert loading["bootRunDone"]["lpFont"] is True
     assert loading["bootRunDone"]["busy"] == 0
 
     boot_hist = loading["bootHistoryHeld"]
@@ -243,6 +260,8 @@ def test_stage1_boot_renders_cards_before_app_js_and_preserves_state(loading):
     assert boot_cmp["summary"] is True
     assert boot_cmp["rows"] > 0
     assert loading["bootCompareDone"]["startedSort"] == "descending"
+    assert loading["bootCompareDone"]["findingsPressed"] == "true"
+    assert loading["bootCompareDone"]["focusedSort"] == "started"
     assert loading["bootCompareDone"]["busy"] == 0
 
 

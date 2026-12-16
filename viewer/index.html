@@ -9,7 +9,9 @@
   <script>
     (function () {
       function isSafeRel(path) {
-        return typeof path === "string" && path && !path.startsWith("/") && !path.includes("..") && !path.includes("\\");
+        return typeof path === "string" && Boolean(path) && !path.startsWith("/") && !path.includes("\\") && path.split("/").every(function (s) {
+          return Boolean(s) && s !== "." && s !== "..";
+        });
       }
       window.__lpIndex = fetch("index.json", { cache: "no-store" }).then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
@@ -33,7 +35,7 @@
         } catch (e) {}
       }
       window.__lpIndex.then(function (idx) {
-        if (!window.__lpRunText && idx && Array.isArray(idx.runs)) {
+        if (idx && Array.isArray(idx.runs)) {
           var target = null;
           if (runMatch) {
             try {
@@ -45,12 +47,14 @@
           }
           if (target && isSafeRel(target.manifest)) {
             var href = target.manifest.split("/").map(encodeURIComponent).join("/");
-            window.__lpRunUrl = href;
-            window.__lpRunText = fetch(href, { cache: "no-store" }).then(function (r) {
-              if (!r.ok) throw new Error("HTTP " + r.status);
-              return r.text();
-            });
-            window.__lpRunText.catch(function () {});
+            if (!window.__lpRunText || window.__lpRunUrl !== href) {
+              window.__lpRunUrl = href;
+              window.__lpRunText = fetch(href, { cache: "no-store" }).then(function (r) {
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return r.text();
+              });
+              window.__lpRunText.catch(function () {});
+            }
           }
         }
       }).catch(function () {});
