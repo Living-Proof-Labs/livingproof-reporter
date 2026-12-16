@@ -232,6 +232,30 @@ export function runCountText(count: number): string {
   return count === 1 ? "1 run" : String(count) + " runs";
 }
 
+// The history index says, beside `runs`, the limit it was read with and
+// whether more runs exist beyond it (livingproof-results 4.4.0). The list is
+// cut off only when `more_available` is true and `limit` is a whole number;
+// a missing or null limit, or an index from before those fields, is the
+// whole list. Returns the limit when cut off, otherwise null.
+export function historyCap(index: unknown): number | null {
+  if (index === null || typeof index !== "object") {
+    return null;
+  }
+  const { limit, more_available: more } = index as { limit?: unknown; more_available?: unknown };
+  if (more !== true || typeof limit !== "number" || !Number.isInteger(limit) || limit < 1) {
+    return null;
+  }
+  return limit;
+}
+
+// "Latest 20 runs, more available" for a cut-off history, the plain count otherwise.
+export function historyCountText(count: number, cap: number | null): string {
+  if (cap === null) {
+    return runCountText(count);
+  }
+  return (count === 1 ? "Latest run" : "Latest " + String(count) + " runs") + ", more available";
+}
+
 // Page links stay inside the static page: the fragment names the view.
 export function runHref(id: string): string {
   return "#run=" + encodeURIComponent(id);
