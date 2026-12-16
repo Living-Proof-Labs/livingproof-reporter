@@ -2302,3 +2302,8 @@ a.sim-tile:focus-visible {
     display: none;
   }
 }
+
+/* The Files card's count sits beside its title in the summary. */
+.files-card .file-count {
+  letter-spacing: 0;
+}

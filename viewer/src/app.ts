@@ -294,6 +294,30 @@ async function fillSlot(slot: HTMLElement, load: () => Promise<HTMLElement[]>): 
   slot.replaceWith(...nodes);
 }
 
+// Opens the Files card on the run page, if there is one, and returns it.
+function openFiles(): HTMLDetailsElement | null {
+  const card = document.getElementById("evidence");
+  if (card instanceof HTMLDetailsElement) {
+    card.open = true;
+    return card;
+  }
+  return null;
+}
+
+// A link to #evidence (or a page opened at it) opens Files and moves there.
+function revealFiles(): boolean {
+  const card = openFiles();
+  if (card === null) {
+    return false;
+  }
+  card.scrollIntoView({ block: "start" });
+  const summary = card.querySelector("summary");
+  if (summary !== null) {
+    summary.focus({ preventScroll: true });
+  }
+  return true;
+}
+
 function showDetailMessage(text: string): void {
   clear(detailEl);
   const note = document.createElement("p");
@@ -1123,9 +1147,8 @@ function renderTrialCard(entry: any, card: TrialCard, hasFiles: boolean, runName
     link.textContent = "Recorded files for this trial are listed under Files.";
     // The viewer routes on the hash: scroll and focus in place instead.
     link.addEventListener("click", function (event) {
-      const target = document.getElementById("evidence");
-      const heading = target === null ? null : target.querySelector("h2");
-      goToCardInPlace(event, target, heading);
+      const target = openFiles();
+      goToCardInPlace(event, target, target === null ? null : target.querySelector("summary"));
     });
     note.appendChild(link);
     section.appendChild(note);
@@ -1394,8 +1417,18 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
 
   // One Files list for every saved file: a label in words and a type. The
   // stored path is the tooltip; digests are under Provenance.
-  const filesCard = sectionCard("Files");
+  // Collapsed until opened: the screencast and the result come first, and
+  // the list is there for whoever wants to dig in. Print and the printable
+  // page open it, and the Run details note or a link to #evidence opens it.
+  const fileCount = files.findArtifacts(run).length;
+  const filesDetails = collapsedCard("Files", "files-card");
+  const filesCard = filesDetails.card;
   filesCard.id = "evidence";
+  const countNode = document.createElement("span");
+  countNode.className = "file-count";
+  countNode.textContent = " (" + String(fileCount) + ")";
+  filesCard.querySelector("summary")!.appendChild(countNode);
+  filesCard.querySelector("summary")!.setAttribute("aria-label", fileCount === 1 ? "Files, 1 file" : "Files, " + String(fileCount) + " files");
   const list = document.createElement("ul");
   list.className = "file-list";
   for (const artifact of files.findArtifacts(run)) {
@@ -1417,7 +1450,7 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
     }
     list.appendChild(item);
   }
-  filesCard.appendChild(list);
+  filesDetails.body.appendChild(list);
   const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 
   const cards: Record<RunPageCard, HTMLElement[]> = {
@@ -2799,13 +2832,25 @@ async function init(): Promise<void> {
     if (runs.length > 1) {
       // More than one run: the run history page replaces the flat run list.
       historyEntries = runs;
-      window.addEventListener("hashchange", function () {
+      window.addEventListener("hashchange", function (event) {
+        // On a run page, #evidence opens Files in place and the run stays
+        // open: the address goes back to the run's own route.
+        if (window.location.hash === "#evidence" && revealFiles()) {
+          history.replaceState(null, "", new URL(event.oldURL).hash || "#");
+          return;
+        }
         void showRoute();
       });
       await showRoute();
       return;
     }
     switchEl.hidden = runs.length < 2;
+    // One run: #evidence is a plain in-page link, so open Files when it is followed.
+    window.addEventListener("hashchange", function () {
+      if (window.location.hash === "#evidence") {
+        revealFiles();
+      }
+    });
     runs.forEach(function (entry: any, idx: number) {
       const li = document.createElement("li");
       const button = document.createElement("button");
@@ -2819,7 +2864,11 @@ async function init(): Promise<void> {
       li.appendChild(button);
       listEl.appendChild(li);
       if (idx === 0) {
-        void loadRun(entry, button);
+        void loadRun(entry, button).then(function () {
+          if (window.location.hash === "#evidence") {
+            revealFiles();
+          }
+        });
       }
     });
   } catch (err) {

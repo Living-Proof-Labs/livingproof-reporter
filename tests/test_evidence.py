@@ -160,12 +160,12 @@ def test_the_shipped_page_lists_observation_files_in_the_files_card():
         # Evidence card is gone; the helper still decides whether the Run details
         # note points at the Files card.
         assert 'sectionCard("Evidence")' not in text
-        assert 'sectionCard("Files")' in text
+        assert 'collapsedCard("Files", "files-card")' in text
         assert "findArtifacts(run, { role: ROLE_OBSERVATION })" in text
         assert "observationRows(" in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        files_card = text[text.index('sectionCard("Files")') : text.index("const manifestPath")]
+        files_card = text[text.index('collapsedCard("Files", "files-card")') : text.index("const manifestPath")]
         assert "artifactLabel(run, artifact)" in files_card
         assert "sha256" not in files_card
         assert "shortIdNode" not in files_card
