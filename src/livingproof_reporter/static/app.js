@@ -1157,6 +1157,25 @@
 		};
 		window.addEventListener("message", onMessage);
 	}
+	// src/screencast.ts
+	function trimmed(value) {
+		return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+	}
+	function screencast(artifacts) {
+		for (const artifact of artifacts) {
+			if (artifact === null || typeof artifact !== "object" || artifact.role !== "video") continue;
+			if (typeof artifact.path !== "string" || artifact.path === "") continue;
+			const mediaType = typeof artifact.media_type === "string" ? artifact.media_type : "";
+			if (!mediaType.startsWith("video/")) continue;
+			return {
+				artifact,
+				title: trimmed(artifact.title),
+				description: trimmed(artifact.description),
+				mediaType
+			};
+		}
+		return null;
+	}
 	function similarView(rows, currentId) {
 		const ordered = newestFirst(rows);
 		const at = ordered.findIndex((row) => row.id.toLowerCase() === currentId.toLowerCase());
@@ -2149,6 +2168,43 @@
 		}
 		return section;
 	}
+	function screencastFigure(entry, run) {
+		const found = screencast(files.findArtifacts(run));
+		if (found === null) return null;
+		const url = files.artifactUrl(entry, found.artifact);
+		const title = found.title ?? artifactLabel(run, found.artifact);
+		const figure = document.createElement("figure");
+		figure.className = "screencast";
+		const caption = document.createElement("figcaption");
+		caption.className = "screencast-title";
+		caption.id = "screencast-title";
+		caption.textContent = title;
+		figure.appendChild(caption);
+		const video = document.createElement("video");
+		video.className = "screencast-video";
+		video.controls = true;
+		video.preload = "metadata";
+		video.setAttribute("playsinline", "");
+		video.setAttribute("aria-labelledby", caption.id);
+		const source = document.createElement("source");
+		source.src = url;
+		source.type = found.mediaType;
+		video.appendChild(source);
+		const fallback = document.createElement("a");
+		fallback.href = url;
+		fallback.textContent = title;
+		video.appendChild(fallback);
+		figure.appendChild(video);
+		if (found.description !== null) {
+			const description = document.createElement("p");
+			description.className = "screencast-description";
+			description.id = "screencast-description";
+			description.textContent = found.description;
+			video.setAttribute("aria-describedby", description.id);
+			figure.appendChild(description);
+		}
+		return figure;
+	}
 	async function renderTrials(entry, run) {
 		const details = [];
 		const blocks = [];
@@ -2167,6 +2223,12 @@
 			if (loaded.block) blocks.push(loaded.block);
 		}
 		if (details.length === 0 && name !== null) details.push(renderTrialCard(entry, emptyTrialCard(), hasFiles, name));
+		const video = screencastFigure(entry, run);
+		if (video !== null) {
+			if (details.length === 0) details.push(sectionCard(RUN_DETAILS_HEADING));
+			const heading = details[0].querySelector("h2");
+			details[0].insertBefore(video, heading === null ? details[0].firstChild : heading.nextSibling);
+		}
 		if (blocks.length === 0) return {
 			details,
 			trials: null,

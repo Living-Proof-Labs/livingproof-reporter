@@ -35,6 +35,7 @@ from example_evaluators import CLEARANCE_ID, build_result
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 CATALOG = HERE / "catalog.json"
+SCREENCAST = HERE / "screencast.webm"
 HALLWAY_ID = "01a25f2c-0fd3-7286-9922-c10e236e02be"
 HALLWAY_RUN = REPO / "fixtures" / "design" / "g1-hallway" / "runs" / HALLWAY_ID
 
@@ -151,6 +152,20 @@ def _write_run(
                 description="Robot state recorded during the trial, as an MCAP file.",
             )
         )
+        if spec.get("video"):
+            # A two-second test pattern stands in for the simulator's video.
+            artifacts.append(
+                writer.add_file(
+                    SCREENCAST,
+                    "video",
+                    title="Trial video",
+                    description=(
+                        f"{label}. A made-up two-second test pattern standing in for "
+                        "the simulator's video of the trial, as a WebM file."
+                    ),
+                    dest=f"video/{trial}.webm",
+                )
+            )
         for evaluator in spec["evaluators"]:
             stored_id = evaluator["id"]
             verdict = evaluator["verdict"]

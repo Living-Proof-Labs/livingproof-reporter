@@ -381,6 +381,7 @@
           "started_at": "2026-12-08T22:09:25Z",
           "duration_s": 418,
           "commit": "e08f3c4",
+          "video": true,
           "verdict": "FAIL",
           "evaluators": [
             {
