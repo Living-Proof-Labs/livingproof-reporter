@@ -185,7 +185,7 @@ facts.runDone = await evaluate(`({
   slots: document.querySelectorAll("#run-detail .loading-slot").length,
   similarCard: document.querySelector("#run-detail .similar-runs") !== null,
   marks: document.querySelectorAll("#run-detail .eval-mark").length,
-  hostHidden: document.querySelector("#run-detail .evaluators-host")?.hidden ?? null,
+  host: document.querySelector("#run-detail .evaluators-host .evaluators") !== null,
 })`);
 
 // History: the rows come from index.json; the marks wait on held run files.

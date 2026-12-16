@@ -2375,14 +2375,12 @@
 		summary.appendChild(head);
 		if ((run.evaluators || []).length > 0) {
 			const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
-			const evaluatorsHost = document.createElement("div");
-			evaluatorsHost.className = "evaluators-host";
-			evaluatorsHost.hidden = true;
 			summary.appendChild(evaluatorsSlot);
-			summary.appendChild(evaluatorsHost);
-			pending.push(renderEvaluators(entry, run, evaluatorsHost).then(function() {
-				evaluatorsSlot.remove();
-				evaluatorsHost.hidden = false;
+			pending.push(fillSlot(evaluatorsSlot, async function() {
+				const host = document.createElement("div");
+				host.className = "evaluators-host";
+				await renderEvaluators(entry, run, host);
+				return [host];
 			}));
 		}
 		const provenance = collapsedCard("Provenance", "provenance");

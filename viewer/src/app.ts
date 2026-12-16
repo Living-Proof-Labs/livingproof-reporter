@@ -1361,18 +1361,17 @@ async function renderRunDetail(entry: any, run: any, stored: string): Promise<vo
   }
   summary.appendChild(head);
   if ((run.evaluators || []).length > 0) {
-    // The row is built in a hidden host that is already in the page, so an
-    // evaluator's view frame loads once, where it will stay.
+    // The row is built off the page and put in place whole, as before: an
+    // evaluator's view frame starts loading only once the row is in the page,
+    // after the evaluator's own result has been read.
     const evaluatorsSlot = loadingSlot("Loading evaluators…", "evaluators-loading", false);
-    const evaluatorsHost = document.createElement("div");
-    evaluatorsHost.className = "evaluators-host";
-    evaluatorsHost.hidden = true;
     summary.appendChild(evaluatorsSlot);
-    summary.appendChild(evaluatorsHost);
     pending.push(
-      renderEvaluators(entry, run, evaluatorsHost).then(function () {
-        evaluatorsSlot.remove();
-        evaluatorsHost.hidden = false;
+      fillSlot(evaluatorsSlot, async function () {
+        const host = document.createElement("div");
+        host.className = "evaluators-host";
+        await renderEvaluators(entry, run, host);
+        return [host];
       }),
     );
   }
