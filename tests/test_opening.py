@@ -128,14 +128,10 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         (ROOT / "viewer" / "index.html").read_text(encoding="utf-8"),
         (STATIC / "index.html").read_text(encoding="utf-8"),
     ]
-    sources = [
-        (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8"),
-        (STATIC / "app.js").read_text(encoding="utf-8"),
-    ]
-    styles = [
-        (ROOT / "viewer" / "style.css").read_text(encoding="utf-8"),
-        (STATIC / "style.css").read_text(encoding="utf-8"),
-    ]
+    source = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
+    built = (STATIC / "app.js").read_text(encoding="utf-8")
+    source_css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    built_css = (STATIC / "style.css").read_text(encoding="utf-8")
     helper = (ROOT / "viewer" / "src" / "opening.ts").read_text(encoding="utf-8")
     for page in pages:
         main = page[page.index("<main") : page.index("</main>")]
@@ -144,46 +140,51 @@ def test_the_page_opens_on_the_run_and_keeps_a_run_switch():
         assert 'id="runs-list"' in main
         assert 'id="runs-heading">Runs</h2>' in main
         assert '<h2 id="runs-heading">Runs</h2>\n      <div id="runs-status"' not in page
-    for text in sources:
-        detail_at = text.index("async function renderRunDetail")
-        detail = text[detail_at : text.index("async function loadRun", detail_at)]
-        assert 'sectionCard("Summary")' in detail
-        assert 'className = "summary-head"' in detail
-        assert 'id = "opening-title"' in detail
-        assert 'className = "run-title"' in detail
-        assert 'textContent = "Time not recorded"' in text
-        assert 'className = "run-time is-missing"' in text
-        assert "openingMeta(run && run.started_at" in detail
-        # The evaluator row is inside Summary, not a card of its own.
-        assert detail.index('sectionCard("Summary")') < detail.index("renderEvaluators")
-        assert 'sectionCard("Evaluators")' not in detail
-        assert 'className = "card opening"' not in text
-        assert "switchEl.hidden = runs.length < 2" in text
-        assert 'className = "evaluators-label"' in text
-        assert 'textContent = "Evaluators"' in text
+    detail_at = source.index("async function renderRunDetail")
+    detail = source[detail_at : source.index("async function loadRun", detail_at)]
+    assert 'sectionCard("Summary")' in detail
+    assert 'className = "summary-head"' in detail
+    assert 'id = "opening-title"' in detail
+    assert 'className = "run-title"' in detail
+    assert 'textContent = "Time not recorded"' in source
+    assert 'className = "run-time is-missing"' in source
+    assert "openingMeta(run && run.started_at" in detail
+    # The evaluator row is inside Summary, not a card of its own.
+    assert detail.index('sectionCard("Summary")') < detail.index("renderEvaluators")
+    assert 'sectionCard("Evaluators")' not in detail
+    assert 'className = "card opening"' not in source
+    assert "switchEl.hidden = runs.length < 2" in source
+    assert 'className = "evaluators-label"' in source
+    assert 'textContent = "Evaluators"' in source
+    assert "countedFindings" in source
+    assert "panel.hidden = true" in source
+    assert 'disclosure.setAttribute("name", "run-evaluators")' in source
+    evaluators = source[
+        source.index("async function renderEvaluators") : source.index("function trialsTable")
+    ]
+    assert evaluators.index("appendChild(row)") < evaluators.index("appendChild(panels)")
+    assert 'className = "eval-glyph"' in source
+    assert "--mark-icon" in source
+    for text in (source, built):
+        assert "Time not recorded" in text
+        assert "Evaluators" in text
         assert "callout-ok" not in text
         assert "callout-headline" not in text
         assert "satisfactionFromLoads" not in text
         assert "satisfactionLine" not in text
-        assert "countedFindings" in text
-        assert "panel.hidden = true" in text
-        assert 'disclosure.setAttribute("name", "run-evaluators")' in text
-        evaluators = text[
-            text.index("async function renderEvaluators") : text.index("function trialsTable")
-        ]
-        assert evaluators.index("appendChild(row)") < evaluators.index("appendChild(panels)")
-        assert 'className = "eval-glyph"' in text
-        assert "--mark-icon" in text
         assert "innerHTML" not in text
-    for text in styles:
-        assert ".summary-head .run-title" in text
-        assert "text-transform: none" in text
-        assert ".run-time.is-missing" in text
-        assert ".evaluators-label" in text
-        assert "text-transform: uppercase" in text
+    assert ".summary-head .run-title" in source_css
+    assert "text-transform: none" in source_css
+    assert ".run-time.is-missing" in source_css
+    assert ".evaluators-label" in source_css
+    assert "text-transform: uppercase" in source_css
+    for text in (source_css, built_css):
         assert ".callout-ok" not in text
         assert ".callout-headline" not in text
         assert ".verdict-banner" not in text
+    assert ".summary-head .run-title" in built_css
+    assert ".run-time.is-missing" in built_css
+    assert ".evaluators-label" in built_css
     assert "satisfied" not in helper
     assert "evaluators are" not in helper
     assert "reported " not in helper

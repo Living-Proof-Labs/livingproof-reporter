@@ -180,13 +180,17 @@ html:has(#theme-dark:checked) {
 
 body {
   margin: 0;
-  font-family: "DM Sans", Inter, system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.6;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
+}
+
+html.lp-font body {
+  font-family: "DM Sans", Inter, system-ui, sans-serif;
 }
 
 button,
@@ -2283,6 +2287,27 @@ a.sim-tile:focus-visible {
   height: 0.9rem;
   border-radius: 999px;
   background: var(--bg-muted);
+}
+.compare-loading {
+  margin: 0.5rem 0;
+}
+.trend-chart .loading-slot {
+  min-height: 6.875rem;
+  justify-content: center;
+  background: var(--bg-muted);
+  border-radius: 0.5rem;
+}
+.compare-stat-value.is-loading,
+.compare-stat-sub.is-loading {
+  color: var(--muted);
+}
+.compare-table td.is-loading .mark-skeleton {
+  display: inline-block;
+  width: 2.5rem;
+  height: 0.9rem;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  vertical-align: middle;
 }
 @keyframes lp-spin {
   to {

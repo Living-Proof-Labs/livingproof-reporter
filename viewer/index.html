@@ -4,6 +4,58 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Living Proof Labs capability report</title>
+  <link rel="preload" href="style.css" as="style" fetchpriority="high">
+  <link rel="preload" href="run-files.js" as="script" fetchpriority="high">
+  <script>
+    (function () {
+      function isSafeRel(path) {
+        return typeof path === "string" && path && !path.startsWith("/") && !path.includes("..") && !path.includes("\\");
+      }
+      window.__lpIndex = fetch("index.json", { cache: "no-store" }).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+      window.__lpIndex.catch(function () {});
+      var hash = location.hash || "";
+      var runMatch = /^#run=([^&]+)/.exec(hash);
+      if (runMatch) {
+        try {
+          var id = decodeURIComponent(runMatch[1]);
+          if (isSafeRel(id) && id.indexOf("/") === -1) {
+            var runUrl = "runs/" + encodeURIComponent(id) + "/run.json";
+            window.__lpRunUrl = runUrl;
+            window.__lpRunText = fetch(runUrl, { cache: "no-store" }).then(function (r) {
+              if (!r.ok) throw new Error("HTTP " + r.status);
+              return r.text();
+            });
+            window.__lpRunText.catch(function () {});
+          }
+        } catch (e) {}
+      }
+      window.__lpIndex.then(function (idx) {
+        if (!window.__lpRunText && idx && Array.isArray(idx.runs)) {
+          var target = null;
+          if (runMatch) {
+            try {
+              var rid = decodeURIComponent(runMatch[1]);
+              target = idx.runs.find(function (x) { return x && x.id === rid; }) || null;
+            } catch (e) {}
+          } else if (!hash.startsWith("#compare=") && idx.runs.length === 1) {
+            target = idx.runs[0];
+          }
+          if (target && isSafeRel(target.manifest)) {
+            var href = target.manifest.split("/").map(encodeURIComponent).join("/");
+            window.__lpRunUrl = href;
+            window.__lpRunText = fetch(href, { cache: "no-store" }).then(function (r) {
+              if (!r.ok) throw new Error("HTTP " + r.status);
+              return r.text();
+            });
+            window.__lpRunText.catch(function () {});
+          }
+        }
+      }).catch(function () {});
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>

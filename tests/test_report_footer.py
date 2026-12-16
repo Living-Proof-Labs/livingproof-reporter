@@ -26,10 +26,8 @@ def test_the_page_has_the_reading_guide_footer():
         (ROOT / "viewer" / "index.html").read_text(encoding="utf-8"),
         (STATIC / "index.html").read_text(encoding="utf-8"),
     ]
-    styles = [
-        (ROOT / "viewer" / "style.css").read_text(encoding="utf-8"),
-        (STATIC / "style.css").read_text(encoding="utf-8"),
-    ]
+    source_css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    built_css = (STATIC / "style.css").read_text(encoding="utf-8")
     for page in pages:
         main, separator, after_main = page.partition("</main>")
         assert separator
@@ -41,9 +39,10 @@ def test_the_page_has_the_reading_guide_footer():
         assert ANCHOR not in main
         assert 'href="/' not in footer
         assert "verification-reports-action" not in footer
-    for css in styles:
-        assert ".page-header-inner,\n.report,\n.report-footer {" in css
-        assert FOOT in css
-        assert ".foot a {\n  text-decoration-thickness: 1px;" in css
-        assert ".foot a:focus-visible {\n  outline: 3px solid var(--link);" in css
-        assert css.count(".report-footer {") >= 2
+    assert ".page-header-inner,\n.report,\n.report-footer {" in source_css
+    assert FOOT in source_css
+    assert ".foot a {\n  text-decoration-thickness: 1px;" in source_css
+    assert ".foot a:focus-visible {\n  outline: 3px solid var(--link);" in source_css
+    assert source_css.count(".report-footer {") >= 2
+    assert ".report-footer{" in built_css
+    assert ".foot a" in built_css

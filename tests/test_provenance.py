@@ -153,20 +153,20 @@ def test_the_shipped_page_draws_provenance_with_text_content():
     helper = (ROOT / "viewer" / "src" / "provenance.ts").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    assert 'collapsedCard("Provenance", "provenance")' in source
+    assert "provenanceRows" in source
+    assert 'addRow(provenanceTable, "Run ID"' in source
+    assert 'addRow(provenanceTable, "Format", run.format)' in source
+    assert 'addRow(table, "Completed At"' not in source
+    detail_at = source.index("function renderRunDetail")
+    detail = source[detail_at : source.index("function loadRun", detail_at)]
+    assert 'sectionCard("Summary")' in detail
+    assert detail.index('sectionCard("Summary")') < detail.index('collapsedCard("Provenance"')
+    assert 'sectionCard("Evaluators")' not in detail
+    assert "renderEvaluators" in detail
     for text in (app, source):
-        assert 'collapsedCard("Provenance", "provenance")' in text
-        assert "provenanceRows" in text
-        assert 'addRow(provenanceTable, "Run ID"' in text
-        assert 'addRow(provenanceTable, "Format", run.format)' in text
-        assert 'addRow(table, "Completed At"' not in text
         assert "textContent" in text
         assert "innerHTML" not in text
-        detail_at = text.index("function renderRunDetail")
-        detail = text[detail_at : text.index("function loadRun", detail_at)]
-        assert 'sectionCard("Summary")' in detail
-        assert detail.index('sectionCard("Summary")') < detail.index('collapsedCard("Provenance"')
-        assert 'sectionCard("Evaluators")' not in detail
-        assert "renderEvaluators" in detail
     for text in (app, helper):
         assert "Config Digest" in text
         assert "CI Run" in text
@@ -190,6 +190,8 @@ def test_the_shipped_page_draws_provenance_with_text_content():
         "  overflow-wrap: anywhere;\n"
         "}"
     )
-    for text in (style, css):
-        assert block in text
-        assert wrap in text
+    assert block in css
+    assert wrap in css
+    assert ".meta-table{" in style
+    assert ".meta-table th,.meta-table td{" in style
+    assert "overflow-wrap:anywhere" in style

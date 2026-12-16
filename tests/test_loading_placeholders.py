@@ -40,7 +40,9 @@ def _chrome() -> str:
     pytest.skip(message)
 
 
-def _handler(site: Path, gate: threading.Event):
+def _handler(
+    site: Path, gate: threading.Event, app_gate: threading.Event, fail_state: dict[str, str]
+):
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
             pass
@@ -55,8 +57,31 @@ def _handler(site: Path, gate: threading.Event):
                 self.send_response(204)
                 self.end_headers()
                 return
-            if path.startswith("/runs/") and path != f"/runs/{RUN_ID}/run.json":
-                gate.wait(timeout=20)
+            if path in ("/__hold_app", "/__release_app"):
+                if path == "/__hold_app":
+                    app_gate.clear()
+                else:
+                    app_gate.set()
+                self.send_response(204)
+                self.end_headers()
+                return
+            if path in ("/__fail", "/__fail_all", "/__ok"):
+                fail_state["mode"] = (
+                    "none" if path == "/__ok" else ("all" if path == "/__fail_all" else "sub")
+                )
+                self.send_response(204)
+                self.end_headers()
+                return
+            if path == "/app.js":
+                app_gate.wait(timeout=20)
+            if path.startswith("/runs/"):
+                mode = fail_state["mode"]
+                if mode == "all" or (mode == "sub" and path != f"/runs/{RUN_ID}/run.json"):
+                    self.send_response(500)
+                    self.end_headers()
+                    return
+                if path != f"/runs/{RUN_ID}/run.json":
+                    gate.wait(timeout=20)
             super().do_GET()
 
     return functools.partial(Handler, directory=str(site))
@@ -68,7 +93,10 @@ def loading(tmp_path_factory) -> dict:
     site = assemble(HISTORY, tmp_path_factory.mktemp("loading") / "site")
     gate = threading.Event()
     gate.set()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(site, gate))
+    app_gate = threading.Event()
+    app_gate.set()
+    fail_state = {"mode": "none"}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(site, gate, app_gate, fail_state))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix="reporter-chrome-")
@@ -79,6 +107,7 @@ def loading(tmp_path_factory) -> dict:
             "profile": profile,
             "base": f"http://127.0.0.1:{server.server_address[1]}/",
             "run": RUN_ID,
+            "trial": "unitree-g1-stock-mujoco-out-and-back-20",
             "filter": "out-and-back-20",
         }
         probe = subprocess.Popen(
@@ -96,6 +125,7 @@ def loading(tmp_path_factory) -> dict:
             pytest.fail("the loading probe timed out")
     finally:
         gate.set()
+        app_gate.set()
         if probe is not None:
             try:
                 os.killpg(probe.pid, signal.SIGKILL)
@@ -164,6 +194,56 @@ def test_history_fills_in_its_marks_and_keeps_what_the_reader_typed(loading):
     assert done["busy"] == 0
     assert done["filter"] == "out-and-back-20"
     assert done["rows"] == held["rows"]
+
+
+def test_compare_draws_both_cards_and_rows_at_once_and_fills_in_without_losing_sort(loading):
+    held, done = loading["compareHeld"], loading["compareDone"]
+    assert held["summary"] is True
+    assert held["table"] is True
+    assert held["rows"] > 0
+    assert held["busy"] >= 2
+    assert held["status"] == "Loading run details…"
+    assert held["trendLoading"] is True
+    assert held["ready"] is None
+    assert done["busy"] == 0
+    assert done["slots"] == 0
+    assert done["marks"] > 0
+    assert done["trendSvg"] is True
+    assert done["rows"] == held["rows"]
+    assert done["startedSort"] == "descending"
+    assert done["ready"] == "unitree-g1-stock-mujoco-out-and-back-20"
+
+
+def test_failed_loads_replace_spinners_with_messages_across_views(loading):
+    for view in (loading["runFailed"], loading["historyFailed"], loading["compareFailed"]):
+        assert view["busy"] == 0
+        assert view["slots"] == 0
+        assert len(view["errors"]) > 0
+        assert all(msg.startswith("Could not load ") for msg in view["errors"])
+    assert any("similar runs" in msg for msg in loading["runFailed"]["errors"])
+
+
+def test_stage1_boot_renders_cards_before_app_js_and_preserves_state(loading):
+    boot_run = loading["bootRunHeld"]
+    assert boot_run["appStarted"] is False
+    assert boot_run["summary"] is True
+    assert boot_run["detailsLoading"] is True
+    assert loading["bootRunDone"]["ready"] == RUN_ID
+    assert loading["bootRunDone"]["busy"] == 0
+
+    boot_hist = loading["bootHistoryHeld"]
+    assert boot_hist["appStarted"] is False
+    assert boot_hist["rows"] > 0
+    assert boot_hist["filteredRows"] < boot_hist["rows"]
+    assert loading["bootHistoryDone"]["filter"] == "out-and-back-20"
+    assert loading["bootHistoryDone"]["busy"] == 0
+
+    boot_cmp = loading["bootCompareHeld"]
+    assert boot_cmp["appStarted"] is False
+    assert boot_cmp["summary"] is True
+    assert boot_cmp["rows"] > 0
+    assert loading["bootCompareDone"]["startedSort"] == "descending"
+    assert loading["bootCompareDone"]["busy"] == 0
 
 
 def test_reduced_motion_keeps_the_spinner_still_and_shows_it_at_once(loading):

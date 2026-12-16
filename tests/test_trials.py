@@ -176,7 +176,8 @@ def test_trial_count_labels_stay_off_the_report():
     assert copied in page
     assert "trialName.slice" not in page
     assert "trialName.substring" not in page
-    assert 'if (trialName) addText(block, "trials-name", trialName);' in shipped
+    assert 'if (trialName) {\n    addText(block, "trials-name", trialName);\n  }' in page
+    assert "trials-name" in shipped
     run = json.loads((G1_RUN / "run.json").read_text(encoding="utf-8"))
     (artifact,) = [item for item in run["artifacts"] if item["role"] == "evidence-manifest"]
     # results 4.0.0: the trial name lives on the run only, not on each file.
@@ -200,9 +201,9 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
     helper = (ROOT / "viewer" / "src" / "trials.ts").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
-    assert "findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })" in app
+    assert "findArtifacts(run, { role: ROLE_EVIDENCE_MANIFEST })" in page
     assert "No trial results were saved." in app
-    assert "section === null" in app
+    assert "section === null" in page
     assert "trials-table" in app
     assert "textContent" in app
     assert "innerHTML" not in app
@@ -211,23 +212,27 @@ def test_the_shipped_page_draws_trials_from_the_evidence_manifest():
         assert "renderIntegrityTrials" not in text
         assert "loadIntegrityTrials" not in text
         assert "integrityTrials" not in text
-        trials = text[
-            text.index("async function renderTrials") : text.index("function renderStoredReport")
-        ]
-        assert "Test-system status" not in trials
-        assert "role: ROLE_EVIDENCE_MANIFEST" in trials
-        assert "ROLE_EVALUATOR_RESULT" not in trials
         assert "innerHTML" not in text
+    trials = page[
+        page.index("async function renderTrials") : page.index("function renderStoredReport")
+    ]
+    assert "Test-system status" not in trials
+    assert "role: ROLE_EVIDENCE_MANIFEST" in trials
+    assert "ROLE_EVALUATOR_RESULT" not in trials
     assert "integrity" not in helper
     assert "test_system_status" not in helper
     wrap = ".trials-table th,\n.trials-table td {\n  text-align: left;\n  padding: 0.4rem 0.5rem;\n  border-bottom: 1px solid var(--border);\n  vertical-align: top;\n  overflow-wrap: anywhere;\n}"
-    for text in (style, source):
-        assert ".trials {" in text
-        assert "table-layout: fixed" in text
-        assert wrap in text
-        assert "trials-status-heading" not in text
-        assert "content: attr(data-label);" in text
-        assert "@media (max-width: 720px)" in text
+    assert ".trials {" in source
+    assert "table-layout: fixed" in source
+    assert wrap in source
+    assert "trials-status-heading" not in source
+    assert "content: attr(data-label);" in source
+    assert "@media (max-width: 720px)" in source
+    assert ".trials{" in style
+    assert "table-layout:fixed" in style
+    assert "trials-status-heading" not in style
+    assert "content:attr(data-label)" in style
+    assert "@media (width<=720px)" in style
 
 
 # A manifest as verifier 12.0.0 records it: the one trial replaces the counts and the

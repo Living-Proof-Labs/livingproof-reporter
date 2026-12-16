@@ -153,16 +153,18 @@ def test_the_page_keeps_the_stored_value_on_the_time_element():
     source = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     built = (STATIC / "app.js").read_text(encoding="utf-8")
     helper = (ROOT / "viewer" / "src" / "time.ts").read_text(encoding="utf-8")
+    assert '"Started At"' in source
+    assert '"Completed At"' in source
+    assert 'createElement("time")' in source
+    assert "dateTime = datetime" in source
+    assert "title = datetime" in source
+    assert "storedTimeText" in source
+    assert "originPieces" in source
+    assert "openingMeta(run && run.started_at" in source
+    assert "textContent = stored" in source
+    assert "Started At" in built
+    assert "Completed At" in built
     for text in (source, built):
-        assert '"Started At"' in text
-        assert '"Completed At"' in text
-        assert 'createElement("time")' in text
-        assert "dateTime = datetime" in text
-        assert "title = datetime" in text
-        assert "storedTimeText" in text
-        assert "originPieces" in text
-        assert "openingMeta(run && run.started_at" in text
-        assert "textContent = stored" in text
         assert "innerHTML" not in text
     labels = source[source.index("TIME_LABELS") : source.index("function appendStoredTime")]
     assert '"Started At"' in labels

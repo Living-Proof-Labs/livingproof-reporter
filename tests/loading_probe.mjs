@@ -152,6 +152,11 @@ async function waitForExpression(expression) {
 // connections to the server, and a release must still get through.
 const hold = () => fetch(input.base + "__hold");
 const release = () => fetch(input.base + "__release");
+const holdApp = () => fetch(input.base + "__hold_app");
+const releaseApp = () => fetch(input.base + "__release_app");
+const failSub = () => fetch(input.base + "__fail");
+const failAll = () => fetch(input.base + "__fail_all");
+const okAll = () => fetch(input.base + "__ok");
 async function open(hash) {
   await send("Page.navigate", { url: "about:blank" });
   await send("Page.navigate", { url: input.base + "index.html" + hash });
@@ -223,6 +228,65 @@ facts.historyDone = await evaluate(`({
   filter: document.querySelector("#history-filter").value,
 })`);
 
+// Compare: both card frames and rows show from index.json; times, marks, findings, and trend fill in later.
+step = "compare held";
+await hold();
+await open("#compare=" + encodeURIComponent(input.trial));
+await waitForExpression("document.querySelectorAll('.compare-table tbody tr').length > 0");
+await evaluate("document.querySelector('.sort-button[data-sort-key=\"started\"]').click()");
+facts.compareHeld = await evaluate(`({
+  summary: document.querySelector(".compare-summary") !== null,
+  table: document.querySelector(".compare-results") !== null,
+  rows: document.querySelectorAll(".compare-table tbody tr").length,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  status: document.querySelector(".compare-loading [role=status]")?.textContent ?? null,
+  trendLoading: document.querySelector(".trend-loading") !== null,
+  ready: document.documentElement.dataset.compareReady ?? null,
+})`);
+await release();
+step = "compare released";
+await waitForExpression("document.documentElement.dataset.compareReady === " + JSON.stringify(input.trial));
+facts.compareDone = await evaluate(`({
+  rows: document.querySelectorAll(".compare-table tbody tr").length,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  slots: document.querySelectorAll(".loading-slot").length,
+  marks: document.querySelectorAll(".compare-table .history-mark").length,
+  trendSvg: document.querySelector(".trend-svg") !== null,
+  startedSort: document.querySelector('.compare-table th:has(.sort-button[data-sort-key="started"])')?.getAttribute("aria-sort") ?? null,
+  ready: document.documentElement.dataset.compareReady ?? null,
+})`);
+
+// Failed loads replace placeholders with short error messages instead of spinning forever.
+step = "run failed";
+await failSub();
+await open("#run=" + input.run);
+await waitForExpression("document.documentElement.dataset.runReady === " + JSON.stringify(input.run));
+facts.runFailed = await evaluate(`({
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  slots: document.querySelectorAll(".loading-slot").length,
+  errors: [...document.querySelectorAll("#run-detail .evaluator-error")].map((el) => el.textContent),
+})`);
+
+step = "history failed";
+await failAll();
+await open("");
+await waitForExpression("document.documentElement.dataset.historyFailed === 'true'");
+facts.historyFailed = await evaluate(`({
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  slots: document.querySelectorAll(".loading-slot").length,
+  errors: [...document.querySelectorAll("#run-detail .evaluator-error")].map((el) => el.textContent),
+})`);
+
+step = "compare failed";
+await open("#compare=" + encodeURIComponent(input.trial));
+await waitForExpression("document.documentElement.dataset.compareFailed === " + JSON.stringify(input.trial));
+facts.compareFailed = await evaluate(`({
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+  slots: document.querySelectorAll(".loading-slot").length,
+  errors: [...document.querySelectorAll("#run-detail .evaluator-error")].map((el) => el.textContent),
+})`);
+await okAll();
+
 // Reduced motion: the spinner holds still and shows at once.
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 step = "reduced motion";
@@ -237,6 +301,62 @@ facts.reduced = await evaluate(`(() => {
 await send("Emulation.setEmulatedMedia", { features: [] });
 facts.motion = await evaluate("getComputedStyle(document.querySelector('#run-detail .loading-slot .spinner')).animationName");
 await release();
+
+// Stage-1 boot renders first cards and preserves interactions before app.js finishes downloading.
+step = "boot run held";
+await holdApp();
+await open("#run=" + input.run);
+await waitForExpression("document.querySelector('#run-detail .summary-head') !== null");
+facts.bootRunHeld = await evaluate(`({
+  appStarted: Boolean(window.__lpAppStarted),
+  summary: document.querySelector("#run-detail .summary-head") !== null,
+  detailsLoading: document.querySelector("#run-detail .run-details-loading") !== null,
+})`);
+await releaseApp();
+await waitForExpression("document.documentElement.dataset.runReady === " + JSON.stringify(input.run));
+facts.bootRunDone = await evaluate(`({
+  ready: document.documentElement.dataset.runReady ?? null,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+})`);
+
+step = "boot history held";
+await holdApp();
+await open("");
+await waitForExpression("document.querySelectorAll('.history-row').length > 0");
+facts.bootHistoryHeld = await evaluate(`(() => {
+  const total = document.querySelectorAll(".history-row").length;
+  const i = document.querySelector("#history-filter");
+  i.value = ${JSON.stringify(input.filter)};
+  i.dispatchEvent(new Event("input"));
+  return {
+    appStarted: Boolean(window.__lpAppStarted),
+    rows: total,
+    filteredRows: document.querySelectorAll(".history-row").length,
+  };
+})()`);
+await releaseApp();
+await waitForExpression("document.documentElement.dataset.historyReady === 'true'");
+facts.bootHistoryDone = await evaluate(`({
+  filter: document.querySelector("#history-filter").value,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+})`);
+
+step = "boot compare held";
+await holdApp();
+await open("#compare=" + encodeURIComponent(input.trial));
+await waitForExpression("document.querySelectorAll('.compare-table tbody tr').length > 0");
+await evaluate("document.querySelector('.sort-button[data-sort-key=\"started\"]').click()");
+facts.bootCompareHeld = await evaluate(`({
+  appStarted: Boolean(window.__lpAppStarted),
+  summary: document.querySelector(".compare-summary") !== null,
+  rows: document.querySelectorAll(".compare-table tbody tr").length,
+})`);
+await releaseApp();
+await waitForExpression("document.documentElement.dataset.compareReady === " + JSON.stringify(input.trial));
+facts.bootCompareDone = await evaluate(`({
+  startedSort: document.querySelector('.compare-table th:has(.sort-button[data-sort-key="started"])')?.getAttribute("aria-sort") ?? null,
+  busy: document.querySelectorAll('[aria-busy="true"]').length,
+})`);
 
 process.stdout.write(JSON.stringify(facts));
 await shutdown(0);

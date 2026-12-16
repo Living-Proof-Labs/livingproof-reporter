@@ -151,6 +151,7 @@ def test_the_page_fragment_names_the_view():
 def test_the_built_viewer_carries_the_history_page():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     css = (STATIC / "style.css").read_text(encoding="utf-8")
+    source_css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
     for text in (
         "Run history",
         "Scenarios",
@@ -160,4 +161,6 @@ def test_the_built_viewer_carries_the_history_page():
     ):
         assert text in app
     for rule in (".history-row {", ".trial-suffix {", ".history-mark.eval-pip {"):
+        assert rule in source_css
+    for rule in (".history-row{", ".trial-suffix{", ".history-mark.eval-pip{"):
         assert rule in css

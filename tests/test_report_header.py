@@ -15,10 +15,8 @@ def test_the_header_uses_the_report_masthead_and_a_relative_typeface():
         (ROOT / "viewer" / "index.html").read_text(encoding="utf-8"),
         (STATIC / "index.html").read_text(encoding="utf-8"),
     ]
-    styles = [
-        (ROOT / "viewer" / "style.css").read_text(encoding="utf-8"),
-        (STATIC / "style.css").read_text(encoding="utf-8"),
-    ]
+    source_css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    built_css = (STATIC / "style.css").read_text(encoding="utf-8")
     license_text = (ROOT / "viewer" / "fonts" / "OFL.txt").read_text(encoding="utf-8").strip()
     for page in pages:
         assert '<link rel="stylesheet" href="style.css">' in page
@@ -36,20 +34,23 @@ def test_the_header_uses_the_report_masthead_and_a_relative_typeface():
         ) in page
         assert "Static viewer reading" not in page
         assert "Living Proof Verification" not in page
-    for css in styles:
-        assert license_text in css
-        assert 'font-family: "DM Sans"' in css
-        assert 'url("dm-sans-latin.woff2")' in css
-        assert "url(/" not in css
-        assert "https://fonts.googleapis.com" not in css
-        assert "#01152d" in css
-        assert "3px solid #0e8785" in css
-        assert "#64dfc7" in css
-        assert ".report {" in css
-        assert "gap: 1.35rem;" in css
-        assert "border-radius: 1rem;" in css
-        assert "0 12px 32px rgba(1, 21, 45, 0.06)" in css
-        assert "minmax(260px, 1fr) minmax(0, 2fr)" not in css
+    assert license_text in built_css
+    assert license_text in source_css
+    assert 'font-family: "DM Sans"' in source_css
+    assert 'url("dm-sans-latin.woff2")' in source_css
+    assert ".report {" in source_css
+    assert "gap: 1.35rem;" in source_css
+    assert "border-radius: 1rem;" in source_css
+    assert "0 12px 32px rgba(1, 21, 45, 0.06)" in source_css
+    assert "font-family:DM Sans" in built_css
+    assert "url(dm-sans-latin.woff2)" in built_css
+    assert "url(/" not in built_css
+    assert "https://fonts.googleapis.com" not in built_css
+    assert "#01152d" in built_css
+    assert "3px solid #0e8785" in built_css
+    assert "#64dfc7" in built_css
+    assert ".report{" in built_css
+    assert "minmax(260px, 1fr) minmax(0, 2fr)" not in built_css
     for page in pages:
         assert '<main class="report">' in page
         assert 'class="card"' in page

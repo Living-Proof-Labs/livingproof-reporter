@@ -28,34 +28,24 @@ const shared = {
   },
 };
 
+const bannerLines = [
+  "// SPDX-License-Identifier: Apache-2.0",
+  "/* Built from viewer/src/run-files.ts. Edit that file, then run task viewer:build. */",
+].join("\n");
+
 try {
-  await build({
-    ...shared,
-    build: {
-      outDir: staging,
-      emptyOutDir: true,
-      sourcemap: false,
-      minify: false,
-      cssMinify: false,
-      reportCompressedSize: false,
-      copyPublicDir: false,
-      lib: {
-        entry: resolve(viewerRoot, "src/run-files.ts"),
-        name: "LivingProofRun",
-        formats: ["umd"],
-        fileName: () => "run-files.js",
-      },
-      rollupOptions: {
-        output: {
-          exports: "named",
-          banner: [
-            "// SPDX-License-Identifier: Apache-2.0",
-            "/* Built from viewer/src/run-files.ts. Edit that file, then run task viewer:build. */",
-          ].join("\n"),
-        },
-      },
-    },
-  });
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const bootEntry = resolve(staging, "run-files-entry.ts");
+  await writeFile(
+    bootEntry,
+    [
+      `export * from ${JSON.stringify(resolve(viewerRoot, "src/run-files.ts"))};`,
+      `import { startBoot } from ${JSON.stringify(resolve(viewerRoot, "src/boot.ts"))};`,
+      "void startBoot();",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
 
   await build({
     ...shared,
@@ -63,8 +53,35 @@ try {
       outDir: staging,
       emptyOutDir: false,
       sourcemap: false,
-      minify: false,
+      minify: true,
       cssMinify: false,
+      reportCompressedSize: false,
+      copyPublicDir: false,
+      lib: {
+        entry: bootEntry,
+        name: "LivingProofRun",
+        formats: ["umd"],
+        fileName: () => "run-files.js",
+      },
+      rollupOptions: {
+        output: {
+          exports: "named",
+        },
+      },
+    },
+  });
+  await rm(bootEntry, { force: true });
+  const runFilesBuilt = resolve(staging, "run-files.js");
+  await writeFile(runFilesBuilt, bannerLines + "\n" + (await readFile(runFilesBuilt, "utf8")), "utf8");
+
+  await build({
+    ...shared,
+    build: {
+      outDir: staging,
+      emptyOutDir: false,
+      sourcemap: false,
+      minify: true,
+      cssMinify: true,
       reportCompressedSize: false,
       copyPublicDir: false,
       rollupOptions: {
@@ -73,14 +90,46 @@ try {
           format: "iife",
           entryFileNames: "app.js",
           assetFileNames: "[name][extname]",
-          banner: "/* Built from viewer/src/app.ts. Edit that file, then run task viewer:build. */",
         },
       },
     },
   });
+  const appBuilt = resolve(staging, "app.js");
+  await writeFile(
+    appBuilt,
+    "/* Built from viewer/src/app.ts. Edit that file, then run task viewer:build. */\n" +
+      (await readFile(appBuilt, "utf8")),
+    "utf8",
+  );
 
   await cp(resolve(viewerRoot, "index.html"), resolve(staging, "index.html"));
-  await cp(resolve(viewerRoot, "style.css"), resolve(staging, "style.css"));
+  const rawCss = await readFile(resolve(viewerRoot, "style.css"), "utf8");
+  const cssStage = resolve(staging, "_css");
+  const cssIn = resolve(cssStage, "style.css");
+  await mkdir(cssStage, { recursive: true });
+  await writeFile(cssIn, rawCss.replace("/*", "/*!"), "utf8");
+  await build({
+    configFile: false,
+    root: cssStage,
+    publicDir: false,
+    logLevel: "warn",
+    build: {
+      outDir: resolve(cssStage, "out"),
+      emptyOutDir: true,
+      sourcemap: false,
+      cssMinify: true,
+      reportCompressedSize: false,
+      copyPublicDir: false,
+      rollupOptions: {
+        input: cssIn,
+        output: {
+          assetFileNames: "[name][extname]",
+        },
+      },
+    },
+  });
+  await cp(resolve(cssStage, "out", "style.css"), resolve(staging, "style.css"));
+  await rm(cssStage, { recursive: true, force: true });
   await cp(
     resolve(viewerRoot, "fonts/dm-sans-latin.woff2"),
     resolve(staging, "dm-sans-latin.woff2"),

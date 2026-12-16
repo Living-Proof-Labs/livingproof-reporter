@@ -428,6 +428,7 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     style = (STATIC / "style.css").read_text(encoding="utf-8")
     source = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
     assert "evaluator-card" in app
     assert "evaluator-origin" in app
     assert "Published by " in app
@@ -438,7 +439,7 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
     assert "Checks" in app
     assert "Not checked" in app
     assert "Settings used" in app
-    assert "rows.length === 0" in app
+    assert "rows.length === 0" in page
     assert ".evaluator-card" in style
     fact_wrap = ".fact-label,\n.fact-detail {\n  margin: 0;\n  overflow-wrap: anywhere;\n}"
     origin = ".evaluator-id,\n.evaluator-origin {\n  margin-top: 0.15rem;\n  font-size: 0.85rem;\n}"
@@ -450,23 +451,26 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
         "  overflow-wrap: anywhere;\n"
         "}"
     )
-    for text in (style, source):
-        assert fact_wrap in text
-        assert origin in text
-        assert origin_wrap in text
+    assert fact_wrap in source
+    assert origin in source
+    assert origin_wrap in source
+    assert ".evaluator-origin" in style
     banner = (STATIC / "run-files.js").read_bytes()
     assert banner.startswith(b"// SPDX-License-Identifier: Apache-2.0\n")
-    page = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
+    assert 'className = "eval-row"' in page
+    assert 'mark.className = "eval-mark"' in page
+    assert 'document.createElement("summary")' in page
+    assert 'className = "eval-face"' in page
+    assert 'className = "eval-name"' in page
+    assert 'setAttribute("role", "tablist")' in page
+    assert 'setAttribute("role", "tab")' in page
+    assert 'const title = document.createElement("h3");' in page
     for text in (app, page):
-        assert 'className = "eval-row"' in text
-        assert 'mark.className = "eval-mark"' in text
-        assert 'document.createElement("summary")' in text
-        assert 'className = "eval-face"' in text
-        assert 'className = "eval-name"' in text
+        assert "eval-row" in text
+        assert "eval-mark" in text
+        assert "eval-face" in text
+        assert "eval-name" in text
         assert "eval-pip" in text
-        assert 'setAttribute("role", "tablist")' in text
-        assert 'setAttribute("role", "tab")' in text
-        assert 'const title = document.createElement("h3");' in text
         assert 'document.createElement("h5")' not in text
         assert "innerHTML" not in text
     face = (
@@ -478,17 +482,20 @@ def test_the_shipped_page_draws_cards_and_stacks_on_a_narrow_screen():
         "  place-items: center;\n"
         "  border-radius: 999px;\n"
     )
-    for text in (style, source):
-        assert face in text
-        assert ".eval-pip.pip-INCONCLUSIVE" in text
-        assert ".eval-tabpanel[hidden]" in text
+    assert face in source
+    assert ".eval-pip.pip-INCONCLUSIVE" in source
+    assert ".eval-tabpanel[hidden]" in source
     wrap = ".meta-table td,\n.card a,\n.finding-severity,\n.badge {\n  overflow-wrap: anywhere;\n}"
     column = ".report > .card,\n.report-cards,\n.report-cards > .card {\n  min-width: 0;\n}"
-    for text in (style, source):
-        assert "@media (max-width: 720px)" in text
-        assert "minmax(260px, 1fr) minmax(0, 2fr)" not in text
-        assert column in text
-        assert wrap in text
+    assert "@media (max-width: 720px)" in source
+    assert "minmax(260px, 1fr) minmax(0, 2fr)" not in source
+    assert column in source
+    assert wrap in source
+    assert ".eval-face{" in style
+    assert ".eval-pip.pip-INCONCLUSIVE" in style
+    assert ".eval-tabpanel[hidden]" in style
+    assert "@media (width<=720px)" in style
+    assert "minmax(260px, 1fr) minmax(0, 2fr)" not in style
 
 
 def test_the_card_keeps_the_evaluator_line_and_the_files_it_read():

@@ -46,10 +46,8 @@ def test_the_header_has_the_earlier_colour_theme_control():
         (ROOT / "viewer" / "index.html").read_text(encoding="utf-8"),
         (STATIC / "index.html").read_text(encoding="utf-8"),
     ]
-    styles = [
-        (ROOT / "viewer" / "style.css").read_text(encoding="utf-8"),
-        (STATIC / "style.css").read_text(encoding="utf-8"),
-    ]
+    source_css = (ROOT / "viewer" / "style.css").read_text(encoding="utf-8")
+    built_css = (STATIC / "style.css").read_text(encoding="utf-8")
     for page in pages:
         header, _, rest = page.partition("</header>")
         assert rest
@@ -62,11 +60,15 @@ def test_the_header_has_the_earlier_colour_theme_control():
         assert "> Light</label>" in header
         assert "> Dark</label>" in header
         assert header.index('<fieldset class="theme">') < header.index("<h1>")
-    for css in styles:
-        assert "@media (prefers-color-scheme: dark)" in css
-        assert LIGHT in css
-        assert DARK in css
-        assert "border-radius: 999px;" in css
-        assert "background: rgba(14, 135, 133, 0.35);" in css
-        assert "color: var(--pip-ink);" in css
-        assert 'font-family: "DM Sans"' in css
+    assert "@media (prefers-color-scheme: dark)" in source_css
+    assert LIGHT in source_css
+    assert DARK in source_css
+    assert "border-radius: 999px;" in source_css
+    assert "background: rgba(14, 135, 133, 0.35);" in source_css
+    assert "color: var(--pip-ink);" in source_css
+    assert 'font-family: "DM Sans"' in source_css
+    assert "@media (prefers-color-scheme:dark)" in built_css
+    assert "html:has(#theme-light:checked)" in built_css
+    assert "html:has(#theme-dark:checked)" in built_css
+    assert "--pip-ink" in built_css
+    assert "font-family:DM Sans" in built_css
