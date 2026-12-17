@@ -109,7 +109,7 @@ def test_a_stored_null_stays_and_an_absent_field_is_omitted():
             "ci_run_url": None,
             "config_sha256": None,
             "simulator": {"name": "mock", "entry_point": None},
-            "robot": {"name": "unitree-g1"},
+            "robot": {"model": "not a name"},
         }
     )
     assert rows == [
@@ -125,7 +125,7 @@ def test_a_stored_null_stays_and_an_absent_field_is_omitted():
     assert "Config Ref" not in rendered
     assert "Simulator Distribution" not in rendered
     assert "Simulator Version" not in rendered
-    assert "unitree-g1" not in rendered
+    assert "Robot" not in rendered
 
 
 def test_a_null_simulator_stays_visible_and_a_missing_one_does_not():
@@ -195,3 +195,25 @@ def test_the_shipped_page_draws_provenance_with_text_content():
     assert ".meta-table{" in style
     assert ".meta-table th,.meta-table td{" in style
     assert "overflow-wrap:anywhere" in style
+
+
+def test_a_stored_robot_name_shows_before_the_simulator_and_an_absent_one_does_not():
+    rows = _rows(
+        {
+            "verifier_version": "1",
+            "commit": None,
+            "completed_at": "2026-12-10T00:00:00Z",
+            "robot": {"name": "g1"},
+            "simulator": {"name": "mujoco"},
+        }
+    )
+    assert rows == [
+        {"label": "Verifier Version", "value": "1"},
+        {"label": "Commit", "value": None},
+        {"label": "Completed At", "value": "2026-12-10T00:00:00Z"},
+        {"label": "Robot", "value": "g1"},
+        {"label": "Simulator", "value": "mujoco"},
+    ]
+    for stored in ({}, {"robot": {}}, {"robot": {"name": 7}}, {"robot": "g1"}):
+        assert "Robot" not in json.dumps(_rows(stored))
+    assert _rows({"robot": None})[-1] == {"label": "Robot", "value": None}
