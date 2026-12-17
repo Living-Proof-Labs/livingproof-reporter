@@ -1,0 +1,108 @@
+{
+  "format": "livingproof-evaluator-result/1.1.0",
+  "evaluator": {
+    "id": "livingproof-scenario",
+    "version": "2.2.8",
+    "kind": "scenario",
+    "execution": "deterministic",
+    "display_name": "Scenario",
+    "publisher": "Living Proof Labs",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><g stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 5.5L10.5 9L16.5 3\"/><rect x=\"4\" y=\"9\" width=\"16\" height=\"11\" rx=\"4\"/></g><g fill=\"currentColor\"><circle cx=\"8.5\" cy=\"14.5\" r=\"1.5\"/><circle cx=\"15.5\" cy=\"14.5\" r=\"1.5\"/></g></svg>"
+  },
+  "inputs": [
+    {
+      "role": "observation",
+      "uri": "trials/booster-t1-playground-mujoco-hallway/trial.json",
+      "sha256": "7938f9ab7c0ab0d61cb3dd1ae652c1c616595a17a905d53c500eb1ad6fb10460"
+    },
+    {
+      "role": "manifest",
+      "uri": "manifest.json",
+      "sha256": "b2ee436fb6bbefba6326e525e5d1dbae91f31f9be73d95377b20f462af6cd634"
+    },
+    {
+      "role": "thresholds",
+      "uri": "thresholds.json",
+      "sha256": "0e276cb9822cf25ceb607d74f78c129cb6b6dbb03ad81ad3e95f291534d699d6"
+    },
+    {
+      "role": "evaluator-output",
+      "uri": "path-map.svg",
+      "sha256": "46a951bd1a7495d31c4b4a89a6e5ec8dbae327e68ea0fdba41d6e070673a74a9"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-17T16:38:23Z",
+    "completed_at": "2026-12-17T16:38:23Z"
+  },
+  "scenario": {
+    "trial_id": "booster-t1-playground-mujoco-hallway",
+    "steps": [
+      {
+        "id": "hallway-exit-reached",
+        "title": "Reaches the exit in time",
+        "description": "Checks that the robot crosses the exit within 27.00 s.",
+        "verdict": "PASS",
+        "summary": "exit at 10.96 s <= 27.00 s (16.04 s spare)",
+        "details": {
+          "observed": 10.96,
+          "threshold": 27.0,
+          "margin": 16.04,
+          "unit": "s",
+          "time": 10.96
+        }
+      },
+      {
+        "id": "hallway-lateral-limit",
+        "title": "Stays near the route",
+        "description": "Checks that the robot stays within 0.4795 m of the route.",
+        "verdict": "PASS",
+        "summary": "lateral 0.02 m <= 0.4795 m, largest at 8.60 s",
+        "details": {
+          "observed": 0.02237806955747727,
+          "threshold": 0.4795,
+          "margin": 0.457122,
+          "unit": "m",
+          "time": 8.6
+        }
+      },
+      {
+        "id": "hallway-wall-contact",
+        "title": "Keeps clear of the walls",
+        "description": "Checks that the robot makes no contact with any wall during the trial.",
+        "verdict": "PASS",
+        "summary": "no wall contact",
+        "details": {
+          "observed": 0,
+          "threshold": 0,
+          "margin": 0,
+          "unit": "contacts"
+        }
+      },
+      {
+        "id": "hallway-fall",
+        "title": "Stays upright",
+        "description": "Checks that the robot base stays at or above 0.44 m.",
+        "verdict": "PASS",
+        "summary": "base height 0.63 m >= 0.44 m, lowest at 10.96 s",
+        "details": {
+          "observed": 0.6338292724112226,
+          "threshold": 0.44,
+          "margin": 0.193829,
+          "unit": "m",
+          "time": 10.96
+        }
+      }
+    ]
+  },
+  "descriptor": {
+    "title": "Scenario",
+    "short_title": "Scenario",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><g stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 5.5L10.5 9L16.5 3\"/><rect x=\"4\" y=\"9\" width=\"16\" height=\"11\" rx=\"4\"/></g><g fill=\"currentColor\"><circle cx=\"8.5\" cy=\"14.5\" r=\"1.5\"/><circle cx=\"15.5\" cy=\"14.5\" r=\"1.5\"/></g></svg>",
+    "icon_accessible_name": "Scenario",
+    "purpose": "Checks each step of the scenario against the limits in its spec.",
+    "version": "2.2.8",
+    "tier": "verdict",
+    "findings": []
+  }
+}

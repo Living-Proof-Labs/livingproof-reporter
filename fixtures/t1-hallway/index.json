@@ -1,0 +1,22 @@
+{
+  "producer": {
+    "name": "livingproof-results",
+    "version": "4.5.0"
+  },
+  "source": null,
+  "generated_at": "2026-12-17T16:38:23Z",
+  "limit": null,
+  "count": 1,
+  "more_available": false,
+  "runs": [
+    {
+      "id": "01a284de-7b1b-73a6-b693-f17aa043cf46",
+      "verdict": "PASS",
+      "trial": {
+        "name": "booster-t1-playground-mujoco-hallway"
+      },
+      "started_at": "2026-12-17T16:38:22Z",
+      "manifest": "runs/01a284de-7b1b-73a6-b693-f17aa043cf46/run.json"
+    }
+  ]
+}

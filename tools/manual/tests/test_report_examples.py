@@ -38,6 +38,8 @@ GALLERY = (
         "fixtures/g1-hallway-deliberate-failure",
         False,
     ),
+    ("go1-hallway", "Go1 hallway report", "fixtures/go1-hallway", False),
+    ("t1-hallway", "Booster T1 hallway report", "fixtures/t1-hallway", False),
 )
 
 
