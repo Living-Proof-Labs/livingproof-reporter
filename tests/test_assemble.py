@@ -1020,3 +1020,26 @@ def test_output_with_leading_dotdot_is_still_accepted(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, _stderr(result)
     assert (tmp_path / "site" / "index.html").is_file()
+
+
+def test_output_holding_the_current_directory_is_refused_clearly(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    assembled = tmp_path / "A"
+    assert _invoke(folder, assembled).exit_code == 0
+    before = _snapshot(assembled)
+    for cwd, output in ((assembled, "."), (assembled / "runs", str(assembled))):
+        monkeypatch.chdir(cwd)
+        result = CliRunner().invoke(
+            report,
+            ["assemble", "--results-dir", str(folder), "--output", output],
+        )
+        stderr = _stderr(result)
+        lines = stderr.splitlines()
+        assert result.exit_code == 1, output
+        assert lines[0] == "Error: Refusing an output path."
+        assert any("Run assemble from outside the output folder." in line for line in lines[1:])
+        assert "Device or resource busy" not in stderr
+        assert "Traceback" not in stderr
+        assert _snapshot(assembled) == before
+        assert _assemble_strays(tmp_path) == []
+        assert _assemble_strays(assembled) == []
