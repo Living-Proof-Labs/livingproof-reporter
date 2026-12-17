@@ -984,3 +984,39 @@ def test_a_run_with_an_unnamed_role_is_refused(role, tmp_path):
         assemble(folder, out)
     assert any("artifacts/0/role" in problem for problem in caught.value.problems)
     assert not out.exists()
+
+
+def test_output_with_dotdot_after_a_folder_is_refused_and_keeps_the_previous_assemble(
+    tmp_path, monkeypatch
+):
+    folder = copy_golden(tmp_path / "golden")
+    assembled = tmp_path / "A"
+    assert _invoke(folder, assembled).exit_code == 0
+    before = _snapshot(assembled)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(
+        report,
+        ["assemble", "--results-dir", str(folder), "--output", "A/../A"],
+    )
+    stderr = _stderr(result)
+    lines = stderr.splitlines()
+    assert result.exit_code == 1
+    assert lines[0] == "Error: Refusing an output path."
+    assert any("--output A/../A" in line and "'..'" in line for line in lines[1:])
+    assert "Traceback" not in stderr
+    assert _snapshot(assembled) == before
+    assert _assemble_strays(tmp_path) == []
+    assert _assemble_strays(assembled) == []
+
+
+def test_output_with_leading_dotdot_is_still_accepted(tmp_path, monkeypatch):
+    folder = copy_golden(tmp_path / "golden")
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    result = CliRunner().invoke(
+        report,
+        ["assemble", "--results-dir", str(folder), "--output", "../site"],
+    )
+    assert result.exit_code == 0, _stderr(result)
+    assert (tmp_path / "site" / "index.html").is_file()
