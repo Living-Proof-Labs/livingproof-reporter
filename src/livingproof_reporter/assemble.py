@@ -66,6 +66,7 @@ def assemble(results_dir: Path, output: Path) -> Path:
     results_dir = Path(results_dir)
     output = Path(output)
     _refuse_output_ending_in_dotdot(output)
+    _refuse_dotdot_after_a_folder(output)
     _refuse_symlinks(results_dir, output)
     _refuse_output_climbs_through_missing(output)
     _refuse_overlap(results_dir, output)
@@ -220,6 +221,26 @@ def _refuse_output_ending_in_dotdot(output: Path) -> None:
     raise AssembleError(
         "Refusing an output path.",
         [f"--output {output} ends in '..'."],
+    )
+
+
+def _refuse_dotdot_after_a_folder(output: Path) -> None:
+    """Refuse a raw ``--output`` with a ``..`` part after a folder name.
+
+    ``A/../A`` names ``A`` only once the path is normalised, and the swap
+    would move the previous assemble aside under one spelling and fail to put
+    the new one in place under the other. Leading ``..`` parts, as in
+    ``../site``, are kept: they name one folder without doubling back.
+    Checked before anything is created, moved or replaced.
+    """
+    parts = list(output.parts)
+    while parts and parts[0] == "..":
+        parts.pop(0)
+    if ".." not in parts:
+        return
+    raise AssembleError(
+        "Refusing an output path.",
+        [f"--output {output} has '..' after a folder name. Pass the path without it."],
     )
 
 
