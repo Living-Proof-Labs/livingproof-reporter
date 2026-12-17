@@ -1,0 +1,22 @@
+{
+  "producer": {
+    "name": "livingproof-results",
+    "version": "4.4.0"
+  },
+  "source": null,
+  "generated_at": "2026-12-17T15:33:51Z",
+  "limit": null,
+  "count": 1,
+  "more_available": false,
+  "runs": [
+    {
+      "id": "01a284a3-5870-749e-b0c2-7b838763a804",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "g1-mujoco-deliberate-failure"
+      },
+      "started_at": "2026-12-17T15:33:47Z",
+      "manifest": "runs/01a284a3-5870-749e-b0c2-7b838763a804/run.json"
+    }
+  ]
+}
