@@ -5,6 +5,7 @@ import {
   ROLE_EVALUATOR_RESULT,
   ROLE_EVIDENCE_MANIFEST,
   ROLE_OBSERVATION,
+  ROLE_REVIEW_INSTRUCTIONS,
   ROLE_VIDEO,
 } from "./roles.ts";
 import { storedClockPlain, storedDayShort, storedDayText } from "./time.ts";
@@ -135,6 +136,7 @@ const ROLE_LABELS: Record<string, string> = {
   [ROLE_OBSERVATION]: "Robot observations",
   [ROLE_EVIDENCE_MANIFEST]: "Evidence index",
   [ROLE_VIDEO]: "Screencast",
+  [ROLE_REVIEW_INSTRUCTIONS]: "Review instructions",
   [EXT_SCENARIO_DESCRIPTION]: "Scenario description",
   [EXT_WORLD]: "World document",
 };

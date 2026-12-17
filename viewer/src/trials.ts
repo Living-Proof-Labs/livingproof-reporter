@@ -279,6 +279,7 @@ export function runDetailsRows(card: TrialCard): RunDetailsRow[] {
 export type RunPageCard =
   | "summary"
   | "what-this-run-does"
+  | "review-instructions"
   | "run-details"
   | "trials"
   | "similar"
@@ -290,6 +291,7 @@ export type RunPageCard =
 export const RUN_PAGE_ORDER: readonly RunPageCard[] = [
   "summary",
   "what-this-run-does",
+  "review-instructions",
   "run-details",
   "trials",
   "similar",

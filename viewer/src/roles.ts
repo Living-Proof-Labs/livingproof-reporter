@@ -14,6 +14,7 @@ export const ROLE_OBSERVATION = "observation";
 export const ROLE_THRESHOLDS = "thresholds";
 export const ROLE_STOP_RECORD = "stop-record";
 export const ROLE_VIDEO = "video";
+export const ROLE_REVIEW_INSTRUCTIONS = "review-instructions";
 
 export const ROLES = [
   ROLE_FILE,
@@ -24,6 +25,7 @@ export const ROLES = [
   ROLE_THRESHOLDS,
   ROLE_STOP_RECORD,
   ROLE_VIDEO,
+  ROLE_REVIEW_INSTRUCTIONS,
 ] as const;
 
 export type ArtifactRole = (typeof ROLES)[number];

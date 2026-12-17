@@ -12,7 +12,8 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
     "click>=8.1",
-    "livingproof-results>=4.4.0",
+    # 4.7.0 adds ROLE_REVIEW_INSTRUCTIONS in run.schema.json and run.py.
+    "livingproof-results>=4.7.0",
 ]
 
 [project.scripts]

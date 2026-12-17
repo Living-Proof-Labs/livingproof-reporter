@@ -182,3 +182,8 @@ def test_files_whose_names_add_no_word_are_numbered():
 def test_repeated_labels_are_numbered_and_lone_ones_left_alone():
     got = _run({"names": [], "numbered": ["A", "B", "A"]})["numbered"]
     assert got == ["A 1", "B", "A 2"]
+
+
+def test_review_instructions_role_has_a_friendly_file_label():
+    got = _run({"names": [], "files": [["review-instructions", None]]})["files"]
+    assert got == ["Review instructions"]
