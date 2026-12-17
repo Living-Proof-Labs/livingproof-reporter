@@ -46,6 +46,20 @@ def test_a_trial_name_reads_as_words_with_the_repeat_as_a_chip():
     assert got[2]["words"] == "Example lone trial"
 
 
+def test_a_model_word_keeps_its_own_capitals():
+    names = [
+        "unitree-go1-playground-mujoco-hallway",
+        "booster-t1-playground-mujoco-hallway",
+        "unitree-g1-stock-mujoco-hallway",
+    ]
+    got = [scenario["words"] for scenario in _run({"names": names})["scenarios"]]
+    assert got == [
+        "Unitree Go1 playground MuJoCo hallway",
+        "Booster T1 playground MuJoCo hallway",
+        "Unitree G1 stock MuJoCo hallway",
+    ]
+
+
 def _run_at(number: int, started: str | None) -> dict:
     return {"id": f"01a25000-0000-7000-8000-{number:012d}", "startedAt": started}
 

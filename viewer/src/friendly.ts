@@ -29,8 +29,13 @@ export function humanScenario(stem: string): string {
     if (PROPER[lower] !== undefined) {
       return PROPER[lower];
     }
-    if (/^[a-z]{1,2}\d+$/i.test(word)) {
+    // A model word: one letter and digits reads in capitals (g1 -> G1); two
+    // or more letters and digits capitalises only the first (go1 -> Go1).
+    if (/^[a-z]\d+$/i.test(word)) {
       return word.toUpperCase();
+    }
+    if (/^[a-z]{2}\d+$/i.test(word)) {
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     }
     return index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word;
   });
