@@ -31,6 +31,7 @@ GALLERY = (
     ("evaluator-views", "Evaluator views example report", "fixtures/design/evaluator-views", True),
     ("run-integrity", "Run Integrity report", "fixtures/run-integrity", False),
     ("scenario", "Scenario report", "fixtures/scenario", False),
+    ("g1-hallway-baseline", "G1 hallway baseline report", "fixtures/g1-hallway-baseline", False),
 )
 
 

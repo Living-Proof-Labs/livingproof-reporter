@@ -33,6 +33,7 @@ system-test reports above.
 - <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
 - <a href="gallery/run-integrity/">Run Integrity report</a>. Real saved Unitree G1 hallway simulation run evaluated by Run Integrity — shows Run Integrity's own report view and its recording timeline on the printable page.
 - <a href="gallery/scenario/">Scenario report</a>. Real saved Unitree G1 hallway simulation runs (passing and failing) evaluated by Scenario — shows Scenario's own report view and path map on the printable page.
+- <a href="gallery/g1-hallway-baseline/">G1 hallway baseline report</a>. A real current-format Unitree G1 hallway simulation run with both Scenario and Run Integrity, its trial video, robot, scenario, world and CI run. It is the fixture for matching the legacy G1 hallway report.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
