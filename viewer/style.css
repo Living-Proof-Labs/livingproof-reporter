@@ -2236,6 +2236,21 @@ a.sim-tile:focus-visible {
   .page-header .reader-links a {
     color: var(--link);
   }
+
+  /* Verdict marks keep their fill on paper. Without it a failed or
+     inconclusive mark prints as a white icon on white, and the history row
+     loses its only per-evaluator signal. */
+  .eval-pip,
+  .history-mark {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* The run filter is a control, so paper drops it and keeps the run count. */
+  .history-find label,
+  .history-find input {
+    display: none;
+  }
 }
 
 /* Placeholders for slow panels: about the final size, a spinner and a status
