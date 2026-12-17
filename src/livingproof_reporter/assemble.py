@@ -67,6 +67,7 @@ def assemble(results_dir: Path, output: Path) -> Path:
     output = Path(output)
     _refuse_output_ending_in_dotdot(output)
     _refuse_dotdot_after_a_folder(output)
+    _refuse_output_holding_cwd(output)
     _refuse_symlinks(results_dir, output)
     _refuse_output_climbs_through_missing(output)
     _refuse_overlap(results_dir, output)
@@ -241,6 +242,28 @@ def _refuse_dotdot_after_a_folder(output: Path) -> None:
     raise AssembleError(
         "Refusing an output path.",
         [f"--output {output} has '..' after a folder name. Pass the path without it."],
+    )
+
+
+def _refuse_output_holding_cwd(output: Path) -> None:
+    """Refuse an ``--output`` that is the current directory or holds it.
+
+    The previous assemble is replaced by renaming it aside, and a directory
+    a process is working in cannot be renamed on every system ("Device or
+    resource busy"). Checked before anything is created, moved or replaced.
+    """
+    if not _lexists(output):
+        return
+    cwd = Path.cwd().resolve()
+    target = output.absolute().resolve()
+    if cwd != target and target not in cwd.parents:
+        return
+    raise AssembleError(
+        "Refusing an output path.",
+        [
+            f"--output {output} is the current directory or holds it.",
+            "Run assemble from outside the output folder.",
+        ],
     )
 
 
