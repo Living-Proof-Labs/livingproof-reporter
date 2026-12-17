@@ -74,6 +74,24 @@ function pushScalar(
   rows.push({ label: field.label, value: text });
 }
 
+// The robot row comes from provenance.robot.name only. A stored null robot
+// stays visible like a null simulator. An object with no stored name text,
+// or any other type, adds no row, so the page never invents a robot.
+function robotRows(value: unknown): ProvenanceRow[] {
+  if (value === null) {
+    return [{ label: "Robot", value: null }];
+  }
+  const record = objectRecord(value);
+  if (record === null || !Object.hasOwn(record, "name")) {
+    return [];
+  }
+  const text = scalarText(record.name);
+  if (text === undefined) {
+    return [];
+  }
+  return [{ label: "Robot", value: text }];
+}
+
 function simulatorRows(value: unknown): ProvenanceRow[] {
   if (value === null) {
     return [{ label: "Simulator", value: null }];
@@ -101,6 +119,9 @@ export function provenanceRows(provenance: unknown): ProvenanceRow[] {
   const rows: ProvenanceRow[] = [];
   for (const field of SCALAR_FIELDS) {
     pushScalar(rows, record, field);
+  }
+  if (record !== null && Object.hasOwn(record, "robot")) {
+    rows.push(...robotRows(record.robot));
   }
   if (record !== null && Object.hasOwn(record, "simulator")) {
     rows.push(...simulatorRows(record.simulator));
