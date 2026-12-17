@@ -1,0 +1,191 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a284a3-5870-749e-b0c2-7b838763a804",
+  "trial": {
+    "name": "g1-mujoco-deliberate-failure"
+  },
+  "scenario": {
+    "id": "walk-hallway",
+    "version": "0.2.0",
+    "sha256": "8df74d25bc723a54dba7931c14e011649d01c403b975a3b70c2e5c43b9dc1d10"
+  },
+  "world": {
+    "id": "hallway-open",
+    "version": "0.2.0",
+    "sha256": "fe8c81dc891c91f5793529eccd4604e18dc3fdd817293416287e133bb8a7db61"
+  },
+  "verdict": "FAIL",
+  "started_at": "2026-12-17T15:33:47Z",
+  "provenance": {
+    "verifier_version": "20.8.0",
+    "config_ref": "verify.json",
+    "config_sha256": "4831c1c6cc298db9aa2624aa5b1e9381147c553a97df07080f123623d2cc78ff",
+    "commit": "687b0ffd6b034cf2a8ce00e57814df17520c0a12",
+    "completed_at": "2026-12-17T15:33:47Z",
+    "ci_run_url": "https://github.com/Living-Proof-Labs/verification-report-template/actions/runs/50089437335",
+    "image": {
+      "version": "17.1.1",
+      "ref": "ghcr.io/living-proof-labs/livingproof:17.1.1@sha256:261b1d398b9a7b3c74e8914be15627b157e5d88b6aa0c74a6431bdb1d2d54bc7",
+      "digest": "sha256:261b1d398b9a7b3c74e8914be15627b157e5d88b6aa0c74a6431bdb1d2d54bc7"
+    },
+    "robot": {
+      "name": "g1"
+    },
+    "simulator": {
+      "name": "mujoco",
+      "distribution": "livingproof-sim-mujoco",
+      "version": "9.3.7",
+      "entry_point": "livingproof_sim_mujoco.simulator:MujocoSimulator"
+    }
+  },
+  "evaluators": [
+    {
+      "id": "livingproof-run-integrity",
+      "title": "Run Integrity",
+      "version": "3.1.14",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    },
+    {
+      "id": "livingproof-scenario",
+      "title": "Scenario",
+      "version": "2.2.7",
+      "grading": "robot",
+      "verdict": "FAIL",
+      "result_format": "livingproof-evaluator-result/1.1.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "b968adfcb0d894c4024c8056c5c402aec4afaa0ada2cd0a539db5a7b35ad97da",
+      "media_type": "application/json",
+      "size_bytes": 841,
+      "title": "Evidence manifest",
+      "description": "The manifest the evaluators were given, as JSON: the trial, and the scenario and world it resolved. Deprecated: run.json carries the same facts.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "evidence-manifest/trials/g1-mujoco-deliberate-failure/trial.json",
+      "sha256": "6c4a171de3ac230a997cc74751207f9f0551a9aab3422407db7f8d7426ff4c5e",
+      "media_type": "application/json",
+      "size_bytes": 2726529,
+      "title": "Simulator trial record",
+      "description": "The simulator's observations for the trial, as JSON, which the evidence manifest points to.",
+      "role": "file",
+      "producer": "verifier"
+    },
+    {
+      "path": "scenario/parameters.json",
+      "sha256": "8df74d25bc723a54dba7931c14e011649d01c403b975a3b70c2e5c43b9dc1d10",
+      "media_type": "application/json",
+      "size_bytes": 3839,
+      "title": "Scenario spec",
+      "description": "The scenario spec the run resolved, as JSON, copied byte for byte from the installed scenario catalog.",
+      "role": "x-scenario-spec",
+      "producer": "verifier"
+    },
+    {
+      "path": "scenario/description.json",
+      "sha256": "d590fce25e2030caf71eb977d3557188a4773a3d9345a5416c9bc9b20e736742",
+      "media_type": "application/json",
+      "size_bytes": 4570,
+      "title": "Scenario description",
+      "description": "The human-readable mission and world description for the scenario, as JSON, copied byte for byte from the installed scenario catalog.",
+      "role": "x-scenario-description",
+      "producer": "verifier"
+    },
+    {
+      "path": "world/world.json",
+      "sha256": "fe8c81dc891c91f5793529eccd4604e18dc3fdd817293416287e133bb8a7db61",
+      "media_type": "application/json",
+      "size_bytes": 2684,
+      "title": "World document",
+      "description": "The world document the trial read, as JSON, copied byte for byte.",
+      "role": "x-world",
+      "producer": "verifier"
+    },
+    {
+      "path": "observation/observations.mcap",
+      "sha256": "ad4d5b87e9c19121f7b66b3bc629b2d497eee0693a7965eae00e52ff1dfb495f",
+      "media_type": "application/x-mcap",
+      "size_bytes": 199437,
+      "title": "Robot observations",
+      "description": "Robot observations recorded during the trial, as an MCAP file readable with the mcap Python package.",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "observation/sim-observations.mcap",
+      "sha256": "b253d483e7927c583437989dab73e087608b9f8eb21312c251dd8520d6aac9ac",
+      "media_type": "application/x-mcap",
+      "size_bytes": 469092,
+      "title": "Simulator observations",
+      "description": "Simulator observations recorded during the trial, one message each, as an MCAP file readable with the mcap Python package.",
+      "role": "observation",
+      "producer": "verifier"
+    },
+    {
+      "path": "video/g1-mujoco-deliberate-failure.webm",
+      "sha256": "271384526fc35c2eeb0121328a370a9ed3e0526ee32a88925681a526e20cf597",
+      "media_type": "video/webm",
+      "size_bytes": 334309,
+      "title": "Trial video",
+      "description": "Video of the trial recorded by the simulator, as g1-mujoco-deliberate-failure.webm.",
+      "role": "video",
+      "producer": "verifier"
+    },
+    {
+      "path": "boundary-check.json",
+      "sha256": "5aa65caca81186bd4f9d2fcb4a827ca8991e03976868f8c21133d0db79943e9e",
+      "media_type": "application/json",
+      "size_bytes": 44,
+      "title": "Boundary check",
+      "description": "How the world boundary check applied to the trial, as JSON: its status and the reason.",
+      "role": "x-boundary-check",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/livingproof-run-integrity/result.json",
+      "sha256": "f56fe1e2a26d13499978fa118de071bd093cc94a100e38e4ff5fd81e0f57e654",
+      "media_type": "application/json",
+      "size_bytes": 7233,
+      "title": "Evaluator result",
+      "description": "The result of evaluator 'livingproof-run-integrity', as JSON: its verdict and the checks behind it.",
+      "role": "evaluator-result",
+      "producer": "livingproof-run-integrity"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/g1-mujoco-deliberate-failure.json",
+      "sha256": "9585bbdefc1b422bc4d3de31e3b9ea31a09b0aeeaa464ad2f8f05b2b699b34bd",
+      "media_type": "application/json",
+      "size_bytes": 3898,
+      "title": "Evaluator result",
+      "description": "The result of evaluator 'livingproof-scenario', as JSON: its verdict and the checks behind it.",
+      "role": "evaluator-result",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/output/path-map.svg",
+      "sha256": "b1c05fe7d3e8c5394d71c7c04a760a16178bd70f2f0026c5bf51066dc99f1090",
+      "media_type": "image/svg+xml",
+      "size_bytes": 11129,
+      "title": "Path over the open hallway",
+      "description": "Top-down path from (-2.50, 0.00) m to (3.01, 0.37) m over 9.50 s; Crossed exit (9.50 s). Missed checks: (1) Reaches the exit in time at 9.50 s: exit at 9.50 s > 8.00 s.",
+      "role": "evaluator-output",
+      "producer": "livingproof-scenario"
+    },
+    {
+      "path": "evaluators/livingproof-scenario/thresholds/thresholds.json",
+      "sha256": "8c41bb99c1e3a326d2e2695e9b7f5a9a2734cec79b541c8a154b923d828682e6",
+      "media_type": "application/json",
+      "size_bytes": 180,
+      "title": "Thresholds",
+      "description": "The limits evaluator 'livingproof-scenario' graded the trial against, as JSON.",
+      "role": "thresholds",
+      "producer": "livingproof-scenario"
+    }
+  ]
+}

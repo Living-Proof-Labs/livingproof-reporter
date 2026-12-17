@@ -32,6 +32,12 @@ GALLERY = (
     ("run-integrity", "Run Integrity report", "fixtures/run-integrity", False),
     ("scenario", "Scenario report", "fixtures/scenario", False),
     ("g1-hallway-baseline", "G1 hallway baseline report", "fixtures/g1-hallway-baseline", False),
+    (
+        "g1-hallway-deliberate-failure",
+        "G1 hallway, deliberate failure (tightened exit-crossing limit) report",
+        "fixtures/g1-hallway-deliberate-failure",
+        False,
+    ),
 )
 
 
@@ -425,3 +431,12 @@ def test_scenario_gallery_shows_pass_and_fail_views_and_printable_pages(tmp_path
             for run_id, _svg_rel, _print_texts, view_texts in cases
         ],
     )
+
+
+def test_deliberate_failure_printable_page_says_why_in_the_evaluators_words() -> None:
+    report = HTML / "gallery" / "g1-hallway-deliberate-failure"
+    print_page = report / "print" / "01a284a3-5870-749e-b0c2-7b838763a804" / "index.html"
+    raw_html = print_page.read_text(encoding="utf-8")
+    assert "<script" not in raw_html.lower()
+    plain = unescape(raw_html)
+    assert "exit at 9.50 s > 8.00 s" in plain
