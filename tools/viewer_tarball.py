@@ -7,17 +7,21 @@ publication still uploads only the wheel and sdist.
 
 Members are sorted. Each member is mode 0644, uid 0, gid 0, with empty user and
 group names. Member mtime is ``SOURCE_DATE_EPOCH`` when that variable is set,
-otherwise 0. The gzip header mtime is 0, so a repeated package job on the same
-sources produces the same bytes.
+otherwise 0. The gzip header is written here rather than by ``gzip.compress``:
+mtime 0, XFL 2 and OS byte 255 ("unknown"). Python's own defaults for the XFL
+and OS bytes differ between versions (3.12 writes OS 3, 3.13 and later 255), so
+pinning them lets a package job on any supported Python produce the same bytes
+from the same sources.
 """
 
 import argparse
-import gzip
 import hashlib
 import io
 import os
 import re
+import struct
 import tarfile
+import zlib
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -110,6 +114,18 @@ def collect_static(static_dir: Path) -> list[tuple[str, bytes]]:
     return members
 
 
+# Magic, deflate, no flags, mtime 0, XFL 2 (best compression), OS 255 (unknown).
+GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
+
+
+def gzip_bytes(data: bytes) -> bytes:
+    """Gzip ``data`` at level 9 with the pinned ``GZIP_HEADER``."""
+    deflate = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+    body = deflate.compress(data) + deflate.flush()
+    trailer = struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFFF)
+    return GZIP_HEADER + body + trailer
+
+
 def write_tarball(destination: Path, members: list[tuple[str, bytes]], mtime: int) -> None:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as archive:
@@ -124,7 +140,7 @@ def write_tarball(destination: Path, members: list[tuple[str, bytes]], mtime: in
             info.uname = ""
             info.gname = ""
             archive.addfile(info, io.BytesIO(data))
-    payload = gzip.compress(buffer.getvalue(), compresslevel=9, mtime=0)
+    payload = gzip_bytes(buffer.getvalue())
     temporary = destination.with_name(destination.name + ".partial")
     try:
         temporary.write_bytes(payload)

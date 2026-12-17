@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Release tarball of the static viewer, its checksum, and the workflow that publishes it."""
 
+import gzip
 import hashlib
 import importlib.util
 import os
@@ -484,3 +485,40 @@ def test_refuses_a_wheel_for_a_different_version(tmp_path, release_version):
     (dist / viewer.sdist_name(release_version)).write_bytes(b"sdist")
     with pytest.raises(ValueError, match=re.escape(f"Unexpected file in dist: {wrong}")):
         viewer.build(release_version, f"v{release_version}", dist, STATIC)
+
+
+# gzip header: magic, deflate, no flags, mtime 0, XFL 2 (best compression), OS 255 (unknown).
+PINNED_GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
+
+
+def test_gzip_header_is_pinned(tmp_path, release_version):
+    dist = tmp_path / "dist"
+    write_stubs(dist, release_version)
+    payload = run_tool(dist, release_version).read_bytes()
+    assert payload[:10] == PINNED_GZIP_HEADER
+    assert payload[4:8] == b"\x00\x00\x00\x00"
+    assert payload[9] == 255
+
+
+def test_gzip_header_does_not_depend_on_the_running_python(tmp_path, monkeypatch):
+    # Python 3.12 builds the gzip header through zlib, which writes OS byte 3 (Unix);
+    # 3.13 and later write 255. Emulate the 3.12 default: the pinned header must win.
+    real_compress = gzip.compress
+
+    def unix_os_byte(data, compresslevel=9, *, mtime=None):
+        out = bytearray(real_compress(data, compresslevel=compresslevel, mtime=mtime))
+        out[9] = 3
+        return bytes(out)
+
+    monkeypatch.setattr(gzip, "compress", unix_os_byte)
+    members = [("index.html", b"<!doctype html>"), ("app.js", b"console.log(1)")]
+    first = tmp_path / "a.tar.gz"
+    second = tmp_path / "b.tar.gz"
+    viewer.write_tarball(first, members, 0)
+    viewer.write_tarball(second, members, 0)
+    assert first.read_bytes()[:10] == PINNED_GZIP_HEADER
+    assert (
+        hashlib.sha256(first.read_bytes()).digest() == hashlib.sha256(second.read_bytes()).digest()
+    )
+    with tarfile.open(first) as archive:
+        assert sorted(archive.getnames()) == ["app.js", "index.html"]
