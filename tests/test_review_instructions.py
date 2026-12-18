@@ -87,6 +87,7 @@ def test_review_instructions_helper_extracts_verbatim_titles_and_filters_unsafe(
         {"role": "review-instructions", "path": "/etc/passwd", "title": "Abs"},
         {"role": "review-instructions", "path": "https://example.com/guide.md", "title": "URL"},
         {"role": "review-instructions", "path": " javascript:alert(1)", "title": "Leading space"},
+        {"role": "review-instructions", "path": "javascript:alert(1)", "title": "Scheme"},
         {"role": "review-instructions", "path": "guide.md\n", "title": "Control char"},
         {"role": "review-instructions", "path": "sub\\win.md", "title": "Backslash"},
     ]

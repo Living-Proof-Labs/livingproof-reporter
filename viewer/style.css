@@ -2460,6 +2460,8 @@ a.sim-tile:focus-visible {
 .review-instructions-description {
   margin: 0.4rem 0 0;
   color: var(--text);
+  line-height: 1.55;
+  white-space: pre-line;
 }
 
 @media print {
