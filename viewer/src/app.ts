@@ -18,12 +18,14 @@ import {
 } from "./friendly";
 import { observationRows } from "./evidence";
 import { runDescription, type RunDescription, type StoredRef } from "./description";
+import { reviewInstructions } from "./review-instructions";
 import {
   EXT_SCENARIO_DESCRIPTION,
   EXT_WORLD,
   ROLE_EVALUATOR_OUTPUT,
   ROLE_EVIDENCE_MANIFEST,
   ROLE_OBSERVATION,
+  ROLE_REVIEW_INSTRUCTIONS,
 } from "./roles";
 import { provenanceRows } from "./provenance";
 import type { BootResult, BootRunResult } from "./boot";
@@ -1786,9 +1788,39 @@ async function renderRunDetail(
   filesDetails.body.appendChild(list);
   const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 
+  const reviewInstructionLinks = reviewInstructions(
+    files.findArtifacts(run, { role: ROLE_REVIEW_INSTRUCTIONS }),
+  );
+  let reviewInstructionsCard: HTMLElement | null = null;
+  if (reviewInstructionLinks.length > 0) {
+    const section = document.createElement("section");
+    section.className = "card review-instructions";
+    reviewInstructionLinks.forEach(function (item, idx) {
+      const block = document.createElement("div");
+      block.className = "review-instructions-item";
+      const heading = document.createElement("h2");
+      heading.className = "review-instructions-title";
+      heading.id = idx === 0 ? "review-instructions" : "review-instructions-" + String(idx + 1);
+      const link = artifactLink(entry, item.artifact);
+      link.textContent = item.title;
+      link.title = item.path;
+      heading.appendChild(link);
+      block.appendChild(heading);
+      if (item.description !== null) {
+        const text = document.createElement("p");
+        text.className = "review-instructions-description";
+        text.textContent = item.description;
+        block.appendChild(text);
+      }
+      section.appendChild(block);
+    });
+    reviewInstructionsCard = section;
+  }
+
   const cards: Record<RunPageCard, HTMLElement[]> = {
     summary: [summary],
     "what-this-run-does": descriptionCard === null ? [] : [descriptionCard],
+    "review-instructions": reviewInstructionsCard === null ? [] : [reviewInstructionsCard],
     "run-details": [detailsSlot],
     trials: [],
     similar: similarSlot === null ? [] : [similarSlot],
@@ -1830,7 +1862,7 @@ function expandForPrint(): void {
   for (const panel of detailEl.querySelectorAll<HTMLElement>(".eval-tabpanel")) {
     panel.hidden = false;
   }
-  for (const el of detailEl.querySelectorAll<HTMLElement>(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title]")) {
+  for (const el of detailEl.querySelectorAll<HTMLElement>(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title], .review-instructions-title > a[title]")) {
     if (el.nextElementSibling?.classList.contains("print-path")) {
       continue;
     }
