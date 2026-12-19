@@ -13,6 +13,7 @@ import {
   parseRoute,
   runHref,
   shortTrialNames,
+  singleRunEvaluator,
   trialNameParts,
   trialNames,
 } from "../viewer/src/history.ts";
@@ -56,6 +57,10 @@ process.stdin.on("end", () => {
       markOrder: markOrder(runs),
       filtered: shown.map((run) => run.id),
       routes: (data.hashes || []).map((hash) => parseRoute(hash)),
+      evaluatorHrefs: (data.evaluatorHrefs || []).map((item) => runHref(item.run, item.evaluator)),
+      singleRunEvaluators: (data.singleRunChecks || []).map((item) =>
+        singleRunEvaluator(item.hash, item.run),
+      ),
     }),
   );
 });

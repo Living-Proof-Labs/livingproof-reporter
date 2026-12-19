@@ -623,6 +623,7 @@ a:hover {
   flex: 0 0 var(--eval-card-width);
   width: var(--eval-card-width);
   min-width: 0;
+  scroll-margin-top: 1rem;
 }
 
 .eval-mark {
@@ -786,6 +787,7 @@ a:hover {
 .eval-tabpanel {
   margin-top: 0.7rem;
   min-width: 0;
+  scroll-margin-top: 1rem;
 }
 
 .eval-tabpanel[hidden] {
@@ -800,6 +802,49 @@ a:hover {
   border: 1px solid color-mix(in srgb, var(--link) 55%, var(--border));
   border-top: 3px solid var(--link);
   background: color-mix(in srgb, var(--link) 5%, var(--surface));
+}
+
+.eval-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+}
+
+.eval-share-link {
+  font-size: 0.82rem;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.eval-share-link:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@keyframes eval-landed {
+  from {
+    outline-color: var(--link);
+  }
+  to {
+    outline-color: transparent;
+  }
+}
+
+.eval-disclosure[data-landed] > .eval-mark:not(:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  animation: eval-landed 1.5s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eval-disclosure[data-landed] > .eval-mark:not(:focus-visible) {
+    animation: none;
+  }
 }
 
 .es-summary {
@@ -2137,6 +2182,7 @@ a.sim-tile:focus-visible {
   .site-nav,
   .theme,
   .copy-btn,
+  .eval-panel-actions,
   .printable-link,
   .run-relative,
   video,
