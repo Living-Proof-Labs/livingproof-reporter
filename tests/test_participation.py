@@ -283,7 +283,8 @@ def test_results_4_8_fields_render_without_invented_verdicts(tmp_path: Path):
 
     history = facts["history"]
     assert history["unknown"] is False
-    latest_row = next(r for r in history["rows"] if "09:06" in r["text"] and "×20" in r["text"])
+    # Found by its marks, not its clock time, which follows the runner's zone.
+    latest_row = next(r for r in history["rows"] if "Example review 1: FAIL" in r["marks"])
     labels = " | ".join(latest_row["marks"])
     assert "Example review offer" not in labels
     assert "Example review 3" not in labels
