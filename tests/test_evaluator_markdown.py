@@ -19,7 +19,7 @@ from livingproof_reporter.assemble import assemble
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "markdown_probe.mjs"
 PRERENDER = ROOT / "tools" / "printable" / "prerender.mjs"
-EVALUATOR_ID = "human-review-0123456789abcdef0123456789abcdef"
+EVALUATOR_ID = "sample-output-evaluator"
 
 pytestmark = pytest.mark.usefixtures("node")
 
@@ -97,18 +97,30 @@ def test_markdown_parser_and_artifact_guards():
             "producer": EVALUATOR_ID,
             "media_type": "text/html",
         },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/bundle/text/media/spoof.html",
+            "role": ROLE_EVALUATOR_OUTPUT,
+            "producer": EVALUATOR_ID,
+            "media_type": "image/png",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/bundle/text/inner.png",
+            "role": ROLE_EVALUATOR_OUTPUT,
+            "producer": EVALUATOR_ID,
+            "media_type": "image/png",
+        },
     ]
     source = (
         "# Heading 1\n\n"
-        "Paragraph with **bold**, *em*, ~~strike~~, `code`, and foo_bar_baz.\n\n"
+        "Paragraph with **bold**, *em*, ~~strike~~, `code`, foo_bar_baz, and \\<b>.\n\n"
         "<script>alert(1)</script> <img src=x onerror=alert(2)>\n\n"
         "- item one\n  - nested\n- item two\n\n"
         "2. second\n3. third\n\n"
         "> quote line\n\n"
         "```text\n<b>literal</b>\n```\n\n"
-        "| Col A | Col B |\n| :--- | ---: |\n| 1 | 2 |\n\n"
+        "| Col A | Col B |\n| :--- | -: |\n| `x|y` | 2 |\n\n"
         "---\n\n"
-        "![Shot](media/shot.png)\n"
+        "![Shot](media/shot.png) and **a *b* c and [``x`] y``](https://example.com/code)\n"
     )
     data = _probe(
         {
@@ -137,19 +149,24 @@ def test_markdown_parser_and_artifact_guards():
                 "media/my%20shot.png",
                 "../extra.webp",
                 "media/vector.svg",
+                "media/spoof.html",
+                "media/%2e%2e/inner.png",
                 "https://evil.example/pixel.png",
                 "data:image/png;base64,AAAA",
                 "../other/secret.png",
-                "media/%2e%2e/notes.md",
+                "../../../../../../etc/passwd",
             ],
             "links": [
                 "https://example.com/report",
                 "http://example.com/plain",
+                "http:example.com",
+                " https://example.com/lead",
                 "javascript:alert(1)",
                 "data:text/html,<script>alert(1)</script>",
                 "https://user:pass@example.com/",
                 "../notes.md",
                 "../page.html",
+                "media/spoof.html",
                 "media/vector.svg",
                 "../../other/output/file.txt",
             ],
@@ -166,6 +183,8 @@ def test_markdown_parser_and_artifact_guards():
             "urls": [
                 "https://example.com/ok",
                 "http://example.com/ok",
+                "http:example.com",
+                " https://example.com/space",
                 "javascript:alert(1)",
                 "vbscript:msgbox(1)",
                 "data:text/plain,hi",
@@ -186,15 +205,23 @@ def test_markdown_parser_and_artifact_guards():
         "hr",
         "paragraph",
     ]
-    assert data["blocks"][1]["children"][-1]["text"].endswith("foo_bar_baz.")
+    assert "foo_bar_baz" in data["blocks"][1]["children"][-1]["text"]
+    assert data["blocks"][1]["children"][-1]["text"].endswith("<b>.")
     assert data["blocks"][4]["ordered"] is True
     assert data["blocks"][4]["start"] == 2
     assert data["blocks"][7]["align"] == ["left", "right"]
+    assert data["blocks"][7]["rows"][0][0] == [{"type": "code", "text": "x|y"}]
+    assert any(child["type"] == "link" for child in data["blocks"][9]["children"])
+    assert [
+        child["children"] for child in data["blocks"][9]["children"] if child["type"] == "em"
+    ] == [[{"type": "text", "text": "b"}]]
     assert data["resolvedImages"] == [
         f"evaluators/{EVALUATOR_ID}/output/bundle/text/media/shot.png",
         f"evaluators/{EVALUATOR_ID}/output/bundle/text/media/my shot.png",
         f"evaluators/{EVALUATOR_ID}/output/bundle/extra.webp",
         None,
+        None,
+        f"evaluators/{EVALUATOR_ID}/output/bundle/text/inner.png",
         None,
         None,
         None,
@@ -206,7 +233,10 @@ def test_markdown_parser_and_artifact_guards():
         None,
         None,
         None,
+        None,
+        None,
         {"kind": "artifact", "path": f"evaluators/{EVALUATOR_ID}/output/bundle/notes.md"},
+        None,
         None,
         None,
         None,
@@ -222,17 +252,35 @@ def test_markdown_parser_and_artifact_guards():
         None,
         None,
         None,
+        None,
+        None,
     ]
-    assert data["markdownFlags"] == [False, False, False, False, True, False, False, False]
+    assert data["markdownFlags"] == [
+        False,
+        False,
+        False,
+        False,
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+    ]
     assert data["rasterFlags"][:4] == [True, True, False, True]
+    assert data["rasterFlags"][6] is False  # spoofed media_type on .html
     assert data["imageOutputFlags"][:4] == [True, True, True, True]
 
 
 def test_markdown_parser_handles_adversarial_markers_quickly():
-    adversarial = ("*" * 2000) + ("_a " * 1000) + ("**open " * 1000) + ("[" * 1000)
-    data = _probe({"mode": "unit", "basePath": "a/b.md", "source": adversarial})
-    assert data["elapsedMs"] < 500
-    assert len(data["blocks"]) == 1
+    for source in (
+        "[" * 80000,
+        "[a " * 25000,
+        ("*" * 10000) + ("_a " * 5000) + ("**open " * 5000),
+    ):
+        data = _probe({"mode": "unit", "basePath": "a/b.md", "source": source})
+        assert data["elapsedMs"] < 500
+        assert len(data["blocks"]) == 1
 
 
 def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) -> None:
@@ -247,7 +295,7 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
                     "id": EVALUATOR_ID,
                     "version": "1.0.0",
                     "execution": "deterministic",
-                    "display_name": "reviewer + ChatGPT",
+                    "display_name": "Sample Evaluator",
                     "publisher": "Living Proof Labs",
                 },
                 "inputs": [],
@@ -256,17 +304,15 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
                     "completed_at": "2026-12-19T00:00:00Z",
                 },
                 "descriptor": {
-                    "title": "reviewer + ChatGPT",
-                    "purpose": "Human evaluation of the saved run; does not grade the run.",
+                    "title": "Sample Evaluator",
+                    "purpose": "Synthetic evaluator output for viewer testing.",
                     "version": "1.0.0",
-                    "kind": "Human review",
+                    "kind": "Observation",
                     "source": "Living Proof Labs",
                     "tier": "observation",
                     "findings": [],
-                    "details_copy": "Plain text rationale summary.",
-                    "facts": [
-                        {"state": "setting", "label": "GitHub submitter", "detail": "reviewer"}
-                    ],
+                    "details_copy": "Plain text summary.",
+                    "facts": [{"state": "setting", "label": "Mode", "detail": "sample"}],
                 },
             }
         ),
@@ -276,15 +322,16 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
     (bundle_dir / "text" / "media").mkdir(parents=True)
     review_md = bundle_dir / "text" / "review.md"
     review_md.write_text(
-        "# Review Notes\n\n"
+        "# Output Notes\n\n"
         "Observed **steady gait** with `run_sha256_ok`.\n\n"
         "Raw HTML stays text: <script>alert(1)</script> <img src=x onerror=alert(2)>\n\n"
         "![Annotation](media/snapshot.png)\n\n"
+        "[![Linked](media/snapshot.png)](https://example.com/linked)\n\n"
         "![External pixel](https://evil.example/track.png)\n\n"
         "![Vector](media/diagram.svg)\n\n"
         "[Safe link](https://example.com/details) and [Bad link](javascript:alert(3))\n\n"
         "> Quoted observation\n\n"
-        "| Check | Value |\n| :--- | ---: |\n| Drift | 0.12 m |\n\n"
+        "| Check | Value |\n| :--- | ---: |\n| `a|b` | 0.12 m |\n\n"
         "```text\n<b>not html</b>\n```\n",
         encoding="utf-8",
     )
@@ -301,8 +348,8 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
     writer.add_file(
         result_path,
         ROLE_EVALUATOR_RESULT,
-        title="reviewer + ChatGPT result",
-        description="Human evaluation.",
+        title="Sample Evaluator result",
+        description="Synthetic result.",
         producer=EVALUATOR_ID,
         dest=f"{prefix}/result.json",
     )
@@ -310,7 +357,7 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
         review_md,
         ROLE_EVALUATOR_OUTPUT,
         title="review.md",
-        description="File submitted with the approved human evaluation.",
+        description="Sample Markdown output.",
         producer=EVALUATOR_ID,
         dest=f"{prefix}/output/bundle/text/review.md",
     )
@@ -348,7 +395,7 @@ def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) ->
     )
     writer.add_evaluator(
         EVALUATOR_ID,
-        title="reviewer + ChatGPT",
+        title="Sample Evaluator",
         version="1.0.0",
         verdict="PASS",
         grading="none",
@@ -410,12 +457,13 @@ def test_inline_markdown_and_images_on_live_and_printable_pages(tmp_path):
         md = panel["mdSections"][0]
         assert md["title"] == "review.md"
         assert md["originalHref"].endswith("bundle/text/review.md")
-        assert md["headings"] == [{"tag": "H5", "cls": "md-h1", "text": "Review Notes"}]
+        assert md["headings"] == [{"tag": "H5", "cls": "md-h1", "text": "Output Notes"}]
         assert md["injectedScripts"] == 0
         assert md["rawHtmlImgs"] == 0
+        assert md["nestedAnchors"] == 0
         assert "<script>alert(1)</script>" in md["textContent"]
         assert md["errors"] == []
-        assert len(md["images"]) == 1
+        assert len(md["images"]) == 2
         assert md["images"][0]["src"].endswith("bundle/text/media/snapshot.png")
         assert md["images"][0]["naturalWidth"] == 1
         assert md["omitted"] == ["[Image omitted: External pixel]", "[Image omitted: Vector]"]
@@ -431,13 +479,17 @@ def test_inline_markdown_and_images_on_live_and_printable_pages(tmp_path):
             {"text": "Check", "cls": "md-align-left"},
             {"text": "Value", "cls": "md-align-right"},
         ]
+        assert md["tableCells"][0]["text"] == "a|b"
         assert md["blockquotes"] == ["Quoted observation"]
         # Snapshot image is already rendered inline; extra.webp and diagram.svg remain in Outputs.
-        output_srcs = [fig["imgSrc"] for fig in panel["outputFigures"]]
-        assert not any(src.endswith("snapshot.png") for src in output_srcs)
-        assert any(src.endswith("extra.webp") for src in output_srcs)
-        for fig in panel["outputFigures"]:
-            assert fig["originalHref"] == fig["imgSrc"]
+        # Only safe linkable raster outputs get direct Original file links.
+        outputs_by_name = {Path(fig["imgSrc"]).name: fig for fig in panel["outputFigures"]}
+        assert "snapshot.png" not in outputs_by_name
+        assert (
+            outputs_by_name["extra.webp"]["originalHref"] == outputs_by_name["extra.webp"]["imgSrc"]
+        )
+        assert "diagram.svg" in outputs_by_name
+        assert outputs_by_name["diagram.svg"]["originalHref"] is None
         oversized = panel["mdSections"][1]
         assert oversized["title"] == "oversized.md"
         assert oversized["originalHref"].endswith("bundle/text/oversized.md")
@@ -448,7 +500,8 @@ def test_inline_markdown_and_images_on_live_and_printable_pages(tmp_path):
     assert printed["frames"] == 0
     printed_md = printed["panels"][0]["mdSections"][0]
     assert printed_md["injectedScripts"] == 0
-    assert printed_md["headings"] == [{"tag": "H5", "cls": "md-h1", "text": "Review Notes"}]
+    assert printed_md["nestedAnchors"] == 0
+    assert printed_md["headings"] == [{"tag": "H5", "cls": "md-h1", "text": "Output Notes"}]
     assert printed_md["images"][0]["src"].startswith("../../runs/")
     assert printed_md["originalHref"].startswith("../../runs/")
     assert printed_md["omitted"] == ["[Image omitted: External pixel]", "[Image omitted: Vector]"]

@@ -45,8 +45,8 @@ if (input.mode === "unit") {
     markdownFlags: (input.artifacts || []).map((a) => isMarkdownOutputArtifact(a, input.evaluatorId)),
     rasterFlags: (input.artifacts || []).map((a) => isSafeRasterImageArtifact(a)),
     imageOutputFlags: (input.artifacts || []).map((a) => isEvaluatorImageOutput(a, input.evaluatorId)),
-  }));
-  process.exit(0);
+  }), () => process.exit(0));
+  await new Promise(() => {});
 }
 
 const INSPECT_EXPR = `(() => {
@@ -79,6 +79,7 @@ const INSPECT_EXPR = `(() => {
           errors: [...body.querySelectorAll(".evaluator-error")].map((el) => el.textContent),
           injectedScripts: body.querySelectorAll("script").length,
           rawHtmlImgs: body.querySelectorAll("img[onerror]").length,
+          nestedAnchors: body.querySelectorAll("a a").length,
           textContent: body.textContent,
         };
       });

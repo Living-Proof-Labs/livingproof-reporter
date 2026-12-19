@@ -2118,7 +2118,6 @@ a.sim-tile:focus-visible {
 }
 
 @media print {
-  .evaluator-markdown,
   .evaluator-output {
     break-inside: avoid;
   }

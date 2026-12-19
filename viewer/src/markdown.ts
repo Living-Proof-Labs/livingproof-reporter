@@ -112,6 +112,10 @@ export function isSafeRasterImageArtifact(
   if (!artifact || typeof artifact.path !== "string" || artifact.path === "") {
     return false;
   }
+  // Refuse active document suffixes even if media_type claims a raster image.
+  if (hasExtension(artifact.path, REFUSED_LINK_EXTENSIONS)) {
+    return false;
+  }
   const media = normalizedMediaType(artifact.media_type);
   if (SAFE_RASTER_MEDIA_TYPES.has(media)) {
     return true;
@@ -141,7 +145,7 @@ export function isEvaluatorImageOutput(
   }
   return (
     (media === "" || media === "application/octet-stream") &&
-    artifact.path.toLowerCase().endsWith(".webp")
+    hasExtension(artifact.path, SAFE_RASTER_EXTENSIONS)
   );
 }
 
@@ -159,7 +163,13 @@ export function isSafeLinkableArtifact(
 }
 
 export function isSafeExternalUrl(raw: string): string | null {
-  if (raw === "" || raw.length > MAX_URL_LENGTH || hasControlChars(raw)) {
+  if (
+    raw === "" ||
+    raw !== raw.trim() ||
+    raw.length > MAX_URL_LENGTH ||
+    hasControlChars(raw) ||
+    !/^https?:\/\//i.test(raw)
+  ) {
     return null;
   }
   let parsed: URL;
@@ -295,7 +305,9 @@ function isHorizontalRule(line: string): boolean {
   return count >= 3;
 }
 
-function matchFenceOpen(line: string): { marker: string; length: number; language: string | null } | null {
+function matchFenceOpen(
+  line: string,
+): { marker: string; length: number; language: string | null } | null {
   const indent = countLeadingSpaces(line);
   if (indent > 3) {
     return null;
@@ -387,6 +399,29 @@ function matchListMarker(line: string): ListMarker | null {
   return null;
 }
 
+function findMatchingBackticks(input: string, openStart: number): { closeAt: number; end: number; tickLen: number } | null {
+  let tickLen = 0;
+  while (openStart + tickLen < input.length && input[openStart + tickLen] === "`") {
+    tickLen += 1;
+  }
+  let search = openStart + tickLen;
+  while (search < input.length) {
+    const at = input.indexOf("`".repeat(tickLen), search);
+    if (at < 0) {
+      return null;
+    }
+    let end = at + tickLen;
+    while (end < input.length && input[end] === "`") {
+      end += 1;
+    }
+    if (end - at === tickLen) {
+      return { closeAt: at, end, tickLen };
+    }
+    search = end;
+  }
+  return null;
+}
+
 function splitTableCells(line: string): string[] {
   let trimmed = line.trim();
   if (trimmed.startsWith("|")) {
@@ -397,15 +432,31 @@ function splitTableCells(line: string): string[] {
   }
   const cells: string[] = [];
   let current = "";
-  for (let i = 0; i < trimmed.length; i += 1) {
+  let i = 0;
+  while (i < trimmed.length) {
     if (trimmed[i] === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
       current += "|";
-      i += 1;
+      i += 2;
+    } else if (trimmed[i] === "`") {
+      const span = findMatchingBackticks(trimmed, i);
+      if (span !== null) {
+        current += trimmed.slice(i, span.end);
+        i = span.end;
+      } else {
+        let tickLen = 0;
+        while (i + tickLen < trimmed.length && trimmed[i + tickLen] === "`") {
+          tickLen += 1;
+        }
+        current += "`".repeat(tickLen);
+        i += tickLen;
+      }
     } else if (trimmed[i] === "|") {
       cells.push(current.trim());
       current = "";
+      i += 1;
     } else {
       current += trimmed[i];
+      i += 1;
     }
   }
   cells.push(current.trim());
@@ -422,7 +473,7 @@ function parseTableSeparator(line: string, expectedCols: number): MdAlign[] | nu
   }
   const align: MdAlign[] = [];
   for (const cell of cells) {
-    if (!/^:?-{3,}:?$/.test(cell)) {
+    if (!/^:?-{1,}:?$/.test(cell)) {
       return null;
     }
     const left = cell.startsWith(":");
@@ -463,7 +514,7 @@ function isWordChar(ch: string | undefined): boolean {
 }
 
 function isEscapablePunct(ch: string): boolean {
-  return "\\`*_{}[]()#+-.!~|>\"'".includes(ch);
+  return "\\`*_{}[]()#+-.!~|<>\"'".includes(ch);
 }
 
 interface ParsedDestination {
@@ -565,37 +616,34 @@ function parseLinkTarget(input: string, start: number): ParsedDestination | null
   return { dest, title, end: i + 1 };
 }
 
-function findClosingBracket(input: string, openIndex: number): number {
-  let depth = 0;
-  for (let i = openIndex; i < input.length; i += 1) {
+// Single O(n) pass matching `[` to `]`, skipping escapes and exact-length code spans.
+function computeMatchingBrackets(input: string): Map<number, number> {
+  const matches = new Map<number, number>();
+  const stack: number[] = [];
+  for (let i = 0; i < input.length; i += 1) {
     const ch = input[i];
     if (ch === "\\" && i + 1 < input.length) {
       i += 1;
       continue;
     }
     if (ch === "`") {
-      let tickLen = 0;
-      while (i + tickLen < input.length && input[i + tickLen] === "`") {
-        tickLen += 1;
-      }
-      const close = input.indexOf("`".repeat(tickLen), i + tickLen);
-      if (close >= 0) {
-        i = close + tickLen - 1;
+      const span = findMatchingBackticks(input, i);
+      if (span !== null) {
+        i = span.end - 1;
         continue;
       }
-      i += tickLen - 1;
+      while (i + 1 < input.length && input[i + 1] === "`") {
+        i += 1;
+      }
       continue;
     }
     if (ch === "[") {
-      depth += 1;
-    } else if (ch === "]") {
-      depth -= 1;
-      if (depth === 0) {
-        return i;
-      }
+      stack.push(i);
+    } else if (ch === "]" && stack.length > 0) {
+      matches.set(stack.pop() as number, i);
     }
   }
-  return -1;
+  return matches;
 }
 
 function findClosingDelimiter(
@@ -611,28 +659,16 @@ function findClosingDelimiter(
       continue;
     }
     if (input[i] === "`") {
-      let tickLen = 0;
-      while (i + tickLen < input.length && input[i + tickLen] === "`") {
-        tickLen += 1;
+      const span = findMatchingBackticks(input, i);
+      if (span !== null) {
+        i = span.end;
+      } else {
+        let tickLen = 0;
+        while (i + tickLen < input.length && input[i + tickLen] === "`") {
+          tickLen += 1;
+        }
+        i += tickLen;
       }
-      let close = i + tickLen;
-      let found = -1;
-      while (close < input.length) {
-        const at = input.indexOf("`".repeat(tickLen), close);
-        if (at < 0) {
-          break;
-        }
-        let end = at + tickLen;
-        while (end < input.length && input[end] === "`") {
-          end += 1;
-        }
-        if (end - at === tickLen) {
-          found = end;
-          break;
-        }
-        close = end;
-      }
-      i = found >= 0 ? found : i + tickLen;
       continue;
     }
     if (input.startsWith(marker, i)) {
@@ -678,6 +714,7 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
   if (depth >= MAX_INLINE_DEPTH) {
     return input === "" ? out : [{ type: "text", text: input }];
   }
+  const brackets = computeMatchingBrackets(input);
   const missing = new Set<string>();
   let i = 0;
   while (i < input.length) {
@@ -709,43 +746,27 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
       continue;
     }
     if (ch === "`") {
-      let tickLen = 0;
-      while (i + tickLen < input.length && input[i + tickLen] === "`") {
-        tickLen += 1;
-      }
-      let search = i + tickLen;
-      let closeAt = -1;
-      while (search < input.length) {
-        const at = input.indexOf("`".repeat(tickLen), search);
-        if (at < 0) {
-          break;
-        }
-        let end = at + tickLen;
-        while (end < input.length && input[end] === "`") {
-          end += 1;
-        }
-        if (end - at === tickLen) {
-          closeAt = at;
-          break;
-        }
-        search = end;
-      }
-      if (closeAt >= 0) {
-        let code = input.slice(i + tickLen, closeAt).replace(/\n/g, " ");
+      const span = findMatchingBackticks(input, i);
+      if (span !== null) {
+        let code = input.slice(i + span.tickLen, span.closeAt).replace(/\n/g, " ");
         if (code.length >= 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "") {
           code = code.slice(1, -1);
         }
         out.push({ type: "code", text: code });
-        i = closeAt + tickLen;
+        i = span.end;
         continue;
+      }
+      let tickLen = 0;
+      while (i + tickLen < input.length && input[i + tickLen] === "`") {
+        tickLen += 1;
       }
       pushText(out, "`".repeat(tickLen));
       i += tickLen;
       continue;
     }
     if (ch === "!" && input[i + 1] === "[") {
-      const closeBracket = findClosingBracket(input, i + 1);
-      if (closeBracket >= 0) {
+      const closeBracket = brackets.get(i + 1);
+      if (closeBracket !== undefined) {
         const target = parseLinkTarget(input, closeBracket + 1);
         if (target !== null) {
           out.push({
@@ -760,8 +781,8 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
       }
     }
     if (allowLinks && ch === "[") {
-      const closeBracket = findClosingBracket(input, i);
-      if (closeBracket >= 0) {
+      const closeBracket = brackets.get(i);
+      if (closeBracket !== undefined) {
         const target = parseLinkTarget(input, closeBracket + 1);
         if (target !== null) {
           out.push({
@@ -800,6 +821,10 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
           continue;
         }
         missing.add(marker);
+        // Consume the unmatched multi-char marker as literal text so its tail cannot open em.
+        pushText(out, marker);
+        i += marker.length;
+        continue;
       }
     }
     pushText(out, ch);
@@ -808,7 +833,11 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
   return out;
 }
 
-function parseList(lines: readonly string[], startIndex: number, depth: number): { block: MdBlock; next: number } {
+function parseList(
+  lines: readonly string[],
+  startIndex: number,
+  depth: number,
+): { block: MdBlock; next: number } {
   const first = matchListMarker(lines[startIndex]);
   if (!first) {
     throw new Error("Expected list marker");

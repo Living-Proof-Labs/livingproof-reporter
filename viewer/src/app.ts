@@ -64,6 +64,7 @@ import { mountView, viewEntry, viewFiles } from "./views";
 import {
   isEvaluatorImageOutput,
   isMarkdownOutputArtifact,
+  isSafeLinkableArtifact,
   MAX_MARKDOWN_BYTES,
   parseMarkdown,
   resolveMarkdownImage,
@@ -789,6 +790,9 @@ function originalFileLink(entry: any, artifact: any): HTMLAnchorElement {
   return link;
 }
 
+const OVERSIZED_MARKDOWN_NOTE =
+  "This Markdown file exceeds the inline display limit (256 KiB). Open the original file to read it.";
+
 function appendMarkdownImage(
   parent: HTMLElement,
   node: Extract<MdInline, { type: "image" }>,
@@ -797,6 +801,7 @@ function appendMarkdownImage(
   ownOutputs: ReadonlyMap<string, any>,
   renderedImagePaths: Set<string>,
   inlineInText = false,
+  inLink = false,
 ): void {
   const artifact = resolveMarkdownImage(basePath, node.src, ownOutputs);
   if (artifact === null) {
@@ -818,13 +823,20 @@ function appendMarkdownImage(
     img.title = node.title;
   }
   figure.appendChild(img);
-  const caption = document.createElement(inlineInText ? "span" : "figcaption");
-  caption.className = "evaluator-output-description";
-  if (node.alt !== "") {
-    caption.appendChild(document.createTextNode(node.alt + " · "));
+  const canLink = !inLink && isSafeLinkableArtifact(artifact);
+  if (node.alt !== "" || canLink) {
+    const caption = document.createElement(inlineInText ? "span" : "figcaption");
+    caption.className = "evaluator-output-description";
+    if (node.alt !== "" && canLink) {
+      caption.appendChild(document.createTextNode(node.alt + " · "));
+    } else if (node.alt !== "") {
+      caption.textContent = node.alt;
+    }
+    if (canLink) {
+      caption.appendChild(originalFileLink(entry, artifact));
+    }
+    figure.appendChild(caption);
   }
-  caption.appendChild(originalFileLink(entry, artifact));
-  figure.appendChild(caption);
   parent.appendChild(figure);
 }
 
@@ -835,6 +847,7 @@ function appendMarkdownInlines(
   entry: any,
   ownOutputs: ReadonlyMap<string, any>,
   renderedImagePaths: Set<string>,
+  inLink = false,
 ): void {
   for (const node of inlines) {
     if (node.type === "text") {
@@ -847,12 +860,28 @@ function appendMarkdownInlines(
       parent.appendChild(document.createElement("br"));
     } else if (node.type === "em" || node.type === "strong" || node.type === "del") {
       const el = document.createElement(node.type);
-      appendMarkdownInlines(el, node.children, basePath, entry, ownOutputs, renderedImagePaths);
+      appendMarkdownInlines(
+        el,
+        node.children,
+        basePath,
+        entry,
+        ownOutputs,
+        renderedImagePaths,
+        inLink,
+      );
       parent.appendChild(el);
     } else if (node.type === "link") {
       const resolved = resolveMarkdownLink(basePath, node.href, ownOutputs);
       if (resolved === null) {
-        appendMarkdownInlines(parent, node.children, basePath, entry, ownOutputs, renderedImagePaths);
+        appendMarkdownInlines(
+          parent,
+          node.children,
+          basePath,
+          entry,
+          ownOutputs,
+          renderedImagePaths,
+          inLink,
+        );
         continue;
       }
       const link = document.createElement("a");
@@ -868,10 +897,10 @@ function appendMarkdownInlines(
       if (node.title !== null && node.title !== "") {
         link.title = node.title;
       }
-      appendMarkdownInlines(link, node.children, basePath, entry, ownOutputs, renderedImagePaths);
+      appendMarkdownInlines(link, node.children, basePath, entry, ownOutputs, renderedImagePaths, true);
       parent.appendChild(link);
     } else if (node.type === "image") {
-      appendMarkdownImage(parent, node, basePath, entry, ownOutputs, renderedImagePaths, true);
+      appendMarkdownImage(parent, node, basePath, entry, ownOutputs, renderedImagePaths, true, inLink);
     }
   }
 }
@@ -1004,7 +1033,39 @@ async function renderEvaluatorMarkdown(
     return renderedImagePaths;
   }
   const encoder = new TextEncoder();
-  for (const artifact of markdowns) {
+  const loaded = await Promise.all(
+    markdowns.map(async (artifact) => {
+      if (typeof artifact.size_bytes === "number" && artifact.size_bytes > MAX_MARKDOWN_BYTES) {
+        return { artifact, kind: "oversized" as const };
+      }
+      try {
+        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        const contentLength = response.headers.get("content-length");
+        if (contentLength !== null) {
+          const parsedLength = Number.parseInt(contentLength, 10);
+          if (Number.isFinite(parsedLength) && parsedLength > MAX_MARKDOWN_BYTES) {
+            return { artifact, kind: "oversized" as const };
+          }
+        }
+        const text = await response.text();
+        if (encoder.encode(text).length > MAX_MARKDOWN_BYTES) {
+          return { artifact, kind: "oversized" as const };
+        }
+        return { artifact, kind: "ok" as const, text };
+      } catch (err) {
+        return {
+          artifact,
+          kind: "error" as const,
+          message: (err as Error).message || "Unexpected error",
+        };
+      }
+    }),
+  );
+  for (const item of loaded) {
+    const { artifact } = item;
     const section = document.createElement("section");
     section.className = "evaluator-markdown";
     const head = document.createElement("header");
@@ -1015,55 +1076,26 @@ async function renderEvaluatorMarkdown(
       : outputFileName(artifact.path);
     heading.textContent = title;
     head.appendChild(heading);
-    head.appendChild(originalFileLink(entry, artifact));
+    if (isSafeLinkableArtifact(artifact)) {
+      head.appendChild(originalFileLink(entry, artifact));
+    }
     section.appendChild(head);
     const body = document.createElement("div");
     body.className = "evaluator-markdown-body";
-    if (typeof artifact.size_bytes === "number" && artifact.size_bytes > MAX_MARKDOWN_BYTES) {
-      addText(
+    if (item.kind === "oversized") {
+      addText(body, "evaluator-markdown-note", OVERSIZED_MARKDOWN_NOTE);
+    } else if (item.kind === "error") {
+      addText(body, "evaluator-error", "Could not load the Markdown output: " + item.message);
+    } else {
+      appendMarkdownBlocks(
         body,
-        "evaluator-markdown-note",
-        "This Markdown file exceeds the inline display limit (256 KiB). Open the original file to read it.",
+        parseMarkdown(item.text),
+        artifact.path,
+        entry,
+        ownOutputs,
+        renderedImagePaths,
       );
-      section.appendChild(body);
-      container.appendChild(section);
-      continue;
     }
-    let text: string;
-    try {
-      const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error("HTTP " + response.status);
-      }
-      text = await response.text();
-    } catch (err) {
-      addText(
-        body,
-        "evaluator-error",
-        "Could not load the Markdown output: " + ((err as Error).message || "Unexpected error"),
-      );
-      section.appendChild(body);
-      container.appendChild(section);
-      continue;
-    }
-    if (encoder.encode(text).length > MAX_MARKDOWN_BYTES) {
-      addText(
-        body,
-        "evaluator-markdown-note",
-        "This Markdown file exceeds the inline display limit (256 KiB). Open the original file to read it.",
-      );
-      section.appendChild(body);
-      container.appendChild(section);
-      continue;
-    }
-    appendMarkdownBlocks(
-      body,
-      parseMarkdown(text),
-      artifact.path,
-      entry,
-      ownOutputs,
-      renderedImagePaths,
-    );
     section.appendChild(body);
     container.appendChild(section);
   }
@@ -1115,10 +1147,12 @@ function renderEvaluatorOutputs(
       caption.textContent = captionText;
       figure.appendChild(caption);
     }
-    const fileNote = document.createElement("p");
-    fileNote.className = "evaluator-output-file";
-    fileNote.appendChild(originalFileLink(entry, artifact));
-    figure.appendChild(fileNote);
+    if (isSafeLinkableArtifact(artifact)) {
+      const fileNote = document.createElement("p");
+      fileNote.className = "evaluator-output-file";
+      fileNote.appendChild(originalFileLink(entry, artifact));
+      figure.appendChild(fileNote);
+    }
     section.appendChild(figure);
   }
   container.appendChild(section);
