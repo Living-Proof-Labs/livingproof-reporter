@@ -112,7 +112,7 @@ export function snapshot(options) {
   }
 
   // Scripts, controls, and anything still hidden.
-  doc.querySelectorAll('script, noscript, link[rel="preload"], .theme, .copy-btn, .printable-link, .run-switch, #runs-status, [hidden]').forEach((el) => el.remove());
+  doc.querySelectorAll('script, noscript, link[rel="preload"], .theme, .copy-btn, .eval-panel-actions, .printable-link, .run-switch, #runs-status, [hidden]').forEach((el) => el.remove());
   doc.querySelectorAll("[tabindex], [aria-controls], [aria-selected], [aria-expanded]").forEach((el) => {
     for (const name of ["tabindex", "aria-controls", "aria-selected", "aria-expanded"]) el.removeAttribute(name);
   });
