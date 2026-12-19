@@ -13,7 +13,9 @@ license-files = ["LICENSE"]
 dependencies = [
     "click>=8.1",
     # 4.7.0 adds ROLE_REVIEW_INSTRUCTIONS in run.schema.json and run.py.
-    "livingproof-results>=4.7.0",
+    # 4.8.0 adds optional evaluators[].participation, automated_verdict and
+    # predecessor_sha256, and makes evaluators[].verdict optional.
+    "livingproof-results>=4.8.0",
 ]
 
 [project.scripts]
