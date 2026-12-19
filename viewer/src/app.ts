@@ -28,6 +28,11 @@ import {
   ROLE_REVIEW_INSTRUCTIONS,
 } from "./roles";
 import { provenanceRows } from "./provenance";
+import {
+  originalAutomatedVerdict,
+  predecessorDigest,
+  showsVerdictMark,
+} from "./participation";
 import type { BootResult, BootRunResult } from "./boot";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -580,6 +585,29 @@ function renderEvaluatorEvidence(
   article.appendChild(section);
 }
 
+// A quiet label for an entry stored as advisory: recorded, never counted in
+// the run verdict. It is text, not a verdict colour.
+function advisoryTag(): HTMLSpanElement {
+  const tag = document.createElement("span");
+  tag.className = "advisory-tag";
+  tag.textContent = "Advisory";
+  return tag;
+}
+
+// The original automated verdict of a graded review revision, beside the
+// revision's own stored verdict. The words are the stored value only.
+function automatedVerdictNote(run: any): HTMLElement | null {
+  const automated = originalAutomatedVerdict(run);
+  if (automated === null) {
+    return null;
+  }
+  const note = document.createElement("p");
+  note.className = "automated-verdict";
+  note.appendChild(document.createTextNode("Automated verdict: "));
+  note.appendChild(badge(automated));
+  return note;
+}
+
 function renderCard(
   card: EvaluatorCard,
   container: HTMLElement,
@@ -618,7 +646,13 @@ function renderCard(
     titles.appendChild(origin);
   }
   head.appendChild(titles);
-  head.appendChild(badge(card.verdict));
+  // An instructional entry, or one with no stored verdict, shows no badge.
+  if (showsVerdictMark(card.verdict, card.participation)) {
+    head.appendChild(badge(card.verdict));
+  }
+  if (card.participation === "advisory") {
+    head.appendChild(advisoryTag());
+  }
   article.appendChild(head);
   // The evaluator's own one-line text, in full. When it is the first finding,
   // the findings list below already shows it.
@@ -723,8 +757,13 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
   mark.setAttribute("aria-controls", panelId);
   mark.setAttribute("aria-selected", "false");
   mark.tabIndex = index === 0 ? 0 : -1;
+  const showsMark = showsVerdictMark(card.verdict, card.participation);
+  const advisory = card.participation === "advisory";
   const verdict = card.verdict || "UNKNOWN";
-  mark.setAttribute("aria-label", card.title + ", " + verdict);
+  mark.setAttribute(
+    "aria-label",
+    card.title + (showsMark ? ", " + verdict : "") + (advisory ? ", Advisory" : ""),
+  );
 
   const face = document.createElement("span");
   face.className = "eval-face";
@@ -738,16 +777,23 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
     letter.textContent = markLetter(card.title);
     face.appendChild(letter);
   }
-  const pip = document.createElement("span");
-  pip.className = "eval-pip " + verdictPipClass(card.verdict);
-  pip.appendChild(pipGlyph(card.verdict));
-  face.appendChild(pip);
+  if (showsMark) {
+    const pip = document.createElement("span");
+    pip.className = "eval-pip " + verdictPipClass(card.verdict);
+    pip.appendChild(pipGlyph(card.verdict));
+    face.appendChild(pip);
+  }
   mark.appendChild(face);
 
   const name = document.createElement("span");
   name.className = "eval-name";
   name.textContent = card.title;
   mark.appendChild(name);
+  if (advisory) {
+    const tag = advisoryTag();
+    tag.setAttribute("aria-hidden", "true");
+    mark.appendChild(tag);
+  }
   if (card.line !== null) {
     const line = document.createElement("span");
     line.className = "eval-line";
@@ -1564,6 +1610,17 @@ async function renderRunDetail(
   if (canReuseSummary && bootRun !== null) {
     summary = bootRun.summaryCard;
     verdict = summary.querySelector(".summary-verdict") as HTMLElement;
+    if (!verdict.querySelector(".automated-verdict")) {
+      const automatedNote = automatedVerdictNote(run);
+      if (automatedNote !== null) {
+        const headline = verdict.querySelector(".badge");
+        if (headline !== null) {
+          headline.after(automatedNote);
+        } else {
+          verdict.appendChild(automatedNote);
+        }
+      }
+    }
     evaluatorsSlot = summary.querySelector(".evaluators-loading") as HTMLElement | null;
   } else {
     summary = sectionCard("Summary");
@@ -1589,6 +1646,10 @@ async function renderRunDetail(
     verdict.className = "summary-verdict";
     addText(verdict, "verdict-label", "Run verdict");
     verdict.appendChild(badge(run && run.verdict));
+    const automatedNote = automatedVerdictNote(run);
+    if (automatedNote !== null) {
+      verdict.appendChild(automatedNote);
+    }
     head.appendChild(verdict);
     summary.appendChild(head);
     if ((run.evaluators || []).length > 0) {
@@ -1649,6 +1710,11 @@ async function renderRunDetail(
     if (evaluator && typeof evaluator.id === "string") {
       addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
     }
+  }
+  // The predecessor revision's run.json digest is a hash, so it shows here only.
+  const predecessor = predecessorDigest(run);
+  if (predecessor !== null) {
+    addRow(provenanceTable, "Predecessor Digest", shortIdNode(predecessor, "predecessor digest"));
   }
   const trialsLoad = renderTrials(entry, run);
   provenance.body.appendChild(provenanceTable);
@@ -2229,7 +2295,7 @@ function marksNode(run: HistoryRun, titles: Map<string, string>, loading = false
     return marks;
   }
   for (const mark of run.marks) {
-    if (mark.verdict === "NONE") {
+    if (!showsVerdictMark(mark.verdict, mark.participation)) {
       continue;
     }
     const title = titles.get(mark.id) || mark.id;
@@ -3058,8 +3124,11 @@ function renderCompareTable(
         const cell = document.createElement("td");
         cell.className = "col-mark";
         const mark = (row.marks || []).find((item) => item.id === id);
-        if (mark) {
+        if (mark && showsVerdictMark(mark.verdict, mark.participation)) {
           cell.appendChild(historyMark(mark.verdict, (titles.get(id) || id) + ": " + (mark.verdict || "UNKNOWN")));
+        } else if (mark) {
+          // Stored on this run, but with no verdict to show.
+          cell.textContent = "";
         } else {
           cell.textContent = "—";
           cell.classList.add("is-missing");
@@ -3404,10 +3473,6 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
       const found = datesOf(name).get(row.id);
       return found === undefined ? "Run (time not recorded)" : found.label;
     };
-    const markLabel = (row: CompareRow): string => {
-      const marks = row.marks === null ? [] : row.marks;
-      return marks.map((mark) => (data.titles.get(mark.id) || mark.id) + " " + (mark.verdict || "UNKNOWN")).join(", ");
-    };
     const runLink = (row: CompareRow, text: string, name: string = trial): HTMLAnchorElement => {
       const link = document.createElement("a");
       link.href = runHref(row.id);
@@ -3430,7 +3495,7 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
     const ownLabel = scenarioLabel(trial);
     line.appendChild(
       document.createTextNode(
-        (view.later === null ? "This is the latest of the " : "This is one of the ") + String(view.total) + " runs stored for this scenario ",
+        (view.later === null ? "This is the latest of the " : "This is one of the ") + String(view.total) + " runs stored for this scenario" + (ownLabel.chip !== null ? " " : ""),
       ),
     );
     if (ownLabel.chip !== null) {
@@ -3545,7 +3610,6 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
         labelOf(row) +
         ", " +
         (row.verdict || "UNKNOWN") +
-        (markLabel(row) === "" ? "" : ", " + markLabel(row)) +
         (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
       tile.setAttribute("aria-label", spoken);
       const tagEl = document.createElement("span");
@@ -3556,22 +3620,18 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
       date.className = "sim-date";
       date.setAttribute("aria-hidden", "true");
       date.textContent = dayOf(row) || "No time";
-      const marks = document.createElement("span");
-      marks.className = "sim-marks";
-      marks.setAttribute("aria-hidden", "true");
-      for (const mark of row.marks || []) {
-        const pip = document.createElement("span");
-        pip.className = "mini eval-pip " + verdictPipClass(mark.verdict);
-        pip.appendChild(pipGlyph(mark.verdict));
-        marks.appendChild(pip);
-      }
+      // One overall verdict per tile: a row of per-evaluator pips overflows a
+      // small tile once a run has several reviews.
+      const overall = badge(row.verdict);
+      overall.classList.add("sim-verdict");
+      overall.setAttribute("aria-hidden", "true");
       const count = document.createElement("span");
       count.className = "sim-f";
       count.setAttribute("aria-hidden", "true");
       count.textContent = row.findings === null ? "not read" : row.findings === 0 ? "no findings" : findingsText(row.findings);
       tile.appendChild(tagEl);
       tile.appendChild(date);
-      tile.appendChild(marks);
+      tile.appendChild(overall);
       tile.appendChild(count);
       item.appendChild(tile);
       strip.appendChild(item);

@@ -6,10 +6,13 @@
 // evaluator verdicts. No DOM access, so tests can load this file under Node.
 
 import { scenarioText } from "./friendly.ts";
+import { storedParticipation, type Participation } from "./participation.ts";
 
 export interface EvaluatorMark {
   id: string;
   verdict: string | null;
+  // The stored participation, or null for a legacy entry.
+  participation: Participation | null;
 }
 
 export interface HistoryRun {
@@ -73,7 +76,11 @@ export function evaluatorMarks(run: unknown): EvaluatorMark[] {
     if (id === null) {
       continue;
     }
-    marks.push({ id: id, verdict: text((evaluator as { verdict?: unknown }).verdict) });
+    marks.push({
+      id: id,
+      verdict: text((evaluator as { verdict?: unknown }).verdict),
+      participation: storedParticipation(evaluator),
+    });
   }
   return marks;
 }

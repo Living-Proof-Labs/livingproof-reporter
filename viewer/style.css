@@ -2476,3 +2476,53 @@ a.sim-tile:focus-visible {
     font-weight: 400;
   }
 }
+
+/* An entry stored as advisory: a quiet text label, never a verdict colour. */
+.advisory-tag {
+  display: inline-block;
+  flex: none;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.eval-mark .advisory-tag {
+  font-size: 0.64rem;
+  line-height: 1.05rem;
+  padding: 0 0.35rem;
+}
+
+/* The original automated verdict of a graded review revision, under the
+   revision's own stored verdict. */
+.automated-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.automated-verdict .badge {
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}
+
+/* Similar runs: the run's overall verdict, which fits a small tile however
+   many evaluators or reviews the run stores. */
+.sim-tile .sim-verdict {
+  margin: 0.12rem 0;
+  font-size: 0.6rem;
+  padding: 0.02rem 0.3rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}

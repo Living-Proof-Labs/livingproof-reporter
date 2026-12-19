@@ -5,6 +5,8 @@
 // origin line is the stored publisher, tier, and graded time from that same
 // result. No DOM access, so tests can load this file under Node.
 
+import { storedParticipation, type Participation } from "./participation.ts";
+
 export interface EvaluatorFinding {
   text: string;
   severity: string | null;
@@ -31,6 +33,8 @@ export interface EvaluatorCard {
   id: string;
   version: string | null;
   verdict: string | null;
+  // The stored participation, or null for a legacy entry.
+  participation: Participation | null;
   title: string;
   purpose: string | null;
   iconSvg: string | null;
@@ -209,6 +213,7 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     id: id,
     version: textOrNull(record.version),
     verdict: textOrNull(record.verdict),
+    participation: storedParticipation(record),
     title: title,
     purpose: descriptor ? textOrNull(descriptor.purpose) : null,
     iconSvg: descriptor ? iconSvg(descriptor.icon) : null,
