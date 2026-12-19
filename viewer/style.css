@@ -1918,6 +1918,15 @@ a.sim-tile:focus-visible {
   margin: 0 0 0.75rem;
 }
 
+.evaluator-output-inline {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+.evaluator-output-inline .evaluator-output-description {
+  display: block;
+}
+
 .evaluator-output-image {
   display: block;
   max-width: 100%;
@@ -1929,6 +1938,195 @@ a.sim-tile:focus-visible {
   margin-top: 0.35rem;
   color: var(--muted);
   font-size: 0.88rem;
+}
+
+.evaluator-output-file {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+}
+
+.evaluator-output-link {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.evaluator-markdown {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.evaluator-markdown-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.evaluator-markdown-head > h4 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.evaluator-markdown-head .evaluator-output-link {
+  font-size: 0.82rem;
+}
+
+.evaluator-markdown-body {
+  font-size: 0.94rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.evaluator-markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.evaluator-markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.evaluator-markdown-body p,
+.evaluator-markdown-body ul,
+.evaluator-markdown-body ol,
+.evaluator-markdown-body blockquote,
+.evaluator-markdown-body pre,
+.evaluator-markdown-body .md-table-wrap,
+.evaluator-markdown-body .evaluator-output {
+  margin: 0.6rem 0;
+}
+
+.evaluator-markdown-body .md-h1,
+.evaluator-markdown-body .md-h2,
+.evaluator-markdown-body .md-h3,
+.evaluator-markdown-body .md-h4,
+.evaluator-markdown-body .md-h5,
+.evaluator-markdown-body .md-h6 {
+  margin: 0.9rem 0 0.4rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.evaluator-markdown-body .md-h1 {
+  font-size: 1.1rem;
+}
+
+.evaluator-markdown-body .md-h2 {
+  font-size: 1.02rem;
+}
+
+.evaluator-markdown-body .md-h3 {
+  font-size: 0.96rem;
+}
+
+.evaluator-markdown-body .md-h4,
+.evaluator-markdown-body .md-h5,
+.evaluator-markdown-body .md-h6 {
+  font-size: 0.92rem;
+}
+
+.evaluator-markdown-body ul,
+.evaluator-markdown-body ol {
+  padding-left: 1.35rem;
+}
+
+.evaluator-markdown-body li + li {
+  margin-top: 0.2rem;
+}
+
+.evaluator-markdown-body blockquote {
+  padding-left: 0.85rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.evaluator-markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.28rem;
+}
+
+.evaluator-markdown-body pre {
+  padding: 0.7rem 0.85rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.evaluator-markdown-body pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 0.84rem;
+}
+
+.evaluator-markdown-body hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0.85rem 0;
+}
+
+.evaluator-markdown-body .md-table-wrap {
+  overflow-x: auto;
+}
+
+.evaluator-markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.88rem;
+}
+
+.evaluator-markdown-body th,
+.evaluator-markdown-body td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.55rem;
+  vertical-align: top;
+}
+
+.evaluator-markdown-body th {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.evaluator-markdown-body .md-align-left {
+  text-align: left;
+}
+
+.evaluator-markdown-body .md-align-center {
+  text-align: center;
+}
+
+.evaluator-markdown-body .md-align-right {
+  text-align: right;
+}
+
+.md-image-omitted {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.evaluator-markdown-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+@media print {
+  .evaluator-output {
+    break-inside: avoid;
+  }
+
+  .evaluator-markdown-body pre,
+  .evaluator-markdown-body .md-table-wrap {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
 }
 
 /* Softer run report: short ids with copy, file lists in words. */
