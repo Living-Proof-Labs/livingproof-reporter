@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,6 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "design" / "world-grouping"
 PRERENDER = ROOT / "tools" / "printable" / "prerender.mjs"
 EXAMPLE_IDS = {"example-path-check", "example-timing-check", "example-clearance-check"}
+
+
+def _chrome() -> str:
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    if os.environ.get("CI") == "true":
+        pytest.fail("Chrome or Chromium is needed for printable gallery tests")
+    pytest.skip("Chrome or Chromium not found")
 
 
 def test_world_grouping_gallery_fixture_conforms_and_uses_fictional_evaluators() -> None:
@@ -42,10 +54,11 @@ def test_world_grouping_gallery_fixture_conforms_and_uses_fictional_evaluators()
 
 @pytest.mark.usefixtures("node")
 def test_world_grouping_gallery_prerenders_grouped_printable_index(tmp_path: Path) -> None:
+    chrome = _chrome()
     report = tmp_path / "world-grouping"
     assemble(FIXTURE, report)
     done = subprocess.run(
-        ["node", str(PRERENDER), str(report)],
+        ["node", str(PRERENDER), "--chrome", chrome, "--report", str(report)],
         capture_output=True,
         text=True,
         check=False,
