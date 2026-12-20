@@ -1,0 +1,64 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a28885-cd80-7000-8000-000000000002",
+  "trial": {
+    "name": "example-corner-turn-return"
+  },
+  "world": {
+    "id": "hallway-corner",
+    "version": "0.2.0",
+    "sha256": "15c6ec77b1d1b3e0616f3c5d8ece69d5f28664c891ce6695273fe943ac29d61d"
+  },
+  "verdict": "FAIL",
+  "started_at": "2026-12-18T09:40:00Z",
+  "provenance": {
+    "verifier_version": "0.0.0-example",
+    "config_ref": "verifier.json",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "commit": null,
+    "completed_at": "2026-12-18T09:40:29Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-clearance-check",
+      "title": "Example Clearance Check",
+      "version": "0.9.2",
+      "grading": "none",
+      "verdict": "FAIL",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "d2ff6a2f01fde4c995916c9003774d20d97068f2140178b57405bf3d7d76e87b",
+      "media_type": "application/json",
+      "size_bytes": 134,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/example-clearance-check/result.json",
+      "sha256": "1cde6a2b1acb936c494193630d8a5257defbdc1d3349b1b5911481d8cdcc260e",
+      "media_type": "application/json",
+      "size_bytes": 2031,
+      "title": "Example Clearance Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Clearance Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-clearance-check"
+    },
+    {
+      "path": "world/world.json",
+      "sha256": "15c6ec77b1d1b3e0616f3c5d8ece69d5f28664c891ce6695273fe943ac29d61d",
+      "media_type": "application/json",
+      "size_bytes": 235,
+      "title": "World document",
+      "description": "Example data \u2014 fictional runs for design. Stored world title and description.",
+      "role": "x-world",
+      "producer": "verifier"
+    }
+  ]
+}

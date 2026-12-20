@@ -1,0 +1,122 @@
+{
+  "runs": [
+    {
+      "id": "01a2886a-5640-7000-8000-000000000001",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-corner-walk-fast"
+      },
+      "started_at": "2026-12-18T09:10:00Z",
+      "manifest": "runs/01a2886a-5640-7000-8000-000000000001/run.json"
+    },
+    {
+      "id": "01a28885-cd80-7000-8000-000000000002",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-corner-turn-return"
+      },
+      "started_at": "2026-12-18T09:40:00Z",
+      "manifest": "runs/01a28885-cd80-7000-8000-000000000002/run.json"
+    },
+    {
+      "id": "01a288a5-d8a0-7000-8000-000000000003",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-open-out-and-back-10"
+      },
+      "started_at": "2026-12-18T10:15:00Z",
+      "manifest": "runs/01a288a5-d8a0-7000-8000-000000000003/run.json"
+    },
+    {
+      "id": "01a288c1-4fe0-7000-8000-000000000004",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-open-out-and-back-20"
+      },
+      "started_at": "2026-12-18T10:45:00Z",
+      "manifest": "runs/01a288c1-4fe0-7000-8000-000000000004/run.json"
+    },
+    {
+      "id": "01a288d3-9f60-7000-8000-000000000005",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-corner-steady-pace"
+      },
+      "started_at": "2026-12-18T11:05:00Z",
+      "manifest": "runs/01a288d3-9f60-7000-8000-000000000005/run.json"
+    },
+    {
+      "id": "01a288ea-82c0-7000-8000-000000000006",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-open-sensor-dropout"
+      },
+      "started_at": "2026-12-18T11:30:00Z",
+      "manifest": "runs/01a288ea-82c0-7000-8000-000000000006/run.json"
+    },
+    {
+      "id": "01a28905-fa00-7000-8000-000000000007",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-bench-smoke-check"
+      },
+      "started_at": "2026-12-18T12:00:00Z",
+      "manifest": "runs/01a28905-fa00-7000-8000-000000000007/run.json"
+    },
+    {
+      "id": "01a28d5e-57a0-7000-8000-000000000008",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-corner-walk-fast"
+      },
+      "started_at": "2026-12-19T08:15:00Z",
+      "manifest": "runs/01a28d5e-57a0-7000-8000-000000000008/run.json"
+    },
+    {
+      "id": "01a28d79-cee0-7000-8000-000000000009",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-corner-turn-return"
+      },
+      "started_at": "2026-12-19T08:45:00Z",
+      "manifest": "runs/01a28d79-cee0-7000-8000-000000000009/run.json"
+    },
+    {
+      "id": "01a28d99-da00-7000-8000-00000000000a",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-open-out-and-back-10"
+      },
+      "started_at": "2026-12-19T09:20:00Z",
+      "manifest": "runs/01a28d99-da00-7000-8000-00000000000a/run.json"
+    },
+    {
+      "id": "01a28db5-5140-7000-8000-00000000000b",
+      "verdict": "FAIL",
+      "trial": {
+        "name": "example-open-out-and-back-20"
+      },
+      "started_at": "2026-12-19T09:50:00Z",
+      "manifest": "runs/01a28db5-5140-7000-8000-00000000000b/run.json"
+    },
+    {
+      "id": "01a28dd5-5c60-7000-8000-00000000000c",
+      "verdict": "INCONCLUSIVE",
+      "trial": {
+        "name": "example-open-sensor-dropout"
+      },
+      "started_at": "2026-12-19T10:25:00Z",
+      "manifest": "runs/01a28dd5-5c60-7000-8000-00000000000c/run.json"
+    },
+    {
+      "id": "01a28df5-6780-7000-8000-00000000000d",
+      "verdict": "PASS",
+      "trial": {
+        "name": "example-bench-smoke-check"
+      },
+      "started_at": "2026-12-19T11:00:00Z",
+      "manifest": "runs/01a28df5-6780-7000-8000-00000000000d/run.json"
+    }
+  ],
+  "generated_at": "2026-12-19T11:05:00Z"
+}

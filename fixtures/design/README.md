@@ -50,3 +50,11 @@ similar-runs design. It is labelled "Example data — fictional runs for
 design". `history-example/README.md` records the trial names.
 `history-example/generate.py` rebuilds the runs from
 `history-example/catalog.json` by adapting the G1 hallway run.
+
+## World-grouped history
+
+`world-grouping/` is fictional example data for multi-world Run history and
+printable index previews. It holds 13 fictional runs across 7 scenarios in
+two named worlds (`hallway-corner`, `hallway-open`) plus one scenario with
+no world recorded, using the same made-up evaluators as `history-example/`.
+`world-grouping/generate.py` rebuilds the fixture from scratch.
