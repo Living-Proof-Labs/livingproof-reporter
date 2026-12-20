@@ -1,0 +1,64 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a28db5-5140-7000-8000-00000000000b",
+  "trial": {
+    "name": "example-open-out-and-back-20"
+  },
+  "world": {
+    "id": "hallway-open",
+    "version": "0.2.0",
+    "sha256": "cc3b0bd5288fbade6ec4fca494aa595a786a3f786db28ddc2efb25bc9198decf"
+  },
+  "verdict": "FAIL",
+  "started_at": "2026-12-19T09:50:00Z",
+  "provenance": {
+    "verifier_version": "0.0.0-example",
+    "config_ref": "verifier.json",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "commit": null,
+    "completed_at": "2026-12-19T09:50:28Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-timing-check",
+      "title": "Example Timing Check",
+      "version": "1.1.0",
+      "grading": "none",
+      "verdict": "FAIL",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "13b955dc81d1b718e5cfb6cf7f4222292c46c2b4b2ecf595b8d1aabcc5be54ed",
+      "media_type": "application/json",
+      "size_bytes": 136,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/example-timing-check/result.json",
+      "sha256": "d8dc60bd9aa783c4fa1a1e399c0c73a9a788415d269fd5cf1d2254a84576a814",
+      "media_type": "application/json",
+      "size_bytes": 2274,
+      "title": "Example Timing Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Timing Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-timing-check"
+    },
+    {
+      "path": "world/world.json",
+      "sha256": "cc3b0bd5288fbade6ec4fca494aa595a786a3f786db28ddc2efb25bc9198decf",
+      "media_type": "application/json",
+      "size_bytes": 234,
+      "title": "World document",
+      "description": "Example data \u2014 fictional runs for design. Stored world title and description.",
+      "role": "x-world",
+      "producer": "verifier"
+    }
+  ]
+}

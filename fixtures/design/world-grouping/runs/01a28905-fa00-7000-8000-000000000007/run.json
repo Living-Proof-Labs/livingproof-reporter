@@ -1,0 +1,49 @@
+{
+  "format": "livingproof-run-result/2.0.0",
+  "id": "01a28905-fa00-7000-8000-000000000007",
+  "trial": {
+    "name": "example-bench-smoke-check"
+  },
+  "verdict": "PASS",
+  "started_at": "2026-12-18T12:00:00Z",
+  "provenance": {
+    "verifier_version": "0.0.0-example",
+    "config_ref": "verifier.json",
+    "config_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "commit": null,
+    "completed_at": "2026-12-18T12:00:12Z",
+    "ci_run_url": null
+  },
+  "evaluators": [
+    {
+      "id": "example-path-check",
+      "title": "Example Path Check",
+      "version": "0.3.0",
+      "grading": "none",
+      "verdict": "PASS",
+      "result_format": "livingproof-evaluator-result/2.0.0"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "evidence-manifest/manifest.json",
+      "sha256": "66565acdcfc10d33c632add6e58aa8dc729553f3668c148262bacb2a4d170d74",
+      "media_type": "application/json",
+      "size_bytes": 133,
+      "title": "Evidence manifest",
+      "description": "Example data \u2014 fictional runs for design. A made-up record of the trial's evidence, as JSON.",
+      "role": "evidence-manifest",
+      "producer": "verifier"
+    },
+    {
+      "path": "evaluators/example-path-check/result.json",
+      "sha256": "15e35f994f2cbfd3d2ec1829d0dd3f52fb8d6738c2400811c5914e4b52eee4cc",
+      "media_type": "application/json",
+      "size_bytes": 2133,
+      "title": "Example Path Check result",
+      "description": "Example data \u2014 fictional runs for design. The verdict and findings from Example Path Check, as JSON.",
+      "role": "evaluator-result",
+      "producer": "example-path-check"
+    }
+  ]
+}

@@ -29,7 +29,8 @@ evaluations of saved simulations; every folder stays separate from the
 system-test reports above.
 
 - <a href="gallery/g1-hallway/">G1 hallway report</a>. Example data — fictional evaluator on a saved run.
-- <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design.
+- <a href="gallery/history-example/">History example report</a>. Example data — fictional runs for design (3 scenarios, flat list).
+- <a href="gallery/world-grouping/">World-grouped history example report</a>. Example data — fictional runs across multiple worlds, showing expandable world groups, verdict roll-ups (including inconclusive), and the grouped printable index.
 - <a href="gallery/evaluator-views/">Evaluator views example report</a>. Example data — a made-up evaluator that ships its own report view.
 - <a href="gallery/run-integrity/">Run Integrity report</a>. Real saved Unitree G1 hallway simulation run evaluated by Run Integrity — shows Run Integrity's own report view and its recording timeline on the printable page.
 - <a href="gallery/scenario/">Scenario report</a>. Real saved Unitree G1 hallway simulation runs (passing and failing) evaluated by Scenario — shows Scenario's own report view and path map on the printable page.
@@ -40,7 +41,7 @@ system-test reports above.
 
 The G1 hallway page is the saved results folder from
 [livingproof-unitree-g1 run 48509567216](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/48509567216),
-with its one evaluator result replaced by a fictional one. The three design
+with its one evaluator result replaced by a fictional one. The design
 examples use made-up evaluators only (Example Path Check, Example Timing Check
 and Example Clearance Check), so they never read as output from a real
 evaluator. `fixtures/design/README.md` records that artifact and its checksums.
@@ -61,9 +62,12 @@ Every published report also has printable pages, one per run at
 JavaScript, so chat bots and `curl` can read every verdict, finding and file.
 See [Printable run pages](printable-pages.md).
 
-The history example report opens on its run history page. It lists the trial
-names, then every fictional run newest first, grouped by day. Each run's View
-report link opens that run's report.
+The history example report opens on its run history page with 3 scenarios in a
+flat list (the `<= 5` scenario fallback), then every fictional run newest first,
+grouped by day. The world-grouped history example report adds 7 scenarios across
+two named worlds plus a "No world recorded" bucket so you can preview expandable
+world groups, latest-run verdict roll-ups (including inconclusive), and the
+grouped printable index. Each run's View report link opens that run's report.
 
 ## Scope
 
