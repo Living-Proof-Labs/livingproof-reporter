@@ -71,7 +71,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.22
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@v1.5.23
   package-candidate:
     needs: [release-candidate]
     if: >-
@@ -145,7 +145,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.22
+      - uses: Living-Proof-Labs/release-action/.github/actions/verification-gate@v1.5.23
         with:
           needs: ${{ toJSON(needs) }}
           required-jobs: verify, manual, release-candidate, package-candidate
