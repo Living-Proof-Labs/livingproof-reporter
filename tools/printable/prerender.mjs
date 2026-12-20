@@ -315,7 +315,8 @@ try {
         if (attempt >= 3) throw error;
       }
     }
-    await chrome.evaluate(`(${buildIndex.toString()})(${JSON.stringify(listedRuns)})`);
+    const worldMeta = readWorldMeta(values.report, listedRuns);
+    await chrome.evaluate(`(${buildIndex.toString()})(${JSON.stringify(listedRuns)}, ${JSON.stringify(worldMeta)})`);
     const reportTitle = await chrome.evaluate(`document.title`);
     const options = {
       dir: readerDir("index"),
@@ -404,4 +405,65 @@ function inReport(url) {
   const path = resolve(values.report, rel);
   if (path !== resolve(values.report) && !path.startsWith(resolve(values.report) + sep)) return false;
   return existsSync(path) && statSync(path).isFile();
+}
+
+function readWorldRefFromObj(value) {
+  if (typeof value === "string" && value !== "") return { id: value, title: null };
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const id = typeof value.id === "string" && value.id !== "" ? value.id : null;
+    const title = typeof value.title === "string" && value.title.trim() !== "" ? value.title.trim() : null;
+    return { id, title };
+  }
+  return { id: null, title: null };
+}
+
+function readWorldMeta(reportDir, runs) {
+  const byRunId = {};
+  const titles = {};
+  const runDocs = new Map();
+  // Prefer index.json entry.world when present, else run.json world.
+  for (const entry of runs) {
+    const primary = readWorldRefFromObj(entry.world);
+    let secondary = { id: null, title: null };
+    let runDoc = null;
+    if (typeof entry.manifest === "string" && entry.manifest !== "") {
+      try {
+        runDoc = JSON.parse(readFileSync(join(reportDir, entry.manifest), "utf8"));
+        runDocs.set(entry.id, runDoc);
+        secondary = readWorldRefFromObj(runDoc?.world);
+      } catch {
+        // Ignore unreadable run.json; index entry still renders.
+      }
+    }
+    const id = primary.id ?? secondary.id;
+    const title =
+      primary.title ??
+      (primary.id === null || secondary.id === null || primary.id === secondary.id ? secondary.title : null);
+    if (id !== null) {
+      byRunId[entry.id] = id;
+      if (title !== null && !titles[id]) {
+        titles[id] = title;
+      }
+    }
+  }
+  // One disk read per distinct world.id lacking an inline title: look for its x-world artifact.
+  const newestRuns = [...runs].sort((a, b) => String(b.id || "").toLowerCase().localeCompare(String(a.id || "").toLowerCase()));
+  for (const entry of newestRuns) {
+    const worldId = byRunId[entry.id];
+    if (!worldId || titles[worldId]) continue;
+    const runDoc = runDocs.get(entry.id);
+    const artifacts = Array.isArray(runDoc?.artifacts) ? runDoc.artifacts : [];
+    const worldArtifact = artifacts.find((a) => a && a.role === "x-world" && typeof a.path === "string" && a.path !== "");
+    if (!worldArtifact) continue;
+    try {
+      const runDir = join(reportDir, entry.manifest, "..");
+      const doc = JSON.parse(readFileSync(join(runDir, worldArtifact.path), "utf8"));
+      if (doc && typeof doc === "object" && typeof doc.title === "string" && doc.title.trim() !== "") {
+        titles[worldId] = doc.title.trim();
+      }
+    } catch {
+      // Deterministic fallback in buildIndex handles missing world.json.
+    }
+  }
+  return { byRunId, titles };
 }

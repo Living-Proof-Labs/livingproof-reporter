@@ -44,14 +44,21 @@ import {
   historyCap,
   historyCountText,
   historyRun,
+  humanWorldTitle,
   markOrder,
   newestFirst,
   parseRoute,
   runCountText,
   runHref,
+  scenarioCountText,
+  shouldGroupByWorld,
   trialNameParts,
   trialNames,
+  worldGroups,
+  worldStorageKey,
   type HistoryRun,
+  type TrialName,
+  type VerdictCount,
 } from "./history";
 import {
   compareRow,
@@ -2086,6 +2093,7 @@ let historyPromise: Promise<HistoryData> | null = null;
 interface HistoryData {
   runs: HistoryRun[];
   titles: Map<string, string>;
+  worldTitles: Map<string, string>;
   // True while only index.json is read: the rows show, the marks are pending.
   loading?: boolean;
   loadError?: string | null;
@@ -2188,6 +2196,43 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
   return id;
 }
 
+// The world's stored human title: prefer world.title already on index.json or
+// run.json, otherwise one cached fetch of the stored x-world document per
+// distinct world.id, falling back to deterministic humanization of world.id.
+async function worldTitleFor(
+  worldId: string,
+  runs: readonly HistoryRun[],
+  ordered: { entry: any; run: any }[],
+): Promise<string> {
+  for (const run of runs) {
+    if (run.worldId === worldId && run.worldTitle !== null) {
+      return run.worldTitle;
+    }
+  }
+  for (let index = 0; index < ordered.length; index += 1) {
+    const historyItem = runs[index];
+    const { entry, run } = ordered[index];
+    if (historyItem?.worldId !== worldId || run === null) {
+      continue;
+    }
+    const artifact = files.findArtifacts(run, { role: EXT_WORLD })[0] ?? null;
+    if (artifact === null) {
+      continue;
+    }
+    try {
+      const doc = await fetchJsonCached(files.artifactUrl(entry, artifact));
+      const rawTitle = doc !== null && typeof doc === "object" ? (doc as { title?: unknown }).title : null;
+      if (typeof rawTitle === "string" && rawTitle.trim() !== "") {
+        return rawTitle.trim();
+      }
+    } catch {
+      // Fall back to deterministic humanization below.
+    }
+    break;
+  }
+  return humanWorldTitle(worldId);
+}
+
 function loadHistory(): Promise<HistoryData> {
   if (historyPromise === null) {
     historyPromise = (async function () {
@@ -2220,13 +2265,28 @@ function loadHistory(): Promise<HistoryData> {
       historyItems = ordered;
       const runs = ordered.map((item) => historyRun(item.entry, item.run));
       const ids = markOrder(runs);
-      const titlePairs = await Promise.all(
-        ids.map(async function (id): Promise<[string, string]> {
-          return [id, await evaluatorTitle(id, ordered)];
-        }),
-      );
+      const distinctWorldIds: string[] = [];
+      for (const item of trialNames(runs)) {
+        const worldId = item.latest.worldId;
+        if (worldId !== null && !distinctWorldIds.includes(worldId)) {
+          distinctWorldIds.push(worldId);
+        }
+      }
+      const [titlePairs, worldTitlePairs] = await Promise.all([
+        Promise.all(
+          ids.map(async function (id): Promise<[string, string]> {
+            return [id, await evaluatorTitle(id, ordered)];
+          }),
+        ),
+        Promise.all(
+          distinctWorldIds.map(async function (worldId): Promise<[string, string]> {
+            return [worldId, await worldTitleFor(worldId, runs, ordered)];
+          }),
+        ),
+      ]);
       const titles = new Map<string, string>(titlePairs);
-      return { runs: runs, titles: titles, loadError: loadError };
+      const worldTitles = new Map<string, string>(worldTitlePairs);
+      return { runs: runs, titles: titles, worldTitles: worldTitles, loadError: loadError };
     })();
   }
   return historyPromise;
@@ -2319,14 +2379,155 @@ function storedTimeNode(className: string, iso: string | null, shown: string | n
   return time;
 }
 
+function openWorldsStorageKey(): string {
+  try {
+    return "livingproof.history.openWorlds:" + window.location.pathname;
+  } catch {
+    return "livingproof.history.openWorlds";
+  }
+}
+
+function readOpenWorlds(): Set<string> {
+  try {
+    const raw = window.sessionStorage.getItem(openWorldsStorageKey());
+    if (!raw) {
+      return new Set();
+    }
+    const open = new Set<string>();
+    for (const part of raw.split("\n")) {
+      if (part !== "") {
+        open.add(decodeURIComponent(part));
+      }
+    }
+    return open;
+  } catch {
+    // sessionStorage may be unavailable in private or sandboxed contexts.
+  }
+  return new Set();
+}
+
+function writeOpenWorlds(openKeys: Set<string>): void {
+  try {
+    const encoded = [...openKeys].map((key) => encodeURIComponent(key)).join("\n");
+    window.sessionStorage.setItem(openWorldsStorageKey(), encoded);
+  } catch {
+    // Fail gracefully when sessionStorage is unavailable.
+  }
+}
+
+function worldChevron(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "world-chevron");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("d", "M6 3.5 10.5 8 6 12.5");
+  svg.appendChild(path);
+  return svg;
+}
+
+function renderRollupItem(entry: VerdictCount): HTMLSpanElement {
+  const item = document.createElement("span");
+  item.className = "world-rollup-item" + (entry.count === 0 ? " is-zero" : "");
+  const pip = document.createElement("span");
+  pip.className = "eval-pip " + verdictPipClass(entry.verdict);
+  pip.setAttribute("aria-hidden", "true");
+  pip.appendChild(pipGlyph(entry.verdict));
+  item.appendChild(pip);
+  const text = document.createElement("span");
+  text.textContent = String(entry.count) + " " + entry.label;
+  item.appendChild(text);
+  return item;
+}
+
+function renderTrialRow(item: TrialName, data: HistoryData): HTMLLIElement {
+  const row = document.createElement("li");
+  row.className = "trial-name-row";
+  const cell = document.createElement("div");
+  cell.className = "trial-name-cell";
+  cell.appendChild(scenarioNode(item.name));
+  const meta = document.createElement("span");
+  meta.className = "trial-meta";
+  const latestDay = storedDayText(item.latest.startedAt);
+  meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
+  cell.appendChild(meta);
+  row.appendChild(cell);
+  const marks = marksNode(item.latest, data.titles, data.loading === true);
+  marks.setAttribute("aria-label", "Latest run");
+  marks.setAttribute("role", "group");
+  row.appendChild(marks);
+  const link = document.createElement("a");
+  link.className = "compare-link";
+  link.href = compareHref(item.name);
+  link.textContent = "Compare runs";
+  link.title = item.name;
+  link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
+  row.appendChild(link);
+  return row;
+}
+
 function renderTrialNames(data: HistoryData): HTMLElement {
-  const section = sectionCard("Scenarios");
-  section.classList.add("history-names");
   const names = trialNames(data.runs);
+  const groups = worldGroups(names, data.worldTitles);
+  const grouped = shouldGroupByWorld(groups);
+
+  const section = document.createElement("section");
+  section.className = "card history-names";
+  const heading = document.createElement("h2");
+  heading.textContent = "Scenarios";
+
+  const detailsList: { key: string; details: HTMLDetailsElement }[] = [];
+  const openWorlds = grouped ? readOpenWorlds() : new Set<string>();
+
+  if (grouped) {
+    const head = document.createElement("div");
+    head.className = "scenarios-head";
+    head.appendChild(heading);
+    const controls = document.createElement("div");
+    controls.className = "world-controls";
+    const expandBtn = document.createElement("button");
+    expandBtn.type = "button";
+    expandBtn.className = "world-control-btn";
+    expandBtn.textContent = "Expand all";
+    expandBtn.addEventListener("click", function () {
+      for (const entry of detailsList) {
+        entry.details.open = true;
+        openWorlds.add(entry.key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+    const collapseBtn = document.createElement("button");
+    collapseBtn.type = "button";
+    collapseBtn.className = "world-control-btn";
+    collapseBtn.textContent = "Collapse all";
+    collapseBtn.addEventListener("click", function () {
+      for (const entry of detailsList) {
+        entry.details.open = false;
+        openWorlds.delete(entry.key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+    controls.appendChild(expandBtn);
+    controls.appendChild(collapseBtn);
+    head.appendChild(controls);
+    section.appendChild(head);
+  } else {
+    section.appendChild(heading);
+  }
+
   const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
   const span = document.createElement("p");
   span.className = "history-span";
   let spanText = historyCountText(data.runs.length, historyLimit);
+  if (grouped) {
+    spanText += ", " + scenarioCountText(names.length) + " in " + String(groups.length) + " worlds";
+  }
   if (days.length > 0) {
     const newest = days[0] as string;
     const oldest = days[days.length - 1] as string;
@@ -2334,34 +2535,83 @@ function renderTrialNames(data: HistoryData): HTMLElement {
   }
   span.textContent = spanText;
   section.appendChild(span);
-  const list = document.createElement("ul");
-  list.className = "trial-names";
-  for (const item of names) {
-    const row = document.createElement("li");
-    row.className = "trial-name-row";
-    const cell = document.createElement("div");
-    cell.className = "trial-name-cell";
-    cell.appendChild(scenarioNode(item.name));
-    const meta = document.createElement("span");
-    meta.className = "trial-meta";
-    const latestDay = storedDayText(item.latest.startedAt);
-    meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
-    cell.appendChild(meta);
-    row.appendChild(cell);
-    const marks = marksNode(item.latest, data.titles, data.loading === true);
-    marks.setAttribute("aria-label", "Latest run");
-    marks.setAttribute("role", "group");
-    row.appendChild(marks);
-    const link = document.createElement("a");
-    link.className = "compare-link";
-    link.href = compareHref(item.name);
-    link.textContent = "Compare runs";
-    link.title = item.name;
-    link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
-    row.appendChild(link);
-    list.appendChild(row);
+
+  if (!grouped) {
+    const list = document.createElement("ul");
+    list.className = "trial-names";
+    for (const item of names) {
+      list.appendChild(renderTrialRow(item, data));
+    }
+    section.appendChild(list);
+    return section;
   }
-  section.appendChild(list);
+
+  const container = document.createElement("div");
+  container.className = "world-groups";
+  for (const group of groups) {
+    const key = worldStorageKey(group.worldId);
+    const details = document.createElement("details");
+    details.className = "world-group";
+    details.dataset.worldId = key;
+    if (openWorlds.has(key)) {
+      details.open = true;
+    }
+
+    const summary = document.createElement("summary");
+    summary.className = "world-summary";
+    summary.appendChild(worldChevron());
+
+    const main = document.createElement("span");
+    main.className = "world-summary-main";
+    const title = document.createElement("span");
+    title.className = "world-title";
+    title.textContent = group.title;
+    if (group.worldId !== null) {
+      title.title = group.worldId;
+    }
+    main.appendChild(title);
+    const counts = document.createElement("span");
+    counts.className = "world-counts";
+    counts.textContent = scenarioCountText(group.trials.length) + " · " + runCountText(group.runCount);
+    main.appendChild(counts);
+    summary.appendChild(main);
+
+    const rollup = document.createElement("span");
+    rollup.className = "world-rollup";
+    const rollupLabel = document.createElement("span");
+    rollupLabel.className = "world-rollup-label";
+    rollupLabel.textContent = "Latest run per scenario";
+    rollup.appendChild(rollupLabel);
+    const rollupCounts = document.createElement("span");
+    rollupCounts.className = "world-rollup-counts";
+    for (const entry of group.rollup) {
+      rollupCounts.appendChild(renderRollupItem(entry));
+    }
+    rollup.appendChild(rollupCounts);
+    summary.appendChild(rollup);
+
+    details.appendChild(summary);
+
+    const list = document.createElement("ul");
+    list.className = "trial-names world-trial-names";
+    for (const item of group.trials) {
+      list.appendChild(renderTrialRow(item, data));
+    }
+    details.appendChild(list);
+
+    details.addEventListener("toggle", function () {
+      if (details.open) {
+        openWorlds.add(key);
+      } else {
+        openWorlds.delete(key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+
+    detailsList.push({ key: key, details: details });
+    container.appendChild(details);
+  }
+  section.appendChild(container);
   return section;
 }
 
@@ -2551,6 +2801,7 @@ async function renderHistory(): Promise<void> {
     early = {
       runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
       titles: new Map(),
+      worldTitles: new Map(),
       loading: true,
     };
     names = renderTrialNames(early);

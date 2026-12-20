@@ -414,6 +414,7 @@ a:hover {
 }
 
 .card > h2,
+.scenarios-head > h2,
 .lossless > summary {
   margin: 0 0 1.1rem;
   font-size: 0.78rem;
@@ -1276,6 +1277,196 @@ a.sim-tile:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
+/* World-grouped Scenarios list. */
+.scenarios-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.45rem;
+}
+
+.scenarios-head > h2 {
+  margin: 0;
+}
+
+.world-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.world-control-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.15rem 0;
+  color: var(--link);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.world-control-btn:hover {
+  color: var(--link-hover);
+}
+
+.world-control-btn:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.world-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.world-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.world-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  background: color-mix(in srgb, var(--bg-muted) 42%, var(--surface));
+  transition: background-color 120ms ease;
+}
+
+.world-summary::-webkit-details-marker {
+  display: none;
+}
+
+.world-summary:hover {
+  background: color-mix(in srgb, var(--bg-muted) 72%, var(--surface));
+}
+
+.world-summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.world-group[open] > .world-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.world-chevron {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+
+.world-group[open] > .world-summary .world-chevron {
+  transform: rotate(90deg);
+}
+
+.world-summary-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.world-title {
+  font-weight: 650;
+  font-size: 1rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.world-counts {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.world-rollup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  text-align: right;
+}
+
+.world-rollup-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.world-rollup-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  font-size: 0.86rem;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.world-rollup-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.world-rollup-item .eval-pip {
+  position: static;
+  display: inline-grid;
+  width: 1.05rem;
+  height: 1.05rem;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+.world-rollup-item .eval-pip.pip-PASS {
+  box-shadow: inset 0 0 0 1px rgba(100, 223, 199, 0.55);
+}
+
+.world-rollup-item .eval-pip svg {
+  width: 0.68rem;
+  height: 0.68rem;
+}
+
+.world-rollup-item.is-zero {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+.world-rollup-item.is-zero .eval-pip {
+  opacity: 0.55;
+}
+
+.world-trial-names {
+  padding: 0 1rem;
+}
+
+.world-trial-names .trial-name-row:first-child {
+  border-top: 0;
+}
+
+.world-trial-names .trial-name-row:last-child {
+  border-bottom: 0;
+}
+
+
 .history-row {
   grid-template-columns: 5.6rem minmax(0, 1fr) 3.4rem 7.6rem auto auto;
   font-size: 0.95rem;
@@ -1302,10 +1493,45 @@ a.sim-tile:focus-visible {
   color: #f8fafc;
 }
 
-/* print/index.html: every printable run, by scenario. */
-.printable-scenario h3 {
-  margin: 1.1rem 0 0.4rem;
-  font-size: 1rem;
+/* print/index.html: every printable run, by world and scenario. */
+.printable-world {
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.printable-world:first-of-type {
+  margin-top: 1rem;
+}
+
+.printable-world-head {
+  break-after: avoid;
+  page-break-after: avoid;
+  margin-bottom: 0.65rem;
+}
+
+.printable-world-title {
+  margin: 0 0 0.2rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.printable-world-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.printable-scenario {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.printable-scenario h3,
+.printable-scenario h4 {
+  margin: 1.05rem 0 0.35rem;
+  font-size: 0.98rem;
+  font-weight: 600;
 }
 
 .printable-runs {
@@ -1833,6 +2059,26 @@ a.sim-tile:focus-visible {
     grid-row: 2;
   }
 
+  .world-summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.7rem 0.8rem;
+  }
+
+  .world-rollup {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+    margin-top: 0.25rem;
+  }
+
+  .world-rollup-counts {
+    justify-content: flex-start;
+  }
+
+  .world-trial-names {
+    padding: 0 0.8rem;
+  }
+
   .history-row {
     grid-template-columns: 4.6rem minmax(0, 1fr) auto;
   }
@@ -2147,6 +2393,7 @@ a.sim-tile:focus-visible {
   .eval-view-link,
   .lossless-json,
   .evidence-note,
+  .world-controls,
   .report-footer .foot-hide {
     display: none !important;
   }
