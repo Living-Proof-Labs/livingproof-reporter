@@ -127,7 +127,7 @@ def _write_run(
     save_run(store, work)
 
 
-def _run_probe(multi_site: Path, single_site: Path) -> dict:
+def _run_probe(multi_site: Path, single_site: Path, invalid_site: Path) -> dict:
     chrome = _chrome()
     multi_srv = ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(multi_site))
@@ -135,7 +135,10 @@ def _run_probe(multi_site: Path, single_site: Path) -> dict:
     single_srv = ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(single_site))
     )
-    for srv in (multi_srv, single_srv):
+    invalid_srv = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(invalid_site))
+    )
+    for srv in (multi_srv, single_srv, invalid_srv):
         srv.daemon_threads = True
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix="reporter-chrome-")
@@ -146,6 +149,7 @@ def _run_probe(multi_site: Path, single_site: Path) -> dict:
             "profile": profile,
             "multiBase": f"http://127.0.0.1:{multi_srv.server_address[1]}/",
             "singleBase": f"http://127.0.0.1:{single_srv.server_address[1]}/",
+            "invalidBase": f"http://127.0.0.1:{invalid_srv.server_address[1]}/",
             "runId": RUN_ID,
             "stackedRunId": STACKED_RUN_ID,
             "otherRunId": OTHER_RUN_ID,
@@ -175,7 +179,7 @@ def _run_probe(multi_site: Path, single_site: Path) -> dict:
             except (ProcessLookupError, PermissionError):
                 pass
             probe.wait()
-        for srv in (multi_srv, single_srv):
+        for srv in (multi_srv, single_srv, invalid_srv):
             srv.shutdown()
             srv.server_close()
         shutil.rmtree(profile, ignore_errors=True)
@@ -230,7 +234,13 @@ def panel_facts(tmp_path_factory) -> dict:
     )
     multi_site = assemble(multi_src, tmp_path_factory.mktemp("panel_links_multi_site"))
     single_site = assemble(single_src, tmp_path_factory.mktemp("panel_links_single_site"))
-    return _run_probe(multi_site, single_site)
+    invalid_site = tmp_path_factory.mktemp("panel_links_invalid_site")
+    shutil.copytree(multi_site, invalid_site, dirs_exist_ok=True)
+    invalid_run = invalid_site / "runs" / RUN_ID / "run.json"
+    stored = json.loads(invalid_run.read_text(encoding="utf-8"))
+    stored["format"] = "livingproof-run-result/0.0.0"
+    invalid_run.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    return _run_probe(multi_site, single_site, invalid_site)
 
 
 def test_fresh_load_opens_and_focuses_exact_evaluator_id_without_media_play(
@@ -328,3 +338,20 @@ def test_narrow_reduced_motion_print_and_snapshot_rules(panel_facts):
     assert panel_facts["print"]["shareLinks"][0]["actionsDisplay"] == "none"
     snapshot_src = SNAPSHOT.read_text(encoding="utf-8")
     assert ".eval-panel-actions" in snapshot_src
+
+
+def test_panel_link_while_schema_check_pending_keeps_load_signals(panel_facts):
+    valid = panel_facts["heldSchemaValid"]
+    assert valid["before"] == {"ready": None, "failed": None}
+    assert valid["duringOpenIds"] == [FIRST_REVIEW_ID]
+    assert valid["duringHash"] == f"#run={RUN_ID}&evaluator={FIRST_REVIEW_ID}"
+    assert valid["after"]["ready"] == RUN_ID
+    assert valid["after"]["failed"] is None
+
+    invalid = panel_facts["heldSchemaInvalid"]
+    assert invalid["before"] == {"ready": None, "failed": None}
+    assert invalid["duringOpenIds"] == [FIRST_REVIEW_ID]
+    # The unsupported run format is still rejected once the held schema arrives.
+    assert invalid["after"]["failed"] == RUN_ID
+    assert invalid["after"]["ready"] is None
+    assert invalid["after"]["panels"] == 0

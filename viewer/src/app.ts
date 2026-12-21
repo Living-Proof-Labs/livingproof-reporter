@@ -4432,12 +4432,13 @@ function applyEvaluatorSelection(runId: string, evaluatorId: string | null): boo
 }
 
 async function showRoute(): Promise<void> {
-  const token = ++currentRouteToken;
+  let token = currentRouteToken;
   const route = parseRoute(window.location.hash);
   if (route.view === "run") {
     setHeader("run");
     const entry = historyEntries.find((item) => item && item.id === route.id);
     if (!entry) {
+      token = ++currentRouteToken;
       activeEvaluators = null;
       showDetailMessage("index.json lists no run with the id " + route.id + ".");
       enableWebFont();
@@ -4455,6 +4456,7 @@ async function showRoute(): Promise<void> {
       applyEvaluatorSelection(entry.id, route.evaluator ?? null);
       return;
     }
+    token = ++currentRouteToken;
     activeEvaluators = null;
     await loadRun(entry, null, token);
     if (currentRouteToken === token) {
@@ -4465,6 +4467,7 @@ async function showRoute(): Promise<void> {
     }
     return;
   }
+  token = ++currentRouteToken;
   activeEvaluators = null;
   if (route.view === "compare") {
     setHeader("compare");

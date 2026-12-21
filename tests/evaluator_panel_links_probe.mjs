@@ -333,5 +333,58 @@ out.singleBack = await evaluate(readState);
 await navigate(`${input.singleBase}index.html#run=${encodeURIComponent(input.otherRunId)}&evaluator=${encodeURIComponent(input.secondId)}`, singleReady);
 out.singleWrongRun = await evaluate(readState);
 
+
+// A run whose schema check is still pending when a panel share link is followed:
+// hold run.schema.json until the panels are drawn and the link has been clicked.
+await send("Page.addScriptToEvaluateOnNewDocument", {
+  source: `(() => {
+    const origFetch = window.fetch;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    window.__releaseSchema = () => release();
+    window.__schemaHeld = false;
+    window.fetch = function (input, init) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (url.endsWith("run.schema.json")) {
+        window.__schemaHeld = true;
+        return gate.then(() => origFetch.call(this, input, init));
+      }
+      return origFetch.call(this, input, init);
+    };
+  })();`,
+});
+
+async function heldSchemaPanelClick(base, id, evaluatorId) {
+  await send("Page.navigate", { url: "about:blank" });
+  await send("Page.navigate", { url: `${base}index.html#run=${encodeURIComponent(id)}` });
+  await waitForExpression(
+    `window.__schemaHeld === true && document.querySelectorAll("#run-detail .eval-disclosure").length > 0 && !document.documentElement.dataset.runReady && !document.documentElement.dataset.runFailed`,
+  );
+  const before = await evaluate(`(() => ({
+    ready: document.documentElement.dataset.runReady || null,
+    failed: document.documentElement.dataset.runFailed || null,
+  }))()`);
+  await evaluate(`document.querySelector("#run-detail .eval-share-link").closest(".eval-panel").querySelector(".eval-share-link") && true`);
+  await evaluate(`location.hash = ${JSON.stringify("#run=" + encodeURIComponent(id) + "&evaluator=" + encodeURIComponent(evaluatorId))}; true`);
+  await waitFrames(3);
+  const during = await evaluate(readState);
+  await evaluate(`window.__releaseSchema(); true`);
+  await waitForExpression(
+    `document.documentElement.dataset.runReady === ${JSON.stringify(id)} || document.documentElement.dataset.runFailed === ${JSON.stringify(id)}`,
+  );
+  await waitFrames(3);
+  const after = await evaluate(`(() => ({
+    ready: document.documentElement.dataset.runReady || null,
+    failed: document.documentElement.dataset.runFailed || null,
+    detailText: document.querySelector("#run-detail")?.textContent?.slice(0, 200) || null,
+    panels: document.querySelectorAll("#run-detail .eval-disclosure").length,
+    hash: location.hash,
+  }))()`);
+  return { before, duringOpenIds: during.openIds, duringHash: during.hash, after };
+}
+
+out.heldSchemaValid = await heldSchemaPanelClick(input.multiBase, input.runId, input.firstId);
+out.heldSchemaInvalid = await heldSchemaPanelClick(input.invalidBase, input.runId, input.firstId);
+
 process.stdout.write(JSON.stringify(out));
 await shutdown(0);
