@@ -50,6 +50,7 @@ import {
   parseRoute,
   runCountText,
   runHref,
+  singleRunEvaluator,
   scenarioCountText,
   shouldGroupByWorld,
   trialNameParts,
@@ -1379,10 +1380,22 @@ function loadViews(): Promise<unknown> {
 // the others. Closed panels stay in the page, hidden. The marks are tabs with
 // one in the Tab order; arrow keys, Home and End move between them without
 // opening, and Enter or Space opens.
-async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promise<void> {
+interface EvaluatorPanelController {
+  runId: string;
+  container: HTMLElement;
+  select: (evaluatorId: string | null, options?: { focus?: boolean; scroll?: boolean }) => boolean;
+}
+
+let activeEvaluators: EvaluatorPanelController | null = null;
+
+async function renderEvaluators(
+  entry: any,
+  run: any,
+  host: HTMLElement,
+): Promise<EvaluatorPanelController | null> {
   const evaluators = run.evaluators || [];
   if (evaluators.length === 0) {
-    return;
+    return null;
   }
   const block = document.createElement("div");
   block.className = "evaluators";
@@ -1400,9 +1413,11 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
   block.appendChild(panels);
   host.appendChild(block);
 
+  const runId = typeof entry.id === "string" ? entry.id : "";
   const disclosures: HTMLDetailsElement[] = [];
   const marks: HTMLElement[] = [];
   const panelEls: HTMLElement[] = [];
+  const evaluatorIds: string[] = [];
   const built = await Promise.all(
     evaluators.map(async function (evaluator: any, index: number) {
       const panel = document.createElement("div");
@@ -1414,6 +1429,24 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
       body.className = "eval-panel";
       panel.appendChild(body);
       const card = await fillEvaluatorPanel(entry, run, evaluator, body);
+      if (runId !== "" && card.id !== "") {
+        const actions = document.createElement("div");
+        actions.className = "eval-panel-actions";
+        const href = runHref(runId, card.id);
+        const shareTarget = card.title === card.id ? card.id : card.title + " (" + card.id + ")";
+        const share = document.createElement("a");
+        share.className = "eval-share-link";
+        share.href = href;
+        share.textContent = "Link to this panel";
+        share.title = "Shareable link to " + shareTarget;
+        share.setAttribute("aria-label", "Link to " + shareTarget);
+        actions.appendChild(share);
+        const shareUrl = new URL(href, window.location.href);
+        shareUrl.username = "";
+        shareUrl.password = "";
+        actions.appendChild(copyButton(shareUrl.href, "link to " + shareTarget));
+        body.insertBefore(actions, body.firstChild);
+      }
       const mark = evaluatorMark(card, index, panel.id);
       panel.setAttribute("aria-labelledby", mark.id);
       const disclosure = document.createElement("details");
@@ -1421,8 +1454,11 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
       disclosure.setAttribute("name", "run-evaluators");
       disclosure.setAttribute("role", "none");
       disclosure.id = "evaluator-" + String(index);
+      if (card.id !== "") {
+        disclosure.dataset.evaluatorId = card.id;
+      }
       disclosure.appendChild(mark);
-      return { disclosure, mark, panel };
+      return { id: card.id, disclosure, mark, panel };
     }),
   );
   for (const item of built) {
@@ -1431,9 +1467,15 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
     disclosures.push(item.disclosure);
     marks.push(item.mark);
     panelEls.push(item.panel);
+    evaluatorIds.push(item.id);
   }
 
   let current: HTMLElement | null = null;
+  function clearLanded(): void {
+    for (const item of disclosures) {
+      item.removeAttribute("data-landed");
+    }
+  }
   function sync(): void {
     const open = disclosures.findIndex(function (item) {
       return item.open;
@@ -1448,7 +1490,41 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
       panelEls[i].hidden = !disclosures[i].open;
     }
   }
+  function select(
+    evaluatorId: string | null,
+    options: { focus?: boolean; scroll?: boolean } = {},
+  ): boolean {
+    clearLanded();
+    const index =
+      evaluatorId === null || evaluatorId === ""
+        ? -1
+        : evaluatorIds.findIndex(function (id) {
+            return id === evaluatorId;
+          });
+    for (let i = 0; i < disclosures.length; i += 1) {
+      disclosures[i].open = i === index;
+    }
+    if (index >= 0) {
+      current = marks[index];
+      disclosures[index].toggleAttribute("data-landed", true);
+    } else {
+      current = null;
+    }
+    sync();
+    if (index < 0) {
+      return false;
+    }
+    if (options.scroll) {
+      panelEls[index].scrollIntoView({ block: "nearest" });
+      disclosures[index].scrollIntoView({ block: "nearest" });
+    }
+    if (options.focus) {
+      marks[index].focus({ preventScroll: true });
+    }
+    return true;
+  }
   row.addEventListener("toggle", sync, true);
+  row.addEventListener("click", clearLanded, true);
   row.addEventListener("focusin", function (event) {
     const at = marks.indexOf(event.target as HTMLElement);
     if (at >= 0) {
@@ -1459,10 +1535,15 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
   row.addEventListener("keydown", function (event) {
     const at = marks.indexOf(event.target as HTMLElement);
     const key = event.key;
+    if (key === "Enter" || key === " ") {
+      clearLanded();
+      return;
+    }
     if (at < 0 || (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End")) {
       return;
     }
     event.preventDefault();
+    clearLanded();
     let next = at;
     if (key === "ArrowRight") {
       next = (at + 1) % marks.length;
@@ -1476,6 +1557,7 @@ async function renderEvaluators(entry: any, run: any, host: HTMLElement): Promis
     marks[next].focus();
   });
   sync();
+  return { runId, container: block, select };
 }
 
 function trialsTable(rows: TrialResultRow[]): HTMLTableElement {
@@ -2019,6 +2101,7 @@ async function renderRunDetail(
   run: any,
   stored: string,
   bootRun: BootRunResult | null = null,
+  routeToken?: number,
 ): Promise<void> {
   const canReuseSummary = bootRun !== null && detailEl.contains(bootRun.summaryCard);
   if (!canReuseSummary) {
@@ -2104,17 +2187,26 @@ async function renderRunDetail(
     // The row is built off the page and put in place whole, as before: an
     // evaluator's view frame starts loading only once the row is in the page,
     // after the evaluator's own result has been read.
+    let builtEvaluators: EvaluatorPanelController | null = null;
     pending.push(
       fillSlot(
         evaluatorsSlot,
         async function () {
           const host = document.createElement("div");
           host.className = "evaluators-host";
-          await renderEvaluators(entry, run, host);
+          builtEvaluators = await renderEvaluators(entry, run, host);
           return [host];
         },
         "Could not load evaluators",
-      ),
+      ).then(function () {
+        if (
+          builtEvaluators !== null &&
+          builtEvaluators.container.isConnected &&
+          (routeToken === undefined || routeToken === currentRouteToken)
+        ) {
+          activeEvaluators = builtEvaluators;
+        }
+      }),
     );
   }
 
@@ -2400,6 +2492,7 @@ function consumeBootResult(): BootResult | null {
 
 async function loadRun(entry: any, button: HTMLButtonElement | null, routeToken?: number): Promise<void> {
   const stale = (): boolean => routeToken !== undefined && routeToken !== currentRouteToken;
+  activeEvaluators = null;
   delete document.documentElement.dataset.runReady;
   delete document.documentElement.dataset.runFailed;
   for (const btn of listEl.querySelectorAll<HTMLButtonElement>(".run-button")) {
@@ -2445,7 +2538,7 @@ async function loadRun(entry: any, button: HTMLButtonElement | null, routeToken?
       runJsonCache.set(url, run);
     }
     const schemaCheck = loadSchema();
-    await renderRunDetail(entry, run, stored, bootRun);
+    await renderRunDetail(entry, run, stored, bootRun, routeToken);
     if (stale()) {
       return;
     }
@@ -2468,6 +2561,7 @@ async function loadRun(entry: any, button: HTMLButtonElement | null, routeToken?
     if (stale()) {
       return;
     }
+    activeEvaluators = null;
     showDetailMessage("Failed to load run: " + (err as Error).message);
     document.documentElement.dataset.runFailed = String(entry.id);
   }
@@ -4323,23 +4417,58 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
   }
 }
 
+function applyEvaluatorSelection(runId: string, evaluatorId: string | null): boolean {
+  if (window.matchMedia("print").matches) {
+    return false;
+  }
+  if (
+    activeEvaluators !== null &&
+    activeEvaluators.runId === runId &&
+    activeEvaluators.container.isConnected
+  ) {
+    return activeEvaluators.select(evaluatorId, { focus: true, scroll: true });
+  }
+  return false;
+}
+
 async function showRoute(): Promise<void> {
-  const token = ++currentRouteToken;
+  let token = currentRouteToken;
   const route = parseRoute(window.location.hash);
   if (route.view === "run") {
     setHeader("run");
     const entry = historyEntries.find((item) => item && item.id === route.id);
     if (!entry) {
+      token = ++currentRouteToken;
+      activeEvaluators = null;
       showDetailMessage("index.json lists no run with the id " + route.id + ".");
       enableWebFont();
       return;
     }
+    if (
+      activeEvaluators !== null &&
+      activeEvaluators.runId === entry.id &&
+      activeEvaluators.container.isConnected
+    ) {
+      // Same run, and its panels are already drawn: switch panels in place and
+      // leave currentRouteToken alone, so a load of this run that is still
+      // finishing (for example waiting on the schema check) is not made stale
+      // and still sets the ready or failed signal.
+      applyEvaluatorSelection(entry.id, route.evaluator ?? null);
+      return;
+    }
+    token = ++currentRouteToken;
+    activeEvaluators = null;
     await loadRun(entry, null, token);
     if (currentRouteToken === token) {
-      window.scrollTo(0, 0);
+      const opened = route.evaluator ? applyEvaluatorSelection(entry.id, route.evaluator) : false;
+      if (!opened) {
+        window.scrollTo(0, 0);
+      }
     }
     return;
   }
+  token = ++currentRouteToken;
+  activeEvaluators = null;
   if (route.view === "compare") {
     setHeader("compare");
     await renderCompare(route.trial);
@@ -4397,10 +4526,15 @@ async function init(): Promise<void> {
       return;
     }
     switchEl.hidden = runs.length < 2;
-    // One run: #evidence is a plain in-page link, so open Files when it is followed.
+    const singleRunId = typeof runs[0].id === "string" ? runs[0].id : "";
+    // One run: #evidence opens Files; evaluator links open or close that panel.
     window.addEventListener("hashchange", function () {
       if (window.location.hash === "#evidence") {
         revealFiles();
+        return;
+      }
+      if (singleRunId !== "") {
+        applyEvaluatorSelection(singleRunId, singleRunEvaluator(window.location.hash, singleRunId));
       }
     });
     runs.forEach(function (entry: any, idx: number) {
@@ -4419,8 +4553,18 @@ async function init(): Promise<void> {
       if (idx === 0) {
         const token = ++currentRouteToken;
         void loadRun(entry, button, token).then(function () {
-          if (currentRouteToken === token && window.location.hash === "#evidence") {
+          if (currentRouteToken !== token) {
+            return;
+          }
+          if (window.location.hash === "#evidence") {
             revealFiles();
+            return;
+          }
+          if (singleRunId !== "") {
+            const target = singleRunEvaluator(window.location.hash, singleRunId);
+            if (target !== null) {
+              applyEvaluatorSelection(singleRunId, target);
+            }
           }
         });
       }

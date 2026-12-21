@@ -151,6 +151,76 @@ def test_the_page_fragment_names_the_view():
     ]
 
 
+def test_evaluator_panel_route_parsing_and_href_encoding():
+    index, runs = _fixture()
+    special_id = "review/keel+dot:a&b=c 1%2"
+    view = _view(
+        index,
+        runs,
+        hashes=[
+            "#run=01a2&evaluator=ev-1",
+            "#evaluator=ev-2&run=01a2",
+            "#run=01a2&evaluator="
+            + special_id.replace("%", "%25")
+            .replace("&", "%26")
+            .replace("=", "%3D")
+            .replace(" ", "%20")
+            .replace("/", "%2F")
+            .replace(":", "%3A")
+            .replace("+", "%2B"),
+            "#run=01a2&evaluator=",
+            "#run=01a2&evaluator=%E0%A4%A",
+            "#run=01a2&evaluator=ev-1&evaluator=ev-2",
+            "#run=01a2&run=01a3&evaluator=ev-1",
+            "#compare=trial&run=01a2",
+            "#compare=foo&bar",
+            "#evaluator=ev-1",
+            "#run=01a2&extra=ignored&evaluator=ev-3",
+        ],
+        evaluatorHrefs=[
+            {"run": "01a2", "evaluator": None},
+            {"run": "01a2", "evaluator": ""},
+            {"run": "01a2", "evaluator": special_id},
+        ],
+        singleRunChecks=[
+            {"hash": "#run=01a2&evaluator=ev-1", "run": "01a2"},
+            {"hash": "#evaluator=ev-2", "run": "01a2"},
+            {"hash": "#run=other&evaluator=ev-1", "run": "01a2"},
+            {"hash": "#run=01a2&evaluator=ev-1&evaluator=ev-2", "run": "01a2"},
+            {"hash": "#run=01a2&evaluator=%E0%A4%A", "run": "01a2"},
+            {"hash": "#compare=trial", "run": "01a2"},
+            {"hash": "#run=01a2", "run": "01a2"},
+            {"hash": "", "run": "01a2"},
+        ],
+    )
+    assert view["routes"] == [
+        {"view": "run", "id": "01a2", "evaluator": "ev-1"},
+        {"view": "run", "id": "01a2", "evaluator": "ev-2"},
+        {"view": "run", "id": "01a2", "evaluator": special_id},
+        {"view": "run", "id": "01a2"},
+        {"view": "run", "id": "01a2"},
+        {"view": "run", "id": "01a2"},
+        {"view": "history"},
+        {"view": "history"},
+        {"view": "compare", "trial": "foo&bar"},
+        {"view": "history"},
+        {"view": "run", "id": "01a2", "evaluator": "ev-3"},
+    ]
+    assert view["evaluatorHrefs"][:2] == ["#run=01a2", "#run=01a2"]
+    encoded_route = _view(index, runs, hashes=[view["evaluatorHrefs"][2]])["routes"][0]
+    assert encoded_route == {"view": "run", "id": "01a2", "evaluator": special_id}
+    assert view["singleRunEvaluators"] == [
+        "ev-1",
+        "ev-2",
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ]
+
+
 def test_the_built_viewer_carries_the_history_page():
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     css = (STATIC / "style.css").read_text(encoding="utf-8")

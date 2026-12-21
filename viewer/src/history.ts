@@ -322,8 +322,12 @@ export function historyCountText(count: number, cap: number | null): string {
 }
 
 // Page links stay inside the static page: the fragment names the view.
-export function runHref(id: string): string {
-  return "#run=" + encodeURIComponent(id);
+export function runHref(id: string, evaluatorId?: string | null): string {
+  const base = "#run=" + encodeURIComponent(id);
+  if (typeof evaluatorId === "string" && evaluatorId !== "") {
+    return base + "&evaluator=" + encodeURIComponent(evaluatorId);
+  }
+  return base;
 }
 
 export function compareHref(name: string): string {
@@ -332,28 +336,92 @@ export function compareHref(name: string): string {
 
 export type HistoryRoute =
   | { view: "history" }
-  | { view: "run"; id: string }
+  | { view: "run"; id: string; evaluator?: string }
   | { view: "compare"; trial: string };
+
+function decodeFragmentValue(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseFragmentParams(raw: string): {
+  runValues: string[];
+  evaluatorValues: string[];
+  badRun: boolean;
+  badEvaluator: boolean;
+  hasOtherView: boolean;
+} {
+  const runValues: string[] = [];
+  const evaluatorValues: string[] = [];
+  let badRun = false;
+  let badEvaluator = false;
+  let hasOtherView = false;
+  for (const part of raw.split("&")) {
+    const at = part.indexOf("=");
+    if (at <= 0) {
+      continue;
+    }
+    const key = part.slice(0, at);
+    const decoded = decodeFragmentValue(part.slice(at + 1));
+    if (key === "run") {
+      if (decoded === null) {
+        badRun = true;
+      } else if (decoded !== "") {
+        runValues.push(decoded);
+      }
+    } else if (key === "evaluator") {
+      if (decoded === null) {
+        badEvaluator = true;
+      } else if (decoded !== "") {
+        evaluatorValues.push(decoded);
+      }
+    } else if (key === "compare") {
+      hasOtherView = true;
+    }
+  }
+  return { runValues, evaluatorValues, badRun, badEvaluator, hasOtherView };
+}
 
 export function parseRoute(hash: string): HistoryRoute {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash;
-  const at = raw.indexOf("=");
-  if (at > 0) {
-    const key = raw.slice(0, at);
-    let value = "";
-    try {
-      value = decodeURIComponent(raw.slice(at + 1));
-    } catch {
-      return { view: "history" };
+  if (raw === "") {
+    return { view: "history" };
+  }
+  const params = parseFragmentParams(raw);
+  if (raw.startsWith("compare=") && !params.badRun && params.runValues.length === 0 && !params.badEvaluator && params.evaluatorValues.length === 0) {
+    const value = decodeFragmentValue(raw.slice("compare=".length));
+    return value !== null && value !== "" ? { view: "compare", trial: value } : { view: "history" };
+  }
+  if (!params.badRun && !params.hasOtherView && params.runValues.length === 1) {
+    if (!params.badEvaluator && params.evaluatorValues.length === 1) {
+      return { view: "run", id: params.runValues[0], evaluator: params.evaluatorValues[0] };
     }
-    if (value !== "" && key === "run") {
-      return { view: "run", id: value };
-    }
-    if (value !== "" && key === "compare") {
-      return { view: "compare", trial: value };
-    }
+    return { view: "run", id: params.runValues[0] };
   }
   return { view: "history" };
+}
+
+// On a single-run report, honour #run=<thisId>&evaluator=<eid> and bare
+// #evaluator=<eid>, while ignoring a run link that names a different run.
+export function singleRunEvaluator(hash: string, runId: string): string | null {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (raw === "" || raw.startsWith("compare=")) {
+    return null;
+  }
+  const params = parseFragmentParams(raw);
+  if (params.hasOtherView || params.badRun || params.badEvaluator || params.evaluatorValues.length !== 1) {
+    return null;
+  }
+  if (params.runValues.length === 1) {
+    return params.runValues[0] === runId ? params.evaluatorValues[0] : null;
+  }
+  if (params.runValues.length === 0) {
+    return params.evaluatorValues[0];
+  }
+  return null;
 }
 
 export const NO_WORLD_LABEL = "No world recorded";
