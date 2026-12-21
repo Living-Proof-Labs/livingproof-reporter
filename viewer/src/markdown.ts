@@ -34,6 +34,12 @@ const REFUSED_LINK_MEDIA_TYPES = new Set([
   "image/svg+xml",
   "text/xml",
   "application/xml",
+  "application/xslt+xml",
+  "text/xsl",
+  "application/xml-dtd",
+  "application/mathml+xml",
+  "text/xml-external-parsed-entity",
+  "application/xml-external-parsed-entity",
 ]);
 
 export type MdAlign = "left" | "center" | "right" | null;
@@ -140,6 +146,9 @@ export function isEvaluatorImageOutput(
     return false;
   }
   const media = normalizedMediaType(artifact.media_type);
+  if (hasExtension(artifact.path, REFUSED_LINK_EXTENSIONS)) {
+    return media === "image/svg+xml" && hasExtension(artifact.path, [".svg", ".svgz"]);
+  }
   if (media.startsWith("image/")) {
     return true;
   }
@@ -399,14 +408,65 @@ function matchListMarker(line: string): ListMarker | null {
   return null;
 }
 
-function findMatchingBackticks(input: string, openStart: number): { closeAt: number; end: number; tickLen: number } | null {
+type BacktickIndex = Map<number, number[]>;
+
+function buildBacktickIndex(input: string): BacktickIndex {
+  const index: BacktickIndex = new Map();
+  let i = 0;
+  while (i < input.length) {
+    if (input[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let runLen = 1;
+    while (i + runLen < input.length && input[i + runLen] === "`") {
+      runLen += 1;
+    }
+    let positions = index.get(runLen);
+    if (!positions) {
+      positions = [];
+      index.set(runLen, positions);
+    }
+    positions.push(i);
+    i += runLen;
+  }
+  return index;
+}
+
+function findMatchingBackticks(
+  input: string,
+  openStart: number,
+  index?: BacktickIndex,
+): { closeAt: number; end: number; tickLen: number } | null {
   let tickLen = 0;
   while (openStart + tickLen < input.length && input[openStart + tickLen] === "`") {
     tickLen += 1;
   }
-  let search = openStart + tickLen;
-  while (search < input.length) {
-    const at = input.indexOf("`".repeat(tickLen), search);
+  const search = openStart + tickLen;
+  if (index) {
+    const positions = index.get(tickLen);
+    if (!positions) {
+      return null;
+    }
+    let lo = 0;
+    let hi = positions.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (positions[mid] < search) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo < positions.length) {
+      const at = positions[lo];
+      return { closeAt: at, end: at + tickLen, tickLen };
+    }
+    return null;
+  }
+  let pos = search;
+  while (pos < input.length) {
+    const at = input.indexOf("`".repeat(tickLen), pos);
     if (at < 0) {
       return null;
     }
@@ -417,9 +477,20 @@ function findMatchingBackticks(input: string, openStart: number): { closeAt: num
     if (end - at === tickLen) {
       return { closeAt: at, end, tickLen };
     }
-    search = end;
+    pos = end;
   }
   return null;
+}
+
+function hasUnescapedTrailingPipe(trimmed: string): boolean {
+  if (!trimmed.endsWith("|")) {
+    return false;
+  }
+  let backslashes = 0;
+  for (let i = trimmed.length - 2; i >= 0 && trimmed[i] === "\\"; i -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 0;
 }
 
 function splitTableCells(line: string): string[] {
@@ -427,9 +498,10 @@ function splitTableCells(line: string): string[] {
   if (trimmed.startsWith("|")) {
     trimmed = trimmed.slice(1);
   }
-  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) {
+  if (hasUnescapedTrailingPipe(trimmed)) {
     trimmed = trimmed.slice(0, -1);
   }
+  const backticks = buildBacktickIndex(trimmed);
   const cells: string[] = [];
   let current = "";
   let i = 0;
@@ -438,7 +510,7 @@ function splitTableCells(line: string): string[] {
       current += "|";
       i += 2;
     } else if (trimmed[i] === "`") {
-      const span = findMatchingBackticks(trimmed, i);
+      const span = findMatchingBackticks(trimmed, i, backticks);
       if (span !== null) {
         current += trimmed.slice(i, span.end);
         i = span.end;
@@ -617,7 +689,7 @@ function parseLinkTarget(input: string, start: number): ParsedDestination | null
 }
 
 // Single O(n) pass matching `[` to `]`, skipping escapes and exact-length code spans.
-function computeMatchingBrackets(input: string): Map<number, number> {
+function computeMatchingBrackets(input: string, backticks: BacktickIndex): Map<number, number> {
   const matches = new Map<number, number>();
   const stack: number[] = [];
   for (let i = 0; i < input.length; i += 1) {
@@ -627,7 +699,7 @@ function computeMatchingBrackets(input: string): Map<number, number> {
       continue;
     }
     if (ch === "`") {
-      const span = findMatchingBackticks(input, i);
+      const span = findMatchingBackticks(input, i, backticks);
       if (span !== null) {
         i = span.end - 1;
         continue;
@@ -651,6 +723,7 @@ function findClosingDelimiter(
   from: number,
   marker: string,
   checkWordBoundary: boolean,
+  backticks: BacktickIndex,
 ): number {
   let i = from;
   while (i < input.length) {
@@ -659,7 +732,7 @@ function findClosingDelimiter(
       continue;
     }
     if (input[i] === "`") {
-      const span = findMatchingBackticks(input, i);
+      const span = findMatchingBackticks(input, i, backticks);
       if (span !== null) {
         i = span.end;
       } else {
@@ -714,7 +787,8 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
   if (depth >= MAX_INLINE_DEPTH) {
     return input === "" ? out : [{ type: "text", text: input }];
   }
-  const brackets = computeMatchingBrackets(input);
+  const backticks = buildBacktickIndex(input);
+  const brackets = computeMatchingBrackets(input, backticks);
   const missing = new Set<string>();
   let i = 0;
   while (i < input.length) {
@@ -746,7 +820,7 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
       continue;
     }
     if (ch === "`") {
-      const span = findMatchingBackticks(input, i);
+      const span = findMatchingBackticks(input, i, backticks);
       if (span !== null) {
         let code = input.slice(i + span.tickLen, span.closeAt).replace(/\n/g, " ");
         if (code.length >= 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "") {
@@ -812,7 +886,7 @@ export function parseInlines(input: string, allowLinks = true, depth = 0): MdInl
         next !== "\n" &&
         (!wordBoundary || !isWordChar(prev))
       ) {
-        const close = findClosingDelimiter(input, i + marker.length, marker, wordBoundary);
+        const close = findClosingDelimiter(input, i + marker.length, marker, wordBoundary, backticks);
         if (close > i + marker.length) {
           const children = parseInlines(input.slice(i + marker.length, close), allowLinks, depth + 1);
           const type = ch === "~" ? "del" : isDouble ? "strong" : "em";
@@ -860,8 +934,10 @@ function parseList(
           peek += 1;
         }
         if (peek < lines.length && countLeadingSpaces(lines[peek]) >= contentIndent) {
-          itemLines.push("");
-          i += 1;
+          for (let blank = i; blank < peek; blank += 1) {
+            itemLines.push("");
+          }
+          i = peek;
           continue;
         }
         if (peek < lines.length) {

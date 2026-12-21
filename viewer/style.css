@@ -2214,6 +2214,8 @@ a.sim-tile:focus-visible {
 .evaluator-markdown-head > h4 {
   margin: 0;
   font-size: 0.92rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .evaluator-markdown-head .evaluator-output-link {
@@ -2368,10 +2370,15 @@ a.sim-tile:focus-visible {
     break-inside: avoid;
   }
 
-  .evaluator-markdown-body pre,
-  .evaluator-markdown-body .md-table-wrap {
+  .evaluator-markdown-body pre {
     overflow: visible;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .evaluator-markdown-body .md-table-wrap {
+    overflow: visible;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -2614,6 +2621,9 @@ a.sim-tile:focus-visible {
   h2,
   h3,
   h4,
+  h5,
+  h6,
+  .evaluator-markdown-head,
   summary {
     break-after: avoid;
   }

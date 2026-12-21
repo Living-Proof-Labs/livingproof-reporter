@@ -273,14 +273,126 @@ def test_markdown_parser_and_artifact_guards():
 
 
 def test_markdown_parser_handles_adversarial_markers_quickly():
+    distinct_ticks = "".join(("`" * k) + "a" for k in range(1, 720))
+    depth7_ticks = "**" + "*" + "~~" + "__" + "_" + "[" + distinct_ticks + "]()" + "_"
+    single_table_ticks = "| a | " + distinct_ticks + " |\n| --- | --- |\n| 1 | 2 |"
     for source in (
         "[" * 80000,
         "[a " * 25000,
         ("*" * 10000) + ("_a " * 5000) + ("**open " * 5000),
+        "- a\n" + ("\n" * 50000) + "  b\n",
+        distinct_ticks,
+        depth7_ticks,
+        single_table_ticks,
     ):
         data = _probe({"mode": "unit", "basePath": "a/b.md", "source": source})
         assert data["elapsedMs"] < 500
-        assert len(data["blocks"]) == 1
+        assert len(data["blocks"]) >= 1
+
+
+def test_markdown_table_trailing_escaped_backslash_and_mime_guards():
+    table = "| Path | Note |\n| --- | --- |\n| `a\\\\` | ok |"
+    parsed = _probe({"mode": "unit", "basePath": "a/b.md", "source": table})
+    block = parsed["blocks"][0]
+    assert block["type"] == "table"
+    assert len(block["rows"]) == 1
+    assert len(block["rows"][0]) == 2
+
+    # Ensure trailing escaped backslash before closing pipe stays intact.
+    escaped_table = "| Left | Right |\n| --- | --- |\n| one | two\\\\|"
+    parsed_escaped = _probe({"mode": "unit", "basePath": "a/b.md", "source": escaped_table})
+    row = parsed_escaped["blocks"][0]["rows"][0]
+    assert len(row) == 2
+    assert row[1] == [{"type": "text", "text": "two\\"}]
+
+    artifacts = [
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/spoof.html",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "image/png",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/spoof.svg",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "image/png",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/diagram.svg",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "image/svg+xml",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/transform.bin",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "application/xslt+xml",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/math.bin",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "application/mathml+xml",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/notes.md",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "TEXT/MARKDOWN; charset=utf-8",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/notes-x.md",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "text/x-markdown",
+        },
+        {
+            "path": f"evaluators/{EVALUATOR_ID}/output/plain.md",
+            "role": "evaluator-output",
+            "producer": EVALUATOR_ID,
+            "media_type": "text/plain",
+        },
+    ]
+    flags = _probe(
+        {
+            "mode": "unit",
+            "basePath": "a/b.md",
+            "evaluatorId": EVALUATOR_ID,
+            "artifacts": artifacts,
+        }
+    )
+    assert flags["imageOutputFlags"] == [
+        False,
+        False,
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert flags["linkableFlags"] == [
+        False,
+        False,
+        False,
+        False,
+        False,
+        True,
+        True,
+        True,
+    ]
+    assert flags["markdownFlags"] == [
+        False,
+        False,
+        False,
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
 
 
 def _write_run_with_markdown(store: Path, work: Path, src: Path, run_id: str) -> None:

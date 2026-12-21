@@ -843,8 +843,63 @@ function originalFileLink(entry: any, artifact: any): HTMLAnchorElement {
   return link;
 }
 
+function tryOriginalFileLink(entry: any, artifact: any): HTMLAnchorElement | null {
+  try {
+    return originalFileLink(entry, artifact);
+  } catch {
+    return null;
+  }
+}
+
+const MARKDOWN_FETCH_TIMEOUT_MS = 15000;
 const OVERSIZED_MARKDOWN_NOTE =
   "This Markdown file exceeds the inline display limit (256 KiB). Open the original file to read it.";
+const OVERSIZED_MARKDOWN_NOTE_NO_LINK =
+  "This Markdown file exceeds the inline display limit (256 KiB).";
+
+async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null) {
+    const parsedLength = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      void response.body?.cancel();
+      return null;
+    }
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).length > maxBytes) {
+      return null;
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
 
 function appendMarkdownImage(
   parent: HTMLElement,
@@ -876,7 +931,8 @@ function appendMarkdownImage(
     img.title = node.title;
   }
   figure.appendChild(img);
-  const canLink = !inLink && isSafeLinkableArtifact(artifact);
+  const link = !inLink && isSafeLinkableArtifact(artifact) ? tryOriginalFileLink(entry, artifact) : null;
+  const canLink = link !== null;
   if (node.alt !== "" || canLink) {
     const caption = document.createElement(inlineInText ? "span" : "figcaption");
     caption.className = "evaluator-output-description";
@@ -885,8 +941,8 @@ function appendMarkdownImage(
     } else if (node.alt !== "") {
       caption.textContent = node.alt;
     }
-    if (canLink) {
-      caption.appendChild(originalFileLink(entry, artifact));
+    if (link !== null) {
+      caption.appendChild(link);
     }
     figure.appendChild(caption);
   }
@@ -1085,26 +1141,24 @@ async function renderEvaluatorMarkdown(
   if (markdowns.length === 0) {
     return renderedImagePaths;
   }
-  const encoder = new TextEncoder();
   const loaded = await Promise.all(
     markdowns.map(async (artifact) => {
       if (typeof artifact.size_bytes === "number" && artifact.size_bytes > MAX_MARKDOWN_BYTES) {
         return { artifact, kind: "oversized" as const };
       }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), MARKDOWN_FETCH_TIMEOUT_MS);
       try {
-        const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store" });
+        const response = await fetch(files.artifactUrl(entry, artifact), {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
           throw new Error("HTTP " + response.status);
         }
-        const contentLength = response.headers.get("content-length");
-        if (contentLength !== null) {
-          const parsedLength = Number.parseInt(contentLength, 10);
-          if (Number.isFinite(parsedLength) && parsedLength > MAX_MARKDOWN_BYTES) {
-            return { artifact, kind: "oversized" as const };
-          }
-        }
-        const text = await response.text();
-        if (encoder.encode(text).length > MAX_MARKDOWN_BYTES) {
+        const text = await readBoundedText(response, MAX_MARKDOWN_BYTES);
+        if (text === null) {
           return { artifact, kind: "oversized" as const };
         }
         return { artifact, kind: "ok" as const, text };
@@ -1112,8 +1166,12 @@ async function renderEvaluatorMarkdown(
         return {
           artifact,
           kind: "error" as const,
-          message: (err as Error).message || "Unexpected error",
+          message: controller.signal.aborted
+            ? "Request timed out"
+            : (err as Error).message || "Unexpected error",
         };
+      } finally {
+        clearTimeout(timer);
       }
     }),
   );
@@ -1129,14 +1187,19 @@ async function renderEvaluatorMarkdown(
       : outputFileName(artifact.path);
     heading.textContent = title;
     head.appendChild(heading);
-    if (isSafeLinkableArtifact(artifact)) {
-      head.appendChild(originalFileLink(entry, artifact));
+    const link = isSafeLinkableArtifact(artifact) ? tryOriginalFileLink(entry, artifact) : null;
+    if (link !== null) {
+      head.appendChild(link);
     }
     section.appendChild(head);
     const body = document.createElement("div");
     body.className = "evaluator-markdown-body";
     if (item.kind === "oversized") {
-      addText(body, "evaluator-markdown-note", OVERSIZED_MARKDOWN_NOTE);
+      addText(
+        body,
+        "evaluator-markdown-note",
+        link !== null ? OVERSIZED_MARKDOWN_NOTE : OVERSIZED_MARKDOWN_NOTE_NO_LINK,
+      );
     } else if (item.kind === "error") {
       addText(body, "evaluator-error", "Could not load the Markdown output: " + item.message);
     } else {
@@ -1184,11 +1247,17 @@ function renderEvaluatorOutputs(
   heading.textContent = "Outputs";
   section.appendChild(heading);
   for (const artifact of images) {
+    let imageUrl: string;
+    try {
+      imageUrl = files.artifactUrl(entry, artifact);
+    } catch {
+      continue;
+    }
     const figure = document.createElement("figure");
     figure.className = "evaluator-output";
     const img = document.createElement("img");
     img.className = "evaluator-output-image";
-    img.src = files.artifactUrl(entry, artifact);
+    img.src = imageUrl;
     const title = typeof artifact.title === "string" ? artifact.title : "";
     const description = typeof artifact.description === "string" ? artifact.description : "";
     img.alt = title || artifact.path;
@@ -1201,10 +1270,13 @@ function renderEvaluatorOutputs(
       figure.appendChild(caption);
     }
     if (isSafeLinkableArtifact(artifact)) {
-      const fileNote = document.createElement("p");
-      fileNote.className = "evaluator-output-file";
-      fileNote.appendChild(originalFileLink(entry, artifact));
-      figure.appendChild(fileNote);
+      const link = tryOriginalFileLink(entry, artifact);
+      if (link !== null) {
+        const fileNote = document.createElement("p");
+        fileNote.className = "evaluator-output-file";
+        fileNote.appendChild(link);
+        figure.appendChild(fileNote);
+      }
     }
     section.appendChild(figure);
   }
@@ -2280,7 +2352,7 @@ function expandForPrint(): void {
   for (const panel of detailEl.querySelectorAll<HTMLElement>(".eval-tabpanel")) {
     panel.hidden = false;
   }
-  for (const el of detailEl.querySelectorAll<HTMLElement>(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title], .review-instructions-title > a[title]")) {
+  for (const el of detailEl.querySelectorAll<HTMLElement>(".file-item > a[title], .evaluator-evidence li > [title], .meta-table td > :is(a, span)[title]:not(.short-id), .lossless-path[title], .review-instructions-title > a[title], .evaluator-output-link[title]")) {
     if (el.nextElementSibling?.classList.contains("print-path")) {
       continue;
     }

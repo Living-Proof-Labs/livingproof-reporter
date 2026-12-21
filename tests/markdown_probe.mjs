@@ -5,6 +5,7 @@ import {
   isEvaluatorImageOutput,
   isMarkdownOutputArtifact,
   isSafeExternalUrl,
+  isSafeLinkableArtifact,
   isSafeRasterImageArtifact,
   parseMarkdown,
   resolveMarkdownImage,
@@ -45,6 +46,7 @@ if (input.mode === "unit") {
     markdownFlags: (input.artifacts || []).map((a) => isMarkdownOutputArtifact(a, input.evaluatorId)),
     rasterFlags: (input.artifacts || []).map((a) => isSafeRasterImageArtifact(a)),
     imageOutputFlags: (input.artifacts || []).map((a) => isEvaluatorImageOutput(a, input.evaluatorId)),
+    linkableFlags: (input.artifacts || []).map((a) => isSafeLinkableArtifact(a)),
   }), () => process.exit(0));
   await new Promise(() => {});
 }
