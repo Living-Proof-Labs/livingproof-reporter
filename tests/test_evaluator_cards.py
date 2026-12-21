@@ -22,6 +22,7 @@ CARD_FIELDS = {
     "id",
     "version",
     "verdict",
+    "participation",
     "title",
     "purpose",
     "iconSvg",

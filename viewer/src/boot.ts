@@ -7,6 +7,7 @@ import { relativeTime, runDates, scenarioLabel, scenarioText, type RunDate } fro
 import { dayGroups, filterRuns, historyCap, historyCountText, historyRun, newestFirst, parseRoute, runCountText, runHref, trialNameParts, trialNames, type HistoryRun } from "./history";
 import { openingTime, openingTitle } from "./opening";
 import { entryProblem, listEntries, manifestUrl } from "./run-files";
+import { originalAutomatedVerdict } from "./participation";
 import { storedClockText, storedDayText, storedTimeText } from "./time";
 
 export interface BootRunResult {
@@ -173,6 +174,12 @@ function renderRunHero(entry: any, run: any): HTMLElement {
   who.append(title, line);
   const verdict = mk("div", "summary-verdict");
   verdict.append(mk("p", "verdict-label", "Run verdict"), badge(run?.verdict));
+  const automated = originalAutomatedVerdict(run);
+  if (automated !== null) {
+    const note = mk("p", "automated-verdict");
+    note.append(document.createTextNode("Automated verdict: "), badge(automated));
+    verdict.appendChild(note);
+  }
   head.append(who, verdict);
   summary.appendChild(head);
   if ((run.evaluators || []).length > 0) summary.appendChild(loadingSlot("Loading evaluators\u2026", "evaluators-loading", false));

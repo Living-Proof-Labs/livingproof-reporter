@@ -1,0 +1,61 @@
+{
+  "format": "livingproof-evaluator-result/2.0.0",
+  "evaluator": {
+    "id": "example-timing-check",
+    "version": "1.1.0",
+    "execution": "deterministic",
+    "display_name": "Example Timing Check",
+    "publisher": "Living Proof Labs (example data)",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 7v5l3 2\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"12\" cy=\"12\" r=\"8\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>"
+  },
+  "inputs": [
+    {
+      "role": "evidence-manifest",
+      "uri": "manifest.json",
+      "sha256": "13b955dc81d1b718e5cfb6cf7f4222292c46c2b4b2ecf595b8d1aabcc5be54ed"
+    }
+  ],
+  "timestamps": {
+    "started_at": "2026-12-19T09:50:00Z",
+    "completed_at": "2026-12-19T09:50:28Z"
+  },
+  "descriptor": {
+    "title": "Example Timing Check",
+    "purpose": "Example data \u2014 fictional runs for design. Looks at how long the fictional walk took against its allowance.",
+    "version": "1.1.0",
+    "kind": "Example check",
+    "source": "Living Proof Labs (example data)",
+    "tier": "verdict",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M12 7v5l3 2\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"12\" cy=\"12\" r=\"8\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>",
+    "icon_accessible_name": "Example Timing Check",
+    "findings": [
+      {
+        "text": "Example Timing Check. Fictional finding: exceeded time limit.",
+        "severity": "Needs attention"
+      }
+    ],
+    "facts": [
+      {
+        "state": "failed",
+        "label": "Finishes within the allowed time",
+        "detail": "The fictional walk took longer than its allowance."
+      },
+      {
+        "state": "passed",
+        "label": "Starts promptly",
+        "detail": "The fictional robot started moving soon after the command."
+      },
+      {
+        "state": "setting",
+        "label": "Clock",
+        "detail": "Simulated clock",
+        "default": true
+      },
+      {
+        "state": "setting",
+        "label": "Allowance",
+        "detail": "Set by the example plan"
+      }
+    ]
+  }
+}

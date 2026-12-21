@@ -28,6 +28,11 @@ import {
   ROLE_REVIEW_INSTRUCTIONS,
 } from "./roles";
 import { provenanceRows } from "./provenance";
+import {
+  originalAutomatedVerdict,
+  predecessorDigest,
+  showsVerdictMark,
+} from "./participation";
 import type { BootResult, BootRunResult } from "./boot";
 import type { RunFiles } from "./run-files";
 import { countedFindings, openingTime, openingTitle } from "./opening";
@@ -39,14 +44,21 @@ import {
   historyCap,
   historyCountText,
   historyRun,
+  humanWorldTitle,
   markOrder,
   newestFirst,
   parseRoute,
   runCountText,
   runHref,
+  scenarioCountText,
+  shouldGroupByWorld,
   trialNameParts,
   trialNames,
+  worldGroups,
+  worldStorageKey,
   type HistoryRun,
+  type TrialName,
+  type VerdictCount,
 } from "./history";
 import {
   compareRow,
@@ -591,6 +603,29 @@ function renderEvaluatorEvidence(
   article.appendChild(section);
 }
 
+// A quiet label for an entry stored as advisory: recorded, never counted in
+// the run verdict. It is text, not a verdict colour.
+function advisoryTag(): HTMLSpanElement {
+  const tag = document.createElement("span");
+  tag.className = "advisory-tag";
+  tag.textContent = "Advisory";
+  return tag;
+}
+
+// The original automated verdict of a graded review revision, beside the
+// revision's own stored verdict. The words are the stored value only.
+function automatedVerdictNote(run: any): HTMLElement | null {
+  const automated = originalAutomatedVerdict(run);
+  if (automated === null) {
+    return null;
+  }
+  const note = document.createElement("p");
+  note.className = "automated-verdict";
+  note.appendChild(document.createTextNode("Automated verdict: "));
+  note.appendChild(badge(automated));
+  return note;
+}
+
 function renderCard(
   card: EvaluatorCard,
   container: HTMLElement,
@@ -629,7 +664,13 @@ function renderCard(
     titles.appendChild(origin);
   }
   head.appendChild(titles);
-  head.appendChild(badge(card.verdict));
+  // An instructional entry, or one with no stored verdict, shows no badge.
+  if (showsVerdictMark(card.verdict, card.participation)) {
+    head.appendChild(badge(card.verdict));
+  }
+  if (card.participation === "advisory") {
+    head.appendChild(advisoryTag());
+  }
   article.appendChild(head);
   // The evaluator's own one-line text, in full. When it is the first finding,
   // the findings list below already shows it.
@@ -734,8 +775,13 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
   mark.setAttribute("aria-controls", panelId);
   mark.setAttribute("aria-selected", "false");
   mark.tabIndex = index === 0 ? 0 : -1;
+  const showsMark = showsVerdictMark(card.verdict, card.participation);
+  const advisory = card.participation === "advisory";
   const verdict = card.verdict || "UNKNOWN";
-  mark.setAttribute("aria-label", card.title + ", " + verdict);
+  mark.setAttribute(
+    "aria-label",
+    card.title + (showsMark ? ", " + verdict : "") + (advisory ? ", Advisory" : ""),
+  );
 
   const face = document.createElement("span");
   face.className = "eval-face";
@@ -749,16 +795,23 @@ function evaluatorMark(card: EvaluatorCard, index: number, panelId: string): HTM
     letter.textContent = markLetter(card.title);
     face.appendChild(letter);
   }
-  const pip = document.createElement("span");
-  pip.className = "eval-pip " + verdictPipClass(card.verdict);
-  pip.appendChild(pipGlyph(card.verdict));
-  face.appendChild(pip);
+  if (showsMark) {
+    const pip = document.createElement("span");
+    pip.className = "eval-pip " + verdictPipClass(card.verdict);
+    pip.appendChild(pipGlyph(card.verdict));
+    face.appendChild(pip);
+  }
   mark.appendChild(face);
 
   const name = document.createElement("span");
   name.className = "eval-name";
   name.textContent = card.title;
   mark.appendChild(name);
+  if (advisory) {
+    const tag = advisoryTag();
+    tag.setAttribute("aria-hidden", "true");
+    mark.appendChild(tag);
+  }
   if (card.line !== null) {
     const line = document.createElement("span");
     line.className = "eval-line";
@@ -1909,6 +1962,17 @@ async function renderRunDetail(
   if (canReuseSummary && bootRun !== null) {
     summary = bootRun.summaryCard;
     verdict = summary.querySelector(".summary-verdict") as HTMLElement;
+    if (!verdict.querySelector(".automated-verdict")) {
+      const automatedNote = automatedVerdictNote(run);
+      if (automatedNote !== null) {
+        const headline = verdict.querySelector(".badge");
+        if (headline !== null) {
+          headline.after(automatedNote);
+        } else {
+          verdict.appendChild(automatedNote);
+        }
+      }
+    }
     evaluatorsSlot = summary.querySelector(".evaluators-loading") as HTMLElement | null;
   } else {
     summary = sectionCard("Summary");
@@ -1934,6 +1998,10 @@ async function renderRunDetail(
     verdict.className = "summary-verdict";
     addText(verdict, "verdict-label", "Run verdict");
     verdict.appendChild(badge(run && run.verdict));
+    const automatedNote = automatedVerdictNote(run);
+    if (automatedNote !== null) {
+      verdict.appendChild(automatedNote);
+    }
     head.appendChild(verdict);
     summary.appendChild(head);
     if ((run.evaluators || []).length > 0) {
@@ -1994,6 +2062,11 @@ async function renderRunDetail(
     if (evaluator && typeof evaluator.id === "string") {
       addRow(provenanceTable, "Evaluator", storedId(evaluator.id + (evaluator.version ? " " + evaluator.version : "")));
     }
+  }
+  // The predecessor revision's run.json digest is a hash, so it shows here only.
+  const predecessor = predecessorDigest(run);
+  if (predecessor !== null) {
+    addRow(provenanceTable, "Predecessor Digest", shortIdNode(predecessor, "predecessor digest"));
   }
   const trialsLoad = renderTrials(entry, run);
   provenance.body.appendChild(provenanceTable);
@@ -2365,6 +2438,7 @@ let historyPromise: Promise<HistoryData> | null = null;
 interface HistoryData {
   runs: HistoryRun[];
   titles: Map<string, string>;
+  worldTitles: Map<string, string>;
   // True while only index.json is read: the rows show, the marks are pending.
   loading?: boolean;
   loadError?: string | null;
@@ -2467,6 +2541,43 @@ async function evaluatorTitle(id: string, ordered: { entry: any; run: any }[]): 
   return id;
 }
 
+// The world's stored human title: prefer world.title already on index.json or
+// run.json, otherwise one cached fetch of the stored x-world document per
+// distinct world.id, falling back to deterministic humanization of world.id.
+async function worldTitleFor(
+  worldId: string,
+  runs: readonly HistoryRun[],
+  ordered: { entry: any; run: any }[],
+): Promise<string> {
+  for (const run of runs) {
+    if (run.worldId === worldId && run.worldTitle !== null) {
+      return run.worldTitle;
+    }
+  }
+  for (let index = 0; index < ordered.length; index += 1) {
+    const historyItem = runs[index];
+    const { entry, run } = ordered[index];
+    if (historyItem?.worldId !== worldId || run === null) {
+      continue;
+    }
+    const artifact = files.findArtifacts(run, { role: EXT_WORLD })[0] ?? null;
+    if (artifact === null) {
+      continue;
+    }
+    try {
+      const doc = await fetchJsonCached(files.artifactUrl(entry, artifact));
+      const rawTitle = doc !== null && typeof doc === "object" ? (doc as { title?: unknown }).title : null;
+      if (typeof rawTitle === "string" && rawTitle.trim() !== "") {
+        return rawTitle.trim();
+      }
+    } catch {
+      // Fall back to deterministic humanization below.
+    }
+    break;
+  }
+  return humanWorldTitle(worldId);
+}
+
 function loadHistory(): Promise<HistoryData> {
   if (historyPromise === null) {
     historyPromise = (async function () {
@@ -2499,13 +2610,28 @@ function loadHistory(): Promise<HistoryData> {
       historyItems = ordered;
       const runs = ordered.map((item) => historyRun(item.entry, item.run));
       const ids = markOrder(runs);
-      const titlePairs = await Promise.all(
-        ids.map(async function (id): Promise<[string, string]> {
-          return [id, await evaluatorTitle(id, ordered)];
-        }),
-      );
+      const distinctWorldIds: string[] = [];
+      for (const item of trialNames(runs)) {
+        const worldId = item.latest.worldId;
+        if (worldId !== null && !distinctWorldIds.includes(worldId)) {
+          distinctWorldIds.push(worldId);
+        }
+      }
+      const [titlePairs, worldTitlePairs] = await Promise.all([
+        Promise.all(
+          ids.map(async function (id): Promise<[string, string]> {
+            return [id, await evaluatorTitle(id, ordered)];
+          }),
+        ),
+        Promise.all(
+          distinctWorldIds.map(async function (worldId): Promise<[string, string]> {
+            return [worldId, await worldTitleFor(worldId, runs, ordered)];
+          }),
+        ),
+      ]);
       const titles = new Map<string, string>(titlePairs);
-      return { runs: runs, titles: titles, loadError: loadError };
+      const worldTitles = new Map<string, string>(worldTitlePairs);
+      return { runs: runs, titles: titles, worldTitles: worldTitles, loadError: loadError };
     })();
   }
   return historyPromise;
@@ -2574,7 +2700,7 @@ function marksNode(run: HistoryRun, titles: Map<string, string>, loading = false
     return marks;
   }
   for (const mark of run.marks) {
-    if (mark.verdict === "NONE") {
+    if (!showsVerdictMark(mark.verdict, mark.participation)) {
       continue;
     }
     const title = titles.get(mark.id) || mark.id;
@@ -2598,14 +2724,155 @@ function storedTimeNode(className: string, iso: string | null, shown: string | n
   return time;
 }
 
+function openWorldsStorageKey(): string {
+  try {
+    return "livingproof.history.openWorlds:" + window.location.pathname;
+  } catch {
+    return "livingproof.history.openWorlds";
+  }
+}
+
+function readOpenWorlds(): Set<string> {
+  try {
+    const raw = window.sessionStorage.getItem(openWorldsStorageKey());
+    if (!raw) {
+      return new Set();
+    }
+    const open = new Set<string>();
+    for (const part of raw.split("\n")) {
+      if (part !== "") {
+        open.add(decodeURIComponent(part));
+      }
+    }
+    return open;
+  } catch {
+    // sessionStorage may be unavailable in private or sandboxed contexts.
+  }
+  return new Set();
+}
+
+function writeOpenWorlds(openKeys: Set<string>): void {
+  try {
+    const encoded = [...openKeys].map((key) => encodeURIComponent(key)).join("\n");
+    window.sessionStorage.setItem(openWorldsStorageKey(), encoded);
+  } catch {
+    // Fail gracefully when sessionStorage is unavailable.
+  }
+}
+
+function worldChevron(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "world-chevron");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("d", "M6 3.5 10.5 8 6 12.5");
+  svg.appendChild(path);
+  return svg;
+}
+
+function renderRollupItem(entry: VerdictCount): HTMLSpanElement {
+  const item = document.createElement("span");
+  item.className = "world-rollup-item" + (entry.count === 0 ? " is-zero" : "");
+  const pip = document.createElement("span");
+  pip.className = "eval-pip " + verdictPipClass(entry.verdict);
+  pip.setAttribute("aria-hidden", "true");
+  pip.appendChild(pipGlyph(entry.verdict));
+  item.appendChild(pip);
+  const text = document.createElement("span");
+  text.textContent = String(entry.count) + " " + entry.label;
+  item.appendChild(text);
+  return item;
+}
+
+function renderTrialRow(item: TrialName, data: HistoryData): HTMLLIElement {
+  const row = document.createElement("li");
+  row.className = "trial-name-row";
+  const cell = document.createElement("div");
+  cell.className = "trial-name-cell";
+  cell.appendChild(scenarioNode(item.name));
+  const meta = document.createElement("span");
+  meta.className = "trial-meta";
+  const latestDay = storedDayText(item.latest.startedAt);
+  meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
+  cell.appendChild(meta);
+  row.appendChild(cell);
+  const marks = marksNode(item.latest, data.titles, data.loading === true);
+  marks.setAttribute("aria-label", "Latest run");
+  marks.setAttribute("role", "group");
+  row.appendChild(marks);
+  const link = document.createElement("a");
+  link.className = "compare-link";
+  link.href = compareHref(item.name);
+  link.textContent = "Compare runs";
+  link.title = item.name;
+  link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
+  row.appendChild(link);
+  return row;
+}
+
 function renderTrialNames(data: HistoryData): HTMLElement {
-  const section = sectionCard("Scenarios");
-  section.classList.add("history-names");
   const names = trialNames(data.runs);
+  const groups = worldGroups(names, data.worldTitles);
+  const grouped = shouldGroupByWorld(groups);
+
+  const section = document.createElement("section");
+  section.className = "card history-names";
+  const heading = document.createElement("h2");
+  heading.textContent = "Scenarios";
+
+  const detailsList: { key: string; details: HTMLDetailsElement }[] = [];
+  const openWorlds = grouped ? readOpenWorlds() : new Set<string>();
+
+  if (grouped) {
+    const head = document.createElement("div");
+    head.className = "scenarios-head";
+    head.appendChild(heading);
+    const controls = document.createElement("div");
+    controls.className = "world-controls";
+    const expandBtn = document.createElement("button");
+    expandBtn.type = "button";
+    expandBtn.className = "world-control-btn";
+    expandBtn.textContent = "Expand all";
+    expandBtn.addEventListener("click", function () {
+      for (const entry of detailsList) {
+        entry.details.open = true;
+        openWorlds.add(entry.key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+    const collapseBtn = document.createElement("button");
+    collapseBtn.type = "button";
+    collapseBtn.className = "world-control-btn";
+    collapseBtn.textContent = "Collapse all";
+    collapseBtn.addEventListener("click", function () {
+      for (const entry of detailsList) {
+        entry.details.open = false;
+        openWorlds.delete(entry.key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+    controls.appendChild(expandBtn);
+    controls.appendChild(collapseBtn);
+    head.appendChild(controls);
+    section.appendChild(head);
+  } else {
+    section.appendChild(heading);
+  }
+
   const days = data.runs.map((run) => storedDayText(run.startedAt)).filter((day) => day !== null);
   const span = document.createElement("p");
   span.className = "history-span";
   let spanText = historyCountText(data.runs.length, historyLimit);
+  if (grouped) {
+    spanText += ", " + scenarioCountText(names.length) + " in " + String(groups.length) + " worlds";
+  }
   if (days.length > 0) {
     const newest = days[0] as string;
     const oldest = days[days.length - 1] as string;
@@ -2613,34 +2880,83 @@ function renderTrialNames(data: HistoryData): HTMLElement {
   }
   span.textContent = spanText;
   section.appendChild(span);
-  const list = document.createElement("ul");
-  list.className = "trial-names";
-  for (const item of names) {
-    const row = document.createElement("li");
-    row.className = "trial-name-row";
-    const cell = document.createElement("div");
-    cell.className = "trial-name-cell";
-    cell.appendChild(scenarioNode(item.name));
-    const meta = document.createElement("span");
-    meta.className = "trial-meta";
-    const latestDay = storedDayText(item.latest.startedAt);
-    meta.textContent = runCountText(item.count) + (latestDay ? " · latest " + latestDay : "");
-    cell.appendChild(meta);
-    row.appendChild(cell);
-    const marks = marksNode(item.latest, data.titles, data.loading === true);
-    marks.setAttribute("aria-label", "Latest run");
-    marks.setAttribute("role", "group");
-    row.appendChild(marks);
-    const link = document.createElement("a");
-    link.className = "compare-link";
-    link.href = compareHref(item.name);
-    link.textContent = "Compare runs";
-    link.title = item.name;
-    link.setAttribute("aria-label", "Compare runs of " + scenarioText(item.name));
-    row.appendChild(link);
-    list.appendChild(row);
+
+  if (!grouped) {
+    const list = document.createElement("ul");
+    list.className = "trial-names";
+    for (const item of names) {
+      list.appendChild(renderTrialRow(item, data));
+    }
+    section.appendChild(list);
+    return section;
   }
-  section.appendChild(list);
+
+  const container = document.createElement("div");
+  container.className = "world-groups";
+  for (const group of groups) {
+    const key = worldStorageKey(group.worldId);
+    const details = document.createElement("details");
+    details.className = "world-group";
+    details.dataset.worldId = key;
+    if (openWorlds.has(key)) {
+      details.open = true;
+    }
+
+    const summary = document.createElement("summary");
+    summary.className = "world-summary";
+    summary.appendChild(worldChevron());
+
+    const main = document.createElement("span");
+    main.className = "world-summary-main";
+    const title = document.createElement("span");
+    title.className = "world-title";
+    title.textContent = group.title;
+    if (group.worldId !== null) {
+      title.title = group.worldId;
+    }
+    main.appendChild(title);
+    const counts = document.createElement("span");
+    counts.className = "world-counts";
+    counts.textContent = scenarioCountText(group.trials.length) + " · " + runCountText(group.runCount);
+    main.appendChild(counts);
+    summary.appendChild(main);
+
+    const rollup = document.createElement("span");
+    rollup.className = "world-rollup";
+    const rollupLabel = document.createElement("span");
+    rollupLabel.className = "world-rollup-label";
+    rollupLabel.textContent = "Latest run per scenario";
+    rollup.appendChild(rollupLabel);
+    const rollupCounts = document.createElement("span");
+    rollupCounts.className = "world-rollup-counts";
+    for (const entry of group.rollup) {
+      rollupCounts.appendChild(renderRollupItem(entry));
+    }
+    rollup.appendChild(rollupCounts);
+    summary.appendChild(rollup);
+
+    details.appendChild(summary);
+
+    const list = document.createElement("ul");
+    list.className = "trial-names world-trial-names";
+    for (const item of group.trials) {
+      list.appendChild(renderTrialRow(item, data));
+    }
+    details.appendChild(list);
+
+    details.addEventListener("toggle", function () {
+      if (details.open) {
+        openWorlds.add(key);
+      } else {
+        openWorlds.delete(key);
+      }
+      writeOpenWorlds(openWorlds);
+    });
+
+    detailsList.push({ key: key, details: details });
+    container.appendChild(details);
+  }
+  section.appendChild(container);
   return section;
 }
 
@@ -2830,6 +3146,7 @@ async function renderHistory(): Promise<void> {
     early = {
       runs: newestFirst(historyEntries.map((entry) => historyRun(entry, null))),
       titles: new Map(),
+      worldTitles: new Map(),
       loading: true,
     };
     names = renderTrialNames(early);
@@ -3403,8 +3720,11 @@ function renderCompareTable(
         const cell = document.createElement("td");
         cell.className = "col-mark";
         const mark = (row.marks || []).find((item) => item.id === id);
-        if (mark) {
+        if (mark && showsVerdictMark(mark.verdict, mark.participation)) {
           cell.appendChild(historyMark(mark.verdict, (titles.get(id) || id) + ": " + (mark.verdict || "UNKNOWN")));
+        } else if (mark) {
+          // Stored on this run, but with no verdict to show.
+          cell.textContent = "";
         } else {
           cell.textContent = "—";
           cell.classList.add("is-missing");
@@ -3749,10 +4069,6 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
       const found = datesOf(name).get(row.id);
       return found === undefined ? "Run (time not recorded)" : found.label;
     };
-    const markLabel = (row: CompareRow): string => {
-      const marks = row.marks === null ? [] : row.marks;
-      return marks.map((mark) => (data.titles.get(mark.id) || mark.id) + " " + (mark.verdict || "UNKNOWN")).join(", ");
-    };
     const runLink = (row: CompareRow, text: string, name: string = trial): HTMLAnchorElement => {
       const link = document.createElement("a");
       link.href = runHref(row.id);
@@ -3775,7 +4091,7 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
     const ownLabel = scenarioLabel(trial);
     line.appendChild(
       document.createTextNode(
-        (view.later === null ? "This is the latest of the " : "This is one of the ") + String(view.total) + " runs stored for this scenario ",
+        (view.later === null ? "This is the latest of the " : "This is one of the ") + String(view.total) + " runs stored for this scenario" + (ownLabel.chip !== null ? " " : ""),
       ),
     );
     if (ownLabel.chip !== null) {
@@ -3890,7 +4206,6 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
         labelOf(row) +
         ", " +
         (row.verdict || "UNKNOWN") +
-        (markLabel(row) === "" ? "" : ", " + markLabel(row)) +
         (row.findings === null ? ", findings not read" : ", " + findingsText(row.findings));
       tile.setAttribute("aria-label", spoken);
       const tagEl = document.createElement("span");
@@ -3901,22 +4216,18 @@ async function renderSimilarRuns(entry: any, run: any): Promise<HTMLElement | nu
       date.className = "sim-date";
       date.setAttribute("aria-hidden", "true");
       date.textContent = dayOf(row) || "No time";
-      const marks = document.createElement("span");
-      marks.className = "sim-marks";
-      marks.setAttribute("aria-hidden", "true");
-      for (const mark of row.marks || []) {
-        const pip = document.createElement("span");
-        pip.className = "mini eval-pip " + verdictPipClass(mark.verdict);
-        pip.appendChild(pipGlyph(mark.verdict));
-        marks.appendChild(pip);
-      }
+      // One overall verdict per tile: a row of per-evaluator pips overflows a
+      // small tile once a run has several reviews.
+      const overall = badge(row.verdict);
+      overall.classList.add("sim-verdict");
+      overall.setAttribute("aria-hidden", "true");
       const count = document.createElement("span");
       count.className = "sim-f";
       count.setAttribute("aria-hidden", "true");
       count.textContent = row.findings === null ? "not read" : row.findings === 0 ? "no findings" : findingsText(row.findings);
       tile.appendChild(tagEl);
       tile.appendChild(date);
-      tile.appendChild(marks);
+      tile.appendChild(overall);
       tile.appendChild(count);
       item.appendChild(tile);
       strip.appendChild(item);

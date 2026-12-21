@@ -6,10 +6,13 @@
 // evaluator verdicts. No DOM access, so tests can load this file under Node.
 
 import { scenarioText } from "./friendly.ts";
+import { storedParticipation, type Participation } from "./participation.ts";
 
 export interface EvaluatorMark {
   id: string;
   verdict: string | null;
+  // The stored participation, or null for a legacy entry.
+  participation: Participation | null;
 }
 
 export interface HistoryRun {
@@ -22,6 +25,32 @@ export interface HistoryRun {
   // Null when the run's run.json could not be read. An empty list is a run
   // that stores no evaluators.
   marks: EvaluatorMark[] | null;
+  // Stored world.id (preferring index.json entry.world over run.json world), or null.
+  worldId: string | null;
+  // Optional stored world.title from index.json or run.json, or null.
+  worldTitle: string | null;
+}
+
+export interface StoredWorldRef {
+  id: string | null;
+  title: string | null;
+}
+
+export interface VerdictCount {
+  verdict: string;
+  label: string;
+  count: number;
+}
+
+export interface WorldGroup {
+  // Stored world.id, or null for scenarios whose latest run records no world.
+  worldId: string | null;
+  // Display title: resolved stored title, humanized worldId, or NO_WORLD_LABEL.
+  title: string;
+  trials: TrialName[];
+  runCount: number;
+  // Latest-run-per-scenario verdict roll-up; counts always sum to trials.length.
+  rollup: VerdictCount[];
 }
 
 export interface TrialName {
@@ -73,7 +102,11 @@ export function evaluatorMarks(run: unknown): EvaluatorMark[] {
     if (id === null) {
       continue;
     }
-    marks.push({ id: id, verdict: text((evaluator as { verdict?: unknown }).verdict) });
+    marks.push({
+      id: id,
+      verdict: text((evaluator as { verdict?: unknown }).verdict),
+      participation: storedParticipation(evaluator),
+    });
   }
   return marks;
 }
@@ -89,6 +122,35 @@ function storedCompletedAt(run: unknown): string | null {
   return text((provenance as { completed_at?: unknown }).completed_at);
 }
 
+function readWorldRef(value: unknown): StoredWorldRef {
+  if (typeof value === "string") {
+    return { id: text(value), title: null };
+  }
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as { id?: unknown; title?: unknown };
+    return { id: text(record.id), title: text(record.title) };
+  }
+  return { id: null, title: null };
+}
+
+// Prefer entry.world from index.json when present; otherwise fall back to
+// run.json's stored world reference.
+export function storedWorldRef(entry: unknown, run: unknown | null): StoredWorldRef {
+  const entryWorld =
+    entry !== null && typeof entry === "object" ? (entry as { world?: unknown }).world : null;
+  const runWorld =
+    run !== null && typeof run === "object" ? (run as { world?: unknown }).world : null;
+  const primary = readWorldRef(entryWorld);
+  const secondary = readWorldRef(runWorld);
+  const id = primary.id ?? secondary.id;
+  const title =
+    primary.title ??
+    (primary.id === null || secondary.id === null || primary.id === secondary.id
+      ? secondary.title
+      : null);
+  return { id: id, title: title };
+}
+
 export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
   const stored = (entry && typeof entry === "object" ? entry : {}) as {
     id?: unknown;
@@ -97,6 +159,7 @@ export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
     started_at?: unknown;
     startedAt?: unknown;
   };
+  const world = storedWorldRef(entry, run);
   return {
     id: text(stored.id) ?? "",
     trial: entryTrialName(stored.trial),
@@ -104,6 +167,8 @@ export function historyRun(entry: unknown, run: unknown | null): HistoryRun {
     startedAt: text(stored.started_at) ?? text(stored.startedAt),
     completedAt: storedCompletedAt(run),
     marks: run === null ? null : evaluatorMarks(run),
+    worldId: world.id,
+    worldTitle: world.title,
   };
 }
 
@@ -216,7 +281,7 @@ export function filterRuns(runs: readonly HistoryRun[], query: string): HistoryR
 }
 
 // Evaluator ids in the order their marks appear, first seen first.
-export function markOrder(runs: readonly HistoryRun[]): string[] {
+export function markOrder(runs: readonly Pick<HistoryRun, "marks">[]): string[] {
   const order: string[] = [];
   for (const run of runs) {
     for (const mark of run.marks || []) {
@@ -289,4 +354,142 @@ export function parseRoute(hash: string): HistoryRoute {
     }
   }
   return { view: "history" };
+}
+
+export const NO_WORLD_LABEL = "No world recorded";
+export const NO_WORLD_STORAGE_KEY = "__none__";
+export const WORLD_GROUP_MIN_SCENARIOS = 6;
+
+// Deterministic fallback when no stored world title is available. No hardcoded
+// world-name map: splits on hyphens/underscores/spaces and capitalizes the first word.
+export function humanWorldTitle(worldId: string): string {
+  const words = worldId.split(/[-_\s]+/).filter((word) => word !== "");
+  if (words.length === 0) {
+    return worldId;
+  }
+  return words
+    .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+    .join(" ");
+}
+
+export function worldStorageKey(worldId: string | null): string {
+  return worldId === null ? NO_WORLD_STORAGE_KEY : worldId;
+}
+
+export function scenarioCountText(count: number): string {
+  return count === 1 ? "1 scenario" : String(count) + " scenarios";
+}
+
+function verdictLabel(verdict: string): string {
+  if (verdict === "PASS") {
+    return "passed";
+  }
+  if (verdict === "FAIL") {
+    return "failed";
+  }
+  return verdict.toLowerCase().replace(/[_-]+/g, " ");
+}
+
+// Count stored verdicts from each scenario's latest run (never inventing a
+// synthetic world verdict). Always includes PASS and FAIL, plus any other
+// verdict bucket whenever its count > 0 so counts always sum to trials.length.
+export function latestRunRollup(trials: readonly TrialName[]): VerdictCount[] {
+  let passed = 0;
+  let failed = 0;
+  const other = new Map<string, number>();
+  for (const item of trials) {
+    const verdict = item.latest.verdict ?? "UNKNOWN";
+    if (verdict === "PASS") {
+      passed += 1;
+    } else if (verdict === "FAIL") {
+      failed += 1;
+    } else {
+      other.set(verdict, (other.get(verdict) ?? 0) + 1);
+    }
+  }
+  const rollup: VerdictCount[] = [
+    { verdict: "PASS", label: "passed", count: passed },
+    { verdict: "FAIL", label: "failed", count: failed },
+  ];
+  const extraKeys = [...other.keys()].sort((a, b) => {
+    if (a === "INCONCLUSIVE") return -1;
+    if (b === "INCONCLUSIVE") return 1;
+    return a.localeCompare(b);
+  });
+  for (const verdict of extraKeys) {
+    const count = other.get(verdict) ?? 0;
+    if (count > 0) {
+      rollup.push({ verdict: verdict, label: verdictLabel(verdict), count: count });
+    }
+  }
+  return rollup;
+}
+
+// Group scenarios by their latest run's stored world.id so a scenario that
+// spans worlds never duplicates across groups. Worlds sort alphabetically by
+// display title, with "No world recorded" always last.
+export function worldGroups(
+  trials: readonly TrialName[],
+  worldTitles?: ReadonlyMap<string, string>,
+): WorldGroup[] {
+  const byWorld = new Map<string | null, TrialName[]>();
+  const inlineTitles = new Map<string, string>();
+  for (const item of trials) {
+    const key = item.latest.worldId;
+    if (key !== null && item.latest.worldTitle !== null && !inlineTitles.has(key)) {
+      inlineTitles.set(key, item.latest.worldTitle);
+    }
+    const list = byWorld.get(key);
+    if (list) {
+      list.push(item);
+    } else {
+      byWorld.set(key, [item]);
+    }
+  }
+  const groups: WorldGroup[] = [];
+  for (const [worldId, items] of byWorld.entries()) {
+    let title: string;
+    if (worldId === null) {
+      title = NO_WORLD_LABEL;
+    } else {
+      const storedTitle = inlineTitles.get(worldId) ?? worldTitles?.get(worldId) ?? null;
+      title =
+        storedTitle !== null && storedTitle.trim() !== ""
+          ? storedTitle.trim()
+          : humanWorldTitle(worldId);
+    }
+    const runCount = items.reduce((sum, item) => sum + item.count, 0);
+    groups.push({
+      worldId: worldId,
+      title: title,
+      trials: items,
+      runCount: runCount,
+      rollup: latestRunRollup(items),
+    });
+  }
+  groups.sort(function (a, b) {
+    if (a.worldId === null && b.worldId === null) {
+      return 0;
+    }
+    if (a.worldId === null) {
+      return 1;
+    }
+    if (b.worldId === null) {
+      return -1;
+    }
+    const cmp = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+    return cmp !== 0 ? cmp : a.worldId.localeCompare(b.worldId);
+  });
+  return groups;
+}
+
+// Keep the flat list when no run records a world, when there is <= 1 world
+// group, or when there are <= 5 scenarios.
+export function shouldGroupByWorld(groups: readonly WorldGroup[]): boolean {
+  const hasRecordedWorld = groups.some((group) => group.worldId !== null);
+  if (!hasRecordedWorld || groups.length <= 1) {
+    return false;
+  }
+  const totalScenarios = groups.reduce((sum, group) => sum + group.trials.length, 0);
+  return totalScenarios >= WORLD_GROUP_MIN_SCENARIOS;
 }

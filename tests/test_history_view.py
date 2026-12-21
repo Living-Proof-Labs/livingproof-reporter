@@ -60,7 +60,10 @@ def test_rows_link_to_their_run_report_and_keep_stored_verdicts():
         assert row["href"] == "#run=" + row["id"]
         assert row["verdict"] == stored[row["id"]]
         evaluators = runs[row["id"]]["evaluators"]
-        assert row["marks"] == [{"id": e["id"], "verdict": e["verdict"]} for e in evaluators]
+        assert row["marks"] == [
+            {"id": e["id"], "verdict": e["verdict"], "participation": e.get("participation")}
+            for e in evaluators
+        ]
     assert view["markOrder"] == [
         "example-clearance-check",
         "example-path-check",
