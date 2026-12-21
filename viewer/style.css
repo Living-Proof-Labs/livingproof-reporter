@@ -414,6 +414,7 @@ a:hover {
 }
 
 .card > h2,
+.scenarios-head > h2,
 .lossless > summary {
   margin: 0 0 1.1rem;
   font-size: 0.78rem;
@@ -1321,6 +1322,196 @@ a.sim-tile:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
+/* World-grouped Scenarios list. */
+.scenarios-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.45rem;
+}
+
+.scenarios-head > h2 {
+  margin: 0;
+}
+
+.world-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.world-control-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.15rem 0;
+  color: var(--link);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.world-control-btn:hover {
+  color: var(--link-hover);
+}
+
+.world-control-btn:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.world-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.world-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.world-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  background: color-mix(in srgb, var(--bg-muted) 42%, var(--surface));
+  transition: background-color 120ms ease;
+}
+
+.world-summary::-webkit-details-marker {
+  display: none;
+}
+
+.world-summary:hover {
+  background: color-mix(in srgb, var(--bg-muted) 72%, var(--surface));
+}
+
+.world-summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.world-group[open] > .world-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.world-chevron {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+
+.world-group[open] > .world-summary .world-chevron {
+  transform: rotate(90deg);
+}
+
+.world-summary-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.world-title {
+  font-weight: 650;
+  font-size: 1rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.world-counts {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.world-rollup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  text-align: right;
+}
+
+.world-rollup-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.world-rollup-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  font-size: 0.86rem;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.world-rollup-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.world-rollup-item .eval-pip {
+  position: static;
+  display: inline-grid;
+  width: 1.05rem;
+  height: 1.05rem;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+.world-rollup-item .eval-pip.pip-PASS {
+  box-shadow: inset 0 0 0 1px rgba(100, 223, 199, 0.55);
+}
+
+.world-rollup-item .eval-pip svg {
+  width: 0.68rem;
+  height: 0.68rem;
+}
+
+.world-rollup-item.is-zero {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+.world-rollup-item.is-zero .eval-pip {
+  opacity: 0.55;
+}
+
+.world-trial-names {
+  padding: 0 1rem;
+}
+
+.world-trial-names .trial-name-row:first-child {
+  border-top: 0;
+}
+
+.world-trial-names .trial-name-row:last-child {
+  border-bottom: 0;
+}
+
+
 .history-row {
   grid-template-columns: 5.6rem minmax(0, 1fr) 3.4rem 7.6rem auto auto;
   font-size: 0.95rem;
@@ -1347,10 +1538,45 @@ a.sim-tile:focus-visible {
   color: #f8fafc;
 }
 
-/* print/index.html: every printable run, by scenario. */
-.printable-scenario h3 {
-  margin: 1.1rem 0 0.4rem;
-  font-size: 1rem;
+/* print/index.html: every printable run, by world and scenario. */
+.printable-world {
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.printable-world:first-of-type {
+  margin-top: 1rem;
+}
+
+.printable-world-head {
+  break-after: avoid;
+  page-break-after: avoid;
+  margin-bottom: 0.65rem;
+}
+
+.printable-world-title {
+  margin: 0 0 0.2rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.printable-world-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.printable-scenario {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.printable-scenario h3,
+.printable-scenario h4 {
+  margin: 1.05rem 0 0.35rem;
+  font-size: 0.98rem;
+  font-weight: 600;
 }
 
 .printable-runs {
@@ -1878,6 +2104,26 @@ a.sim-tile:focus-visible {
     grid-row: 2;
   }
 
+  .world-summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.7rem 0.8rem;
+  }
+
+  .world-rollup {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+    margin-top: 0.25rem;
+  }
+
+  .world-rollup-counts {
+    justify-content: flex-start;
+  }
+
+  .world-trial-names {
+    padding: 0 0.8rem;
+  }
+
   .history-row {
     grid-template-columns: 4.6rem minmax(0, 1fr) auto;
   }
@@ -1963,6 +2209,15 @@ a.sim-tile:focus-visible {
   margin: 0 0 0.75rem;
 }
 
+.evaluator-output-inline {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+.evaluator-output-inline .evaluator-output-description {
+  display: block;
+}
+
 .evaluator-output-image {
   display: block;
   max-width: 100%;
@@ -1974,6 +2229,202 @@ a.sim-tile:focus-visible {
   margin-top: 0.35rem;
   color: var(--muted);
   font-size: 0.88rem;
+}
+
+.evaluator-output-file {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+}
+
+.evaluator-output-link {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+.evaluator-markdown {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.evaluator-markdown-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.evaluator-markdown-head > h4 {
+  margin: 0;
+  font-size: 0.92rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.evaluator-markdown-head .evaluator-output-link {
+  font-size: 0.82rem;
+}
+
+.evaluator-markdown-body {
+  font-size: 0.94rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.evaluator-markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.evaluator-markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.evaluator-markdown-body p,
+.evaluator-markdown-body ul,
+.evaluator-markdown-body ol,
+.evaluator-markdown-body blockquote,
+.evaluator-markdown-body pre,
+.evaluator-markdown-body .md-table-wrap,
+.evaluator-markdown-body .evaluator-output {
+  margin: 0.6rem 0;
+}
+
+.evaluator-markdown-body .md-h1,
+.evaluator-markdown-body .md-h2,
+.evaluator-markdown-body .md-h3,
+.evaluator-markdown-body .md-h4,
+.evaluator-markdown-body .md-h5,
+.evaluator-markdown-body .md-h6 {
+  margin: 0.9rem 0 0.4rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.evaluator-markdown-body .md-h1 {
+  font-size: 1.1rem;
+}
+
+.evaluator-markdown-body .md-h2 {
+  font-size: 1.02rem;
+}
+
+.evaluator-markdown-body .md-h3 {
+  font-size: 0.96rem;
+}
+
+.evaluator-markdown-body .md-h4,
+.evaluator-markdown-body .md-h5,
+.evaluator-markdown-body .md-h6 {
+  font-size: 0.92rem;
+}
+
+.evaluator-markdown-body ul,
+.evaluator-markdown-body ol {
+  padding-left: 1.35rem;
+}
+
+.evaluator-markdown-body li + li {
+  margin-top: 0.2rem;
+}
+
+.evaluator-markdown-body blockquote {
+  padding-left: 0.85rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.evaluator-markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.28rem;
+}
+
+.evaluator-markdown-body pre {
+  padding: 0.7rem 0.85rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.evaluator-markdown-body pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 0.84rem;
+}
+
+.evaluator-markdown-body hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0.85rem 0;
+}
+
+.evaluator-markdown-body .md-table-wrap {
+  overflow-x: auto;
+}
+
+.evaluator-markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.88rem;
+}
+
+.evaluator-markdown-body th,
+.evaluator-markdown-body td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.55rem;
+  vertical-align: top;
+}
+
+.evaluator-markdown-body th {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.evaluator-markdown-body .md-align-left {
+  text-align: left;
+}
+
+.evaluator-markdown-body .md-align-center {
+  text-align: center;
+}
+
+.evaluator-markdown-body .md-align-right {
+  text-align: right;
+}
+
+.md-image-omitted {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.evaluator-markdown-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+@media print {
+  .evaluator-output {
+    break-inside: avoid;
+  }
+
+  .evaluator-markdown-body pre {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .evaluator-markdown-body .md-table-wrap {
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Softer run report: short ids with copy, file lists in words. */
@@ -2193,6 +2644,7 @@ a.sim-tile:focus-visible {
   .eval-view-link,
   .lossless-json,
   .evidence-note,
+  .world-controls,
   .report-footer .foot-hide {
     display: none !important;
   }
@@ -2215,6 +2667,9 @@ a.sim-tile:focus-visible {
   h2,
   h3,
   h4,
+  h5,
+  h6,
+  .evaluator-markdown-head,
   summary {
     break-after: avoid;
   }

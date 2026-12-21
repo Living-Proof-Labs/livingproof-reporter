@@ -88,7 +88,12 @@ export interface RunDate {
 // How to name each run of ONE trial name outside its own page: by date. The
 // year appears only when the runs span more than one year. Two runs on one
 // date get the clock time too. A run with no stored time says so.
-export function runDates(runs: readonly DatedRun[]): Map<string, RunDate> {
+export interface RunDateOptions {
+  // Always include the clock time (HH:MM), even when a single run occurs on a day.
+  alwaysTime?: boolean;
+}
+
+export function runDates(runs: readonly DatedRun[], options: RunDateOptions = {}): Map<string, RunDate> {
   const days = runs.map((run) => storedDayText(run.startedAt));
   const years = new Set<string>();
   for (const day of days) {
@@ -112,7 +117,7 @@ export function runDates(runs: readonly DatedRun[]): Map<string, RunDate> {
       return;
     }
     let short = storedDayShort(run.startedAt, withYear) as string;
-    if ((perDay.get(day) ?? 0) > 1) {
+    if (options.alwaysTime === true || (perDay.get(day) ?? 0) > 1) {
       const clock = storedClockPlain(run.startedAt);
       if (clock !== null) {
         short += ", " + clock;

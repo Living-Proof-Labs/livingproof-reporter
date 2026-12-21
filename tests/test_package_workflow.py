@@ -82,11 +82,13 @@ def test_viewer_is_in_the_sealed_github_release_but_not_in_pypi() -> None:
 
 
 def _setup_pin(job: str, action: str) -> re.Match[str]:
+    setup_steps = re.findall(rf"(?m)^ +(?:- )?uses: {re.escape(action)}@", job)
+    assert len(setup_steps) == 1, f"{action} should be set up once"
     if action == "actions/setup-node":
         pattern = (
             rf"(?m)^ +(?:- )?uses: {re.escape(action)}@(?P<pin>\S+) # v\d+\.\d+\.\d+\n"
             r" +with:\n"
-            r" +node-version: (?P<version>\d+)\s*$"
+            r" +node-version: (?P<version>\d+(?:\.\d+\.\d+)?)\s*$"
         )
     else:
         pattern = (
@@ -94,9 +96,9 @@ def _setup_pin(job: str, action: str) -> re.Match[str]:
             r" +with:\n"
             r" +version: '(?P<version>[^']+)'\s*$"
         )
-    matches = list(re.finditer(pattern, job))
-    assert len(matches) == 1, f"{action} should be set up once"
-    return matches[0]
+    match = re.search(pattern, job)
+    assert match is not None, f"{action} should set an explicit version"
+    return match
 
 
 def _packaging_jobs() -> tuple[str, str]:
@@ -110,13 +112,13 @@ def test_packaging_jobs_rebuild_the_viewer_before_packing() -> None:
     candidate, release = _packaging_jobs()
     node = _setup_pin(verify_job, "actions/setup-node")
     task_setup = _setup_pin(verify_job, "go-task/setup-task")
-    assert node.group("version") == "24"
+    assert re.fullmatch(r"24(?:\.\d+\.\d+)?", node.group("version"))
     for job in (candidate, release):
         found_node = _setup_pin(job, "actions/setup-node")
         found_task = _setup_pin(job, "go-task/setup-task")
         assert (found_node.group("pin"), found_node.group("version")) == (
             node.group("pin"),
-            "24",
+            node.group("version"),
         )
         assert (found_task.group("pin"), found_task.group("version")) == (
             task_setup.group("pin"),
