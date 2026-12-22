@@ -3,6 +3,13 @@
 // window.LivingProofRun. This file does not import that module, so the built
 // app.js stays a separate script and the helpers stay the file Node tests load.
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact, type EvaluatorInput } from "./cards";
+import {
+  findHealthJsonArtifact,
+  parseHealthData,
+  type HealthMetricRow,
+  type HealthMetricStatus,
+  type HealthPanelData,
+} from "./health";
 import { safeMarkIcon } from "./icon";
 import {
   fileKind,
@@ -476,7 +483,12 @@ function factStateLabel(state: string): string {
   return state;
 }
 
-function renderFactGroup(heading: string, rows: EvaluatorFact[], article: HTMLElement): void {
+function renderFactGroup(
+  heading: string,
+  rows: EvaluatorFact[],
+  article: HTMLElement,
+  stateLabelOverride: string | null = null,
+): void {
   if (rows.length === 0) {
     return;
   }
@@ -492,7 +504,7 @@ function renderFactGroup(heading: string, rows: EvaluatorFact[], article: HTMLEl
     item.className = "fact-row fact-" + fact.state;
     const state = document.createElement("span");
     state.className = "fact-state";
-    state.textContent = factStateLabel(fact.state);
+    state.textContent = stateLabelOverride ?? factStateLabel(fact.state);
     const body = document.createElement("div");
     body.className = "fact-body";
     const label = document.createElement("p");
@@ -627,11 +639,152 @@ function automatedVerdictNote(run: any): HTMLElement | null {
   return note;
 }
 
+function healthStatusIcon(status: HealthMetricStatus): string {
+  if (status === "below_threshold") {
+    return "↓";
+  }
+  if (status === "above_threshold") {
+    return "↑";
+  }
+  if (status === "not_recorded") {
+    return "—";
+  }
+  return "•";
+}
+
+function renderHealthGroup(
+  heading: string,
+  rows: readonly HealthMetricRow[],
+  scopeNote: string | null,
+  parent: HTMLElement,
+): void {
+  if (rows.length === 0) {
+    return;
+  }
+  const group = document.createElement("div");
+  group.className = "health-group";
+  const h = document.createElement("h4");
+  h.className = "health-group-heading";
+  h.textContent = heading;
+  group.appendChild(h);
+  if (scopeNote !== null) {
+    const note = document.createElement("p");
+    note.className = "health-scope-note";
+    note.textContent = scopeNote;
+    group.appendChild(note);
+  }
+  const table = document.createElement("table");
+  table.className = "health-table";
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const col of ["Metric", "Value", "At", "Reference", "Status"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = col;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    tr.className = "health-row health-row-" + row.status;
+
+    const metricTd = document.createElement("td");
+    metricTd.className = "health-col-metric";
+    metricTd.dataset.label = "Metric";
+    metricTd.textContent = row.label;
+    tr.appendChild(metricTd);
+
+    const valueTd = document.createElement("td");
+    valueTd.className = "health-col-value";
+    valueTd.dataset.label = "Value";
+    valueTd.textContent = row.valueText;
+    tr.appendChild(valueTd);
+
+    const atTd = document.createElement("td");
+    atTd.className = "health-col-at";
+    atTd.dataset.label = "At";
+    atTd.dataset.hasAt = row.atText !== "—" ? "true" : "false";
+    atTd.textContent = row.atText;
+    tr.appendChild(atTd);
+
+    const refTd = document.createElement("td");
+    refTd.className = "health-col-ref";
+    refTd.dataset.label = "Reference";
+    refTd.dataset.hasRef = row.referenceText !== "—" ? "true" : "false";
+    refTd.textContent = row.referenceText;
+    tr.appendChild(refTd);
+
+    const statusTd = document.createElement("td");
+    statusTd.className = "health-col-status";
+    statusTd.dataset.label = "Status";
+    const pill = document.createElement("span");
+    pill.className = "health-status health-status-" + row.status;
+    const icon = document.createElement("span");
+    icon.className = "health-status-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = healthStatusIcon(row.status);
+    const label = document.createElement("span");
+    label.textContent = row.statusLabel;
+    pill.appendChild(icon);
+    pill.appendChild(label);
+    statusTd.appendChild(pill);
+    tr.appendChild(statusTd);
+
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  group.appendChild(table);
+  parent.appendChild(group);
+}
+
+function renderHealthPanel(data: HealthPanelData, article: HTMLElement): void {
+  const section = document.createElement("section");
+  section.className = "health-panel";
+  section.setAttribute("aria-label", "Health observations");
+  const multiTrial = data.trials.length > 1;
+  for (const trial of data.trials) {
+    const block = document.createElement("div");
+    block.className = "health-trial";
+    if (multiTrial && trial.name !== null) {
+      const heading = document.createElement("h4");
+      heading.className = "health-trial-heading";
+      heading.textContent = trial.name;
+      block.appendChild(heading);
+    }
+    if (trial.sources.length > 0) {
+      const chips = document.createElement("div");
+      chips.className = "health-sources";
+      for (const chip of trial.sources) {
+        const el = document.createElement("span");
+        el.className = chip.muted ? "health-source-chip is-muted" : "health-source-chip";
+        const lbl = document.createElement("span");
+        lbl.className = "health-source-label";
+        lbl.textContent = chip.label + ":";
+        const det = document.createElement("span");
+        det.className = "health-source-detail";
+        det.textContent = chip.detail;
+        el.appendChild(lbl);
+        el.appendChild(document.createTextNode(" "));
+        el.appendChild(det);
+        chips.appendChild(el);
+      }
+      block.appendChild(chips);
+    }
+    renderHealthGroup("Simulator observations", trial.simulatorRows, null, block);
+    renderHealthGroup("Robot telemetry", trial.robotRows, trial.robotScopeNote, block);
+    section.appendChild(block);
+  }
+  article.appendChild(section);
+}
+
 function renderCard(
   card: EvaluatorCard,
   container: HTMLElement,
   open: (input: EvaluatorInput) => HTMLAnchorElement | null = () => null,
   name: (input: EvaluatorInput) => string | null = () => null,
+  healthData: HealthPanelData | null = null,
 ): void {
   const article = document.createElement("article");
   article.className = "evaluator-card";
@@ -678,11 +831,22 @@ function renderCard(
   if (card.line !== null && (card.findings.length === 0 || card.line !== card.findings[0].text)) {
     addText(article, "es-summary", card.line);
   }
+  if (card.advisoryDetails !== null) {
+    addText(article, "advisory-details", card.advisoryDetails);
+  }
+  if (healthData !== null) {
+    renderHealthPanel(healthData, article);
+  }
   if (card.purpose) {
     addText(article, "evaluator-purpose", card.purpose);
   }
   renderFactGroup("Checks", card.checks, article);
-  renderFactGroup("Not checked", card.notChecked, article);
+  renderFactGroup(
+    card.participation === "advisory" ? "Not recorded" : "Not checked",
+    card.notChecked,
+    article,
+    card.participation === "advisory" ? "Not recorded" : null,
+  );
   renderFactGroup("Settings used", card.settings, article);
   if (card.findings.length > 0) {
     const findings = document.createElement("section");
@@ -924,7 +1088,11 @@ function appendMarkdownImage(
   const figure = document.createElement(inlineInText ? "span" : "figure");
   figure.className = inlineInText ? "evaluator-output evaluator-output-inline" : "evaluator-output";
   const img = document.createElement("img");
-  img.className = "evaluator-output-image";
+  img.className =
+    artifact.media_type === "image/svg+xml" ||
+    (typeof artifact.path === "string" && artifact.path.toLowerCase().endsWith(".svg"))
+      ? "evaluator-output-image evaluator-output-image-svg"
+      : "evaluator-output-image";
   img.src = files.artifactUrl(entry, artifact);
   const title = typeof artifact.title === "string" ? artifact.title : "";
   img.alt = node.alt || title || outputFileName(artifact.path);
@@ -1257,7 +1425,11 @@ function renderEvaluatorOutputs(
     const figure = document.createElement("figure");
     figure.className = "evaluator-output";
     const img = document.createElement("img");
-    img.className = "evaluator-output-image";
+    img.className =
+      artifact.media_type === "image/svg+xml" ||
+      (typeof artifact.path === "string" && artifact.path.toLowerCase().endsWith(".svg"))
+        ? "evaluator-output-image evaluator-output-image-svg"
+        : "evaluator-output-image";
     img.src = imageUrl;
     const title = typeof artifact.title === "string" ? artifact.title : "";
     const description = typeof artifact.description === "string" ? artifact.description : "";
@@ -1319,7 +1491,17 @@ async function fillEvaluatorPanel(
       problem = (err as Error).message;
     }
     const shown = evaluatorCard(evaluator, result);
-    renderCard(shown, generic, open, name);
+    let healthData: HealthPanelData | null = null;
+    const healthArtifact = findHealthJsonArtifact(run.artifacts || [], evaluator.id, result);
+    if (healthArtifact !== null) {
+      try {
+        const rawHealth = await fetchJsonCached(files.artifactUrl(entry, healthArtifact));
+        healthData = parseHealthData(rawHealth);
+      } catch {
+        // Fall back cleanly to the stored descriptor and advisory fields.
+      }
+    }
+    renderCard(shown, generic, open, name, healthData);
     if (problem) {
       addText(generic, "evaluator-error", "Could not load the evaluator result: " + problem);
     }

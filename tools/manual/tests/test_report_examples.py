@@ -336,7 +336,8 @@ def test_run_integrity_gallery_shows_view_and_printable_page(tmp_path: Path) -> 
     )
     assert f'src="{rel_svg}"' in html
     assert (print_page.parent / rel_svg).resolve().is_file()
-    assert 'class="evaluator-output-image"' in html
+    # SVG charts carry an extra class that keeps them legible on dark surfaces.
+    assert re.search(r'class="evaluator-output-image(?: [^"]*)?"', html)
     assert 'class="evaluator-output-description"' in html
     assert "Primary simulator recording timeline across 11.5 s" in html
 
@@ -412,7 +413,8 @@ def test_scenario_gallery_shows_pass_and_fail_views_and_printable_pages(tmp_path
         rel_svg = f"../../runs/{run_id}/{svg_rel}"
         assert f'src="{rel_svg}"' in raw_html
         assert (print_page.parent / rel_svg).resolve().is_file()
-        assert 'class="evaluator-output-image"' in raw_html
+        # SVG charts carry an extra class that keeps them legible on dark surfaces.
+        assert re.search(r'class="evaluator-output-image(?: [^"]*)?"', raw_html)
         assert 'class="evaluator-output-description"' in raw_html
 
     _run_gallery_view_probe(
