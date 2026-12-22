@@ -32,6 +32,8 @@ CARD_FIELDS = {
     "settings",
     "origin",
     "line",
+    "advisorySummary",
+    "advisoryDetails",
     "inputs",
 }
 
@@ -129,7 +131,7 @@ def test_pass_card_uses_the_stored_success_copy_and_ignores_any_scenario_block()
     _assert_no_stored_facts(card)
 
 
-def test_advisory_card_ignores_advisory_summary_and_keeps_stored_fields():
+def test_advisory_card_renders_advisory_summary_and_details_while_keeping_stored_fields():
     run, evaluator, result = _load("advisory")
     card = _card(evaluator, result)
     assert run["verdict"] == "INCONCLUSIVE"
@@ -137,13 +139,14 @@ def test_advisory_card_ignores_advisory_summary_and_keeps_stored_fields():
     assert card["verdict"] == "INCONCLUSIVE"
     assert card["purpose"].endswith("It checks nothing.")
     assert card["findings"] == []
-    assert card["line"] is None
+    assert card["advisorySummary"] == result["advisory"]["summary"]
+    assert card["advisoryDetails"] == result["advisory"]["details"]
+    assert card["line"] == result["advisory"]["summary"]
     assert result["descriptor"]["tier"] == "observation"
     assert result["timestamps"]["completed_at"] == "2026-12-09T23:41:33Z"
     assert card["origin"] == (
         "Published by Living Proof Labs (mock) · Tier Observation · Graded 2026-12-09T23:41:33Z"
     )
-    assert result["advisory"]["summary"] not in json.dumps(card)
     assert "descriptor" not in card
     _assert_no_stored_facts(card)
 

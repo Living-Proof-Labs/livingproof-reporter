@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Display fields for one evaluator card. The page draws only what the run and
 // the evaluator result already store: id, version, and verdict on the run;
-// descriptor title, purpose, findings, icon, and facts on the result. The
-// origin line is the stored publisher, tier, and graded time from that same
-// result. No DOM access, so tests can load this file under Node.
+// descriptor title, purpose, findings, icon, and facts, plus advisory summary
+// and details on the result. The origin line is the stored publisher, tier,
+// and graded time from that same result. No DOM access, so tests can load
+// this file under Node.
 
 import { storedParticipation, type Participation } from "./participation.ts";
 
@@ -42,10 +43,13 @@ export interface EvaluatorCard {
   checks: EvaluatorFact[];
   notChecked: EvaluatorFact[];
   settings: EvaluatorFact[];
-  // The evaluator's own one-line text for its mark, as stored: success_copy,
-  // else the first finding, else details_copy. Null when the result stores
-  // none of them. The page adds no words of its own.
+  // The evaluator's own one-line text for its mark, as stored: advisory.summary
+  // when present, else success_copy, else the first finding, else details_copy.
+  // Null when the result stores none of them. The page adds no words of its own.
   line: string | null;
+  // Stored advisory.summary and advisory.details, when present on the result.
+  advisorySummary: string | null;
+  advisoryDetails: string | null;
   // The files the evaluator read, in stored order. Empty when none are stored.
   inputs: EvaluatorInput[];
   // Null when the result stores no publisher, source, tier, or graded time.
@@ -191,6 +195,7 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
   const record = objectRecord(evaluator) || {};
   const stored = objectRecord(result);
   const descriptor = stored ? objectRecord(stored.descriptor) : null;
+  const advisory = stored ? objectRecord(stored.advisory) : null;
   const id = typeof record.id === "string" ? record.id : "";
   const findings: EvaluatorFinding[] = [];
   const rawFindings = descriptor && Array.isArray(descriptor.findings) ? descriptor.findings : [];
@@ -204,7 +209,10 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
   }
   const title = (descriptor && textOrNull(descriptor.title)) || textOrNull(record.title) || id || "Evaluator";
   const facts = storedFacts(descriptor);
+  const advisorySummary = advisory ? textOrNull(advisory.summary) : null;
+  const advisoryDetails = advisory ? textOrNull(advisory.details) : null;
   const line =
+    advisorySummary ||
     (descriptor && textOrNull(descriptor.success_copy)) ||
     (findings.length > 0 ? findings[0].text : null) ||
     (descriptor && textOrNull(descriptor.details_copy)) ||
@@ -222,6 +230,8 @@ export function evaluatorCard(evaluator: unknown, result: unknown): EvaluatorCar
     notChecked: factsInStates(facts, ["not_checked"]),
     settings: factsInStates(facts, ["setting"]),
     line: line,
+    advisorySummary: advisorySummary,
+    advisoryDetails: advisoryDetails,
     inputs: storedInputs(stored),
     origin: originLine(stored),
   };

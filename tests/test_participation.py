@@ -62,6 +62,7 @@ def test_cards_read_the_stored_participation_and_decide_the_mark():
         _entry("example-review-b", verdict="NONE"),
         _entry("example-review-c", verdict="PASS", participation="advisory"),
         _entry("example-review-d", participation="advisory"),
+        _entry("example-review-d2", verdict="INCONCLUSIVE", participation="advisory"),
         _entry("example-review-e", verdict="FAIL", participation="grading"),
         _entry("example-legacy", verdict="INCONCLUSIVE"),
     ]
@@ -72,10 +73,11 @@ def test_cards_read_the_stored_participation_and_decide_the_mark():
         None,
         "advisory",
         "advisory",
+        "advisory",
         "grading",
         None,
     ]
-    assert [c["shows"] for c in cards] == [False, False, False, True, False, True, True]
+    assert [c["shows"] for c in cards] == [False, False, False, True, False, False, True, True]
     # A legacy entry keeps the verdict it stored, INCONCLUSIVE included.
     assert cards[-1]["verdict"] == "INCONCLUSIVE"
 

@@ -19,10 +19,14 @@ export function storedParticipation(entry: unknown): Participation | null {
 }
 
 // An entry shows no verdict mark when it is instructional, when it stores no
-// verdict, or when its stored verdict is NONE. Every other stored verdict is
-// shown exactly as recorded.
+// verdict, when its stored verdict is NONE, or when it is advisory with an
+// INCONCLUSIVE verdict (which shows only the quiet Advisory label). Every
+// other stored verdict is shown exactly as recorded.
 export function showsVerdictMark(verdict: string | null | undefined, participation: Participation | null): boolean {
   if (participation === "instructional") {
+    return false;
+  }
+  if (participation === "advisory" && verdict === "INCONCLUSIVE") {
     return false;
   }
   return typeof verdict === "string" && verdict !== "" && verdict !== "NONE";
