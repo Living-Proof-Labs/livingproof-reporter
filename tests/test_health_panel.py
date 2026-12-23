@@ -599,3 +599,543 @@ def test_health_panel_renders_on_desktop_phone_dark_and_printable(tmp_path: Path
     assert pl["hasInconclusiveBadge"] is False
     health_mark = next(m for m in pl["marks"] if m["label"].startswith("Robot Health"))
     assert health_mark["pip"] is False
+
+
+def _sample_v220_health_json() -> dict:
+    """Realistic v2.2.0 health.json emitted by livingproof-evaluator-health==2.2.0."""
+    return {
+        "format": "livingproof-health/1.0.0",
+        "trials": [
+            {
+                "name": "g1-mujoco-walk-hallway",
+                "source": {
+                    "kind": "simulator",
+                    "simulator": "MuJoCo",
+                    "topic": "/sim/observation",
+                    "robot_telemetry_recorded": False,
+                },
+                "threshold": {"fall_height_m": 0.50},
+                "metrics": [
+                    {
+                        "id": "min_base_height",
+                        "label": "Min base height",
+                        "group": "simulator",
+                        "value": 0.748,
+                        "unit": "m",
+                        "at_s": 8.46,
+                        "reference": "fall height 0.50 m",
+                        "status": "recorded",
+                    },
+                    {
+                        "id": "max_tilt",
+                        "label": "Max body tilt",
+                        "group": "simulator",
+                        "value": 6.4,
+                        "unit": "deg",
+                        "at_s": 4.12,
+                        "reference": "upright < 35 deg",
+                        "status": "recorded",
+                    },
+                ],
+                "not_recorded": [
+                    {"id": "joint_torque", "label": "Joint torque", "group": "robot"},
+                    {"id": "battery", "label": "Battery", "group": "robot"},
+                ],
+            }
+        ],
+        "dynamic_health": {
+            "format": "livingproof-evaluator-health-dynamic/1",
+            "contract": "livingproof.health_adapters/1",
+            "entry_point_group": "livingproof.health_adapters",
+            "advisory": True,
+            "grading": "none",
+            "participation": "advisory",
+            "trials": [
+                {
+                    "trial": 1,
+                    "behavior": {
+                        "scenario": "walk-hallway@0.2.0",
+                        "configuration": "playground",
+                        "trial": "g1-mujoco-walk-hallway",
+                        "trial_outcome": "PASS",
+                        "world": "hallway-open",
+                        "simulator": "mujoco",
+                        "robot": "g1",
+                    },
+                    "observations": {
+                        "status": "replayed",
+                        "origin": "simulator",
+                        "snapshot_count": 48,
+                    },
+                    "adapters": {
+                        "robot": {
+                            "adapter": "lpl_g1",
+                            "coverage": "partial",
+                            "status": "checked",
+                            "reason": None,
+                            "declared_items": [
+                                "upright",
+                                "joint_tracking",
+                                "imu.freshness",
+                                "real.battery",
+                                "real.motor_temperature",
+                            ],
+                            "real_robot_only_items": [
+                                "real.battery",
+                                "real.motor_temperature",
+                            ],
+                            "distribution": "livingproof-unitree-g1",
+                            "robot": "g1",
+                            "robot_source": "run.json provenance.robot",
+                        },
+                        "host-vitals": {
+                            "adapter": "host-vitals",
+                            "coverage": "covered",
+                            "reason": None,
+                            "host_health": {
+                                "status": "recorded",
+                                "reason": None,
+                                "path": "observation/host-health.json",
+                                "format": "livingproof-host-health/1",
+                                "clock": "mcap-log-time",
+                                "sample_count": 12,
+                            },
+                        },
+                    },
+                    "items": [
+                        {
+                            "adapter": "lpl_g1",
+                            "id": "upright",
+                            "description": "Pelvis height stays above fall threshold",
+                            "unit": "m",
+                            "thresholds": [
+                                {
+                                    "name": "fall_base_height",
+                                    "value": 0.50,
+                                    "unit": "m",
+                                    "comparison": ">=",
+                                    "source": "parameters.fall_base_height",
+                                }
+                            ],
+                            "real_robot_only": False,
+                            "status": "nominal",
+                            "value": 0.748,
+                            "observed_at_ns": "1700000008460000000",
+                            "age_ns": "0",
+                            "reason": None,
+                        },
+                        {
+                            "adapter": "lpl_g1",
+                            "id": "joint_tracking",
+                            "description": "Peak joint tracking error",
+                            "unit": "rad",
+                            "thresholds": [
+                                {
+                                    "name": "max_tracking_error",
+                                    "value": 0.15,
+                                    "unit": "rad",
+                                    "comparison": "<=",
+                                    "source": "adapter.g1",
+                                }
+                            ],
+                            "real_robot_only": False,
+                            "status": "attention",
+                            "value": 0.184,
+                            "observed_at_ns": "1700000008300000000",
+                            "age_ns": "160000000",
+                            "reason": "Brief knee tracking spike during turn",
+                        },
+                        {
+                            "adapter": "lpl_g1",
+                            "id": "imu.freshness",
+                            "description": "Time since latest IMU sample",
+                            "unit": "ms",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "stale",
+                            "value": 1420,
+                            "observed_at_ns": "1700000007040000000",
+                            "age_ns": "1420000000",
+                            "reason": "Observation older than 1000000000 ns",
+                        },
+                        {
+                            "adapter": "lpl_g1",
+                            "id": "real.battery",
+                            "description": "Battery state of charge",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": True,
+                            "status": "unknown",
+                            "value": None,
+                            "observed_at_ns": None,
+                            "age_ns": None,
+                            "reason": "Declared real-robot-only item not reported by this observation",
+                        },
+                        {
+                            "adapter": "lpl_g1",
+                            "id": "real.motor_temperature",
+                            "description": "Peak actuator motor temperature",
+                            "unit": "C",
+                            "thresholds": [],
+                            "real_robot_only": True,
+                            "status": "unknown",
+                            "value": None,
+                            "observed_at_ns": None,
+                            "age_ns": None,
+                            "reason": "Declared real-robot-only item not reported by this observation",
+                        },
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.cpu",
+                            "description": "Host CPU utilization recorded during the run",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "nominal",
+                            "value": 34.5,
+                            "observed_at_ns": "1700000008340000000",
+                            "age_ns": "120000000",
+                            "reason": None,
+                        },
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.memory",
+                            "description": "Host memory utilization recorded during the run",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "nominal",
+                            "value": 58.2,
+                            "observed_at_ns": "1700000008340000000",
+                            "age_ns": "120000000",
+                            "reason": None,
+                        },
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.disk",
+                            "description": "Host disk space used on the filesystem holding the run",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "nominal",
+                            "value": {
+                                "used_percent": 71.2,
+                                "free_bytes": 12345678900,
+                            },
+                            "observed_at_ns": "1700000008340000000",
+                            "age_ns": "120000000",
+                            "reason": None,
+                        },
+                    ],
+                    "status_counts": {
+                        "nominal": 4,
+                        "attention": 1,
+                        "stale": 1,
+                        "unknown": 2,
+                    },
+                    "evaluated_at_ns": "1700000008460000000",
+                }
+            ],
+        },
+    }
+
+
+def _sample_v220_missing_adapter_health_json() -> dict:
+    """v2.2.0 health.json when no robot adapter is installed and host-health is missing."""
+    return {
+        "format": "livingproof-health/1.0.0",
+        "trials": [],
+        "dynamic_health": {
+            "format": "livingproof-evaluator-health-dynamic/1",
+            "advisory": True,
+            "grading": "none",
+            "participation": "advisory",
+            "trials": [
+                {
+                    "trial": 1,
+                    "behavior": {
+                        "scenario": "corner-right@0.1.0",
+                        "robot": "go1",
+                        "simulator": "gazebo",
+                    },
+                    "adapters": {
+                        "robot": {
+                            "adapter": "lpl_go1",
+                            "coverage": "none",
+                            "status": "not_checked",
+                            "reason": "No health adapter registered as 'lpl_go1'; no robot-specific coverage (not healthy)",
+                            "robot": "go1",
+                        },
+                        "host-vitals": {
+                            "adapter": "host-vitals",
+                            "coverage": "none",
+                            "reason": "host-health.json not found",
+                            "host_health": {
+                                "status": "unknown",
+                                "reason": "host-health.json not found",
+                            },
+                        },
+                    },
+                    "items": [
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.cpu",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "unknown",
+                            "value": None,
+                            "age_ns": None,
+                            "reason": "host-health.json not found",
+                        },
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.memory",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "unknown",
+                            "value": None,
+                            "age_ns": None,
+                            "reason": "host-health.json not found",
+                        },
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.disk",
+                            "unit": "percent",
+                            "thresholds": [],
+                            "real_robot_only": False,
+                            "status": "unknown",
+                            "value": None,
+                            "age_ns": None,
+                            "reason": "host-health.json not found",
+                        },
+                    ],
+                    "status_counts": {"unknown": 3},
+                }
+            ],
+        },
+    }
+
+
+def test_parse_health_data_supports_v220_dynamic_health_and_edge_cases():
+    full_v220 = _sample_v220_health_json()
+    missing_adapter = _sample_v220_missing_adapter_health_json()
+    partial_clock = {
+        "dynamic_health": {
+            "format": "livingproof-evaluator-health-dynamic/1",
+            "trials": [
+                {
+                    "trial": 1,
+                    "adapters": {
+                        "host-vitals": {
+                            "adapter": "host-vitals",
+                            "coverage": "partial",
+                            "reason": "host clock not aligned",
+                        }
+                    },
+                    "items": [
+                        {
+                            "adapter": "host-vitals",
+                            "id": "host.cpu",
+                            "unit": "percent",
+                            "status": "partial",
+                            "value": 22.0,
+                            "age_ns": None,
+                            "reason": "host-health clock not aligned; freshness unknown",
+                        },
+                        {
+                            "adapter": "lpl_t1",
+                            "id": "posture.upright",
+                            "unit": "m",
+                            "status": "not_checked",
+                            "value": None,
+                            "age_ns": None,
+                            "reason": "adapter did not report this declared item",
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+
+    parsed = _probe({"parse": [full_v220, missing_adapter, partial_clock]})["parsed"]
+
+    # 1. Full v2.2.0 payload merges dynamic_health + simulator observations cleanly.
+    t0 = parsed[0]["trials"][0]
+    assert len(t0["simulatorRows"]) == 2
+    dyn = t0["dynamic"]
+    assert dyn is not None
+    assert [c["label"] for c in dyn["behaviorContext"]] == [
+        "Robot",
+        "Scenario",
+        "Config",
+        "World",
+        "Simulator",
+    ]
+    assert dyn["robotAdapter"]["adapter"] == "lpl_g1"
+    assert dyn["robotAdapter"]["coverage"] == "partial"
+    assert dyn["hostAdapter"]["coverage"] == "covered"
+    assert dyn["hostAdapter"]["sampleCount"] == 12
+    assert [r["id"] for r in dyn["robotItems"]] == [
+        "upright",
+        "joint_tracking",
+        "imu.freshness",
+        "real.battery",
+        "real.motor_temperature",
+    ]
+    assert dyn["robotItems"][0]["thresholdText"] == "≥ 0.5 m"
+    assert dyn["robotItems"][0]["valueText"] == "0.748 m"
+    assert dyn["robotItems"][0]["freshnessText"] == "0 ms"
+    assert dyn["robotItems"][1]["status"] == "attention"
+    assert dyn["robotItems"][2]["status"] == "stale"
+    assert dyn["robotItems"][2]["freshnessText"] == "1.42 s"
+    # real_robot_only items strip redundant leading "real." and flag realRobotOnly=True
+    assert dyn["robotItems"][3]["label"] == "Battery"
+    assert dyn["robotItems"][3]["realRobotOnly"] is True
+    assert dyn["robotItems"][3]["status"] == "unknown"
+    assert dyn["robotItems"][3]["valueText"] == "—"
+    # Host vitals are partitioned separately and host.disk formats used_percent + free_bytes
+    assert [r["id"] for r in dyn["hostItems"]] == ["host.cpu", "host.memory", "host.disk"]
+    assert dyn["hostItems"][0]["valueText"] == "34.5%"
+    assert dyn["hostItems"][0]["freshnessText"] == "120 ms"
+    assert dyn["hostItems"][2]["valueText"] == "71.2% used (11.5 GiB free)"
+    assert [(c["status"], c["count"]) for c in dyn["statusCounts"]] == [
+        ("attention", 1),
+        ("stale", 1),
+        ("unknown", 2),
+        ("nominal", 4),
+    ]
+
+    # 2. Missing robot adapter + missing host-health.json (dynamic_health-only trial)
+    t1 = parsed[1]["trials"][0]
+    assert t1["simulatorRows"] == []
+    d1 = t1["dynamic"]
+    assert d1["robotAdapter"]["coverage"] == "none"
+    assert d1["robotItems"] == []
+    assert d1["hostAdapter"]["coverage"] == "none"
+    assert all(r["status"] == "unknown" and r["valueText"] == "—" for r in d1["hostItems"])
+
+    # 3. Partial clock alignment + not_checked item
+    d2 = parsed[2]["trials"][0]["dynamic"]
+    assert d2["hostItems"][0]["status"] == "partial"
+    assert d2["hostItems"][0]["valueText"] == "22%"
+    assert d2["hostItems"][0]["freshnessText"] == "—"
+    assert d2["robotItems"][0]["status"] == "not_checked"
+    assert d2["robotItems"][0]["label"] == "Posture upright"
+
+
+def test_dynamic_health_renders_on_desktop_phone_dark_and_printable(tmp_path: Path):
+    chrome = _chrome()
+    if chrome is None:
+        pytest.skip("Chrome or Chromium is needed to render the pages")
+
+    results = tmp_path / "results"
+    (results / "runs").mkdir(parents=True)
+    rich_id = "01a25d2f-0975-7181-9e7e-78d4c5555333"
+    gap_id = "01a25d2f-0975-7181-9e7e-78d4c5555444"
+
+    _write_run_with_health(
+        results=results,
+        run_id=rich_id,
+        trial_name="g1-mujoco-walk-hallway",
+        run_verdict="PASS",
+        scenario_summary="Reached the hallway goal upright in 11.4 s.",
+        health_summary="Robot adapter lpl_g1 reported partial coverage (1 attention, 1 stale, 2 hardware-only unknown); host vitals covered.",
+        health_details="Advisory health observations from livingproof-evaluator-health 2.2.0.",
+        health_json=_sample_v220_health_json(),
+        include_md_and_svg=True,
+    )
+    _write_run_with_health(
+        results=results,
+        run_id=gap_id,
+        trial_name="go1-gazebo-corner-right",
+        run_verdict="PASS",
+        scenario_summary="Completed corner turn.",
+        health_summary="No robot health adapter registered for go1; host vitals unknown.",
+        health_details="Missing data is reported as unknown / not checked, never as healthy.",
+        health_json=_sample_v220_missing_adapter_health_json(),
+        include_md_and_svg=False,
+    )
+
+    rebuild_index(results)
+    check_conformance(results)
+    report = tmp_path / "report"
+    assemble(results, report)
+    subprocess.run([str(PRERENDER), str(report)], check=True, capture_output=True)
+
+    handler = functools.partial(_Quiet, directory=str(report))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    screenshot_dir = os.environ.get("HEALTH_200_SCREENSHOT_DIR")
+    payload: dict[str, object] = {
+        "chrome": chrome,
+        "base": f"http://127.0.0.1:{server.server_address[1]}/",
+        "passRun": rich_id,
+        "failRun": gap_id,
+        "screenshotPrefix": "health-200",
+    }
+    if screenshot_dir:
+        payload["screenshotDir"] = screenshot_dir
+    try:
+        done = subprocess.run(
+            ["node", str(RENDER_PROBE)],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=150,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert done.returncode == 0, done.stderr
+    facts = json.loads(done.stdout)
+
+    # 1. Rich v2.2.0 desktop light
+    pl = facts["passDesktopLight"]
+    assert pl["headline"] == "PASS"
+    assert pl["healthCardAdvisory"] is True
+    assert pl["healthCardBadge"] is None
+    assert pl["hasInconclusiveBadge"] is False
+    assert pl["groups"] == [
+        "Robot health",
+        "Host & runtime vitals",
+        "Simulator observations",
+    ]
+    assert any("Scenario: walk-hallway@0.2.0" in c for c in pl["contextChips"])
+    assert any("Robot (lpl_g1): Partial coverage" in b for b in pl["coverageBadges"])
+    assert any("Host vitals: Covered" in b for b in pl["coverageBadges"])
+    assert any("1 attention" in c for c in pl["statusCounts"])
+    assert any("2 unknown" in c for c in pl["statusCounts"])
+    # Verify host.disk formatted value and hardware-only unknown rows
+    assert any("71.2% used (11.5 GiB free)" in r["value"] for r in pl["rows"])
+    assert any("Hardware only" in r["metric"] and "Unknown" in r["status"] for r in pl["rows"])
+    assert any("Attention" in r["status"] for r in pl["rows"])
+    assert any("Stale" in r["status"] for r in pl["rows"])
+    assert pl["overflowX"] is False
+
+    # 2. Desktop dark
+    pd = facts["passDesktopDark"]
+    assert pd["groups"] == pl["groups"]
+    assert pd["overflowX"] is False
+
+    # 3. Phone light (390x844, zero horizontal overflow)
+    pp = facts["passPhoneLight"]
+    assert pp["groups"] == pl["groups"]
+    assert pp["overflowX"] is False, (
+        f"Phone overflow: scrollWidth={pp['scrollWidth']} > innerWidth={pp['innerWidth']}"
+    )
+
+    # 4. Missing adapter + unknown host vitals run
+    gap = facts["failDesktopLight"]
+    assert gap["groups"] == ["Robot health", "Host & runtime vitals"]
+    assert any("no robot-specific coverage" in c.lower() for c in gap["callouts"])
+    assert all("Unknown" in r["status"] for r in gap["rows"])
+
+    # 5. Printable prerender (JS disabled!)
+    pr = facts["passPrintable"]
+    assert pr["scripts"] == 0
+    assert pr["groups"] == pl["groups"]
+    assert any("71.2% used (11.5 GiB free)" in r["value"] for r in pr["rows"])

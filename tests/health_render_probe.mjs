@@ -34,6 +34,10 @@ const extractFacts = `(() => {
     summary: healthCard?.querySelector(".es-summary")?.textContent ?? null,
     details: healthCard?.querySelector(".advisory-details")?.textContent ?? null,
     sources: [...(healthPanel?.querySelectorAll(".health-source-chip") || [])].map((el) => el.textContent.trim()),
+    contextChips: [...(healthPanel?.querySelectorAll(".health-context-chip") || [])].map((el) => el.textContent.trim()),
+    coverageBadges: [...(healthPanel?.querySelectorAll(".health-coverage-badge") || [])].map((el) => el.textContent.trim()),
+    statusCounts: [...(healthPanel?.querySelectorAll(".health-status-counts .health-status") || [])].map((el) => el.textContent.trim()),
+    callouts: [...(healthPanel?.querySelectorAll(".health-callout") || [])].map((el) => el.textContent.trim()),
     groups: [...(healthPanel?.querySelectorAll(".health-group-heading") || [])].map((el) => el.textContent.trim()),
     scopeNotes: [...(healthPanel?.querySelectorAll(".health-scope-note") || [])].map((el) => el.textContent.trim()),
     rows: [...(healthPanel?.querySelectorAll(".health-row") || [])].map((tr) => ({
@@ -122,8 +126,9 @@ try {
   await waitReady(live, `document.querySelector(".health-panel") !== null && document.querySelector(".evaluator-output-image-svg")?.complete === true`);
   await sleep(300);
   out.passDesktopLight = await live.evaluate(extractFacts);
+  const prefix = input.screenshotPrefix || "health-pass";
   if (input.screenshotDir) {
-    await capturePng(live, join(input.screenshotDir, "health-pass-desktop-light.png"));
+    await capturePng(live, join(input.screenshotDir, prefix + "-desktop-light.png"));
   }
 
   // 2. PASS desktop dark
@@ -134,7 +139,7 @@ try {
   await sleep(250);
   out.passDesktopDark = await live.evaluate(extractFacts);
   if (input.screenshotDir) {
-    await capturePng(live, join(input.screenshotDir, "health-pass-desktop-dark.png"));
+    await capturePng(live, join(input.screenshotDir, prefix + "-desktop-dark.png"));
   }
 
   // 3. PASS phone light (390x844)
@@ -146,7 +151,7 @@ try {
   await sleep(300);
   out.passPhoneLight = await live.evaluate(extractFacts);
   if (input.screenshotDir) {
-    await capturePng(live, join(input.screenshotDir, "health-pass-phone-light.png"));
+    await capturePng(live, join(input.screenshotDir, prefix + "-phone-light.png"));
   }
 
   // 4. FAIL desktop light
@@ -176,7 +181,7 @@ try {
   await sleep(400);
   out.passPrintable = await plain.evaluate(extractFacts);
   if (input.screenshotDir) {
-    await capturePng(plain, join(input.screenshotDir, "health-pass-printable.png"));
+    await capturePng(plain, join(input.screenshotDir, (input.screenshotPrefix || "health-pass") + "-printable.png"));
   }
 } finally {
   await plain.close();
