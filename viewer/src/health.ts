@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Structured Health evaluator metrics parser and artifact discovery.
-// Supports both the structured health.json schema (trials[].source,
-// trials[].threshold, trials[].metrics[], trials[].not_recorded[]) and legacy
-// health.json payloads (top-level simulator/robot keys or single-trial
-// metrics). No DOM access, so tests can load this file under Node.
+// Supports v2.2.0 dynamic_health (robot-declared items, host-vitals, explicit
+// coverage/unknown states, behavior context), v2.1.x structured health.json
+// (trials[].source, trials[].threshold, trials[].metrics[], trials[].not_recorded[]),
+// and legacy health.json payloads. No DOM access, so tests can load this file under Node.
 
 export type HealthMetricGroup = "simulator" | "robot";
 export type HealthMetricStatus = "recorded" | "below_threshold" | "above_threshold" | "not_recorded";
+
+export type DynamicHealthStatus =
+  | "nominal"
+  | "attention"
+  | "unknown"
+  | "not_checked"
+  | "stale"
+  | "partial";
+
+export type HealthCoverage = "covered" | "partial" | "none";
 
 export interface HealthSourceChip {
   label: string;
@@ -26,12 +36,65 @@ export interface HealthMetricRow {
   note: string | null;
 }
 
+export interface HealthContextChip {
+  label: string;
+  value: string;
+}
+
+export interface DynamicHealthAdapterSummary {
+  adapter: string | null;
+  coverage: HealthCoverage;
+  coverageLabel: string;
+  status: string | null;
+  reason: string | null;
+  robot: string | null;
+  distribution: string | null;
+  declaredCount: number;
+  realRobotOnlyCount: number;
+  sampleCount: number | null;
+  clock: string | null;
+}
+
+export interface DynamicHealthItemRow {
+  id: string;
+  adapter: string;
+  label: string;
+  description: string | null;
+  valueText: string;
+  freshnessText: string;
+  thresholdText: string;
+  status: DynamicHealthStatus;
+  statusLabel: string;
+  realRobotOnly: boolean;
+  reason: string | null;
+}
+
+export interface DynamicHealthStatusCount {
+  status: DynamicHealthStatus;
+  label: string;
+  count: number;
+}
+
+export interface DynamicHealthTrialView {
+  behaviorContext: HealthContextChip[];
+  robotAdapter: DynamicHealthAdapterSummary | null;
+  hostAdapter: DynamicHealthAdapterSummary | null;
+  robotItems: DynamicHealthItemRow[];
+  hostItems: DynamicHealthItemRow[];
+  otherItems: DynamicHealthItemRow[];
+  statusCounts: DynamicHealthStatusCount[];
+  observationOrigin: string | null;
+  snapshotCount: number | null;
+  observationReason: string | null;
+}
+
 export interface HealthTrialView {
   name: string | null;
   sources: HealthSourceChip[];
   simulatorRows: HealthMetricRow[];
   robotRows: HealthMetricRow[];
   robotScopeNote: string | null;
+  dynamic: DynamicHealthTrialView | null;
 }
 
 export interface HealthPanelData {
@@ -49,6 +112,14 @@ export interface ArtifactLike {
 export const DEFAULT_NOT_RECORDED_NOTE =
   "Not recorded in this run; not a sign of good or bad health.";
 
+export const HARDWARE_ONLY_UNKNOWN_NOTE =
+  "Hardware-only items are not available in simulation and are reported as unknown (not healthy).";
+
+export const HOST_VITALS_SCOPE_NOTE =
+  "Runner / host machine metrics — separate from robot hardware.";
+
+const HOST_VITALS_ADAPTER = "host-vitals";
+
 const ROBOT_NOT_RECORDED_LABELS: Record<string, string> = {
   torque: "Joint torque",
   joint_torque: "Joint torque",
@@ -63,6 +134,50 @@ const ROBOT_NOT_RECORDED_LABELS: Record<string, string> = {
   battery_voltage: "Battery",
 };
 
+const DYNAMIC_ITEM_LABELS: Record<string, string> = {
+  "host.cpu": "Host CPU",
+  "host.memory": "Host memory",
+  "host.disk": "Host disk",
+};
+
+const ACRONYMS: Record<string, string> = {
+  imu: "IMU",
+  cpu: "CPU",
+  gpu: "GPU",
+  ram: "RAM",
+  soc: "SoC",
+  hz: "Hz",
+  ros: "ROS",
+  mcap: "MCAP",
+  id: "ID",
+  io: "I/O",
+  temp: "temp",
+};
+
+const DYNAMIC_STATUS_ORDER: readonly DynamicHealthStatus[] = [
+  "attention",
+  "stale",
+  "partial",
+  "unknown",
+  "not_checked",
+  "nominal",
+];
+
+const DYNAMIC_STATUS_LABELS: Record<DynamicHealthStatus, string> = {
+  nominal: "Nominal",
+  attention: "Attention",
+  unknown: "Unknown",
+  not_checked: "Not checked",
+  stale: "Stale",
+  partial: "Partial",
+};
+
+const COVERAGE_LABELS: Record<HealthCoverage, string> = {
+  covered: "Covered",
+  partial: "Partial coverage",
+  none: "No coverage",
+};
+
 const LEGACY_METRIC_META: Record<string, { label: string; unit: string; group: HealthMetricGroup }> = {
   min_base_height_m: { label: "Min base height", unit: "m", group: "simulator" },
   min_height_m: { label: "Min base height", unit: "m", group: "simulator" },
@@ -75,16 +190,16 @@ const LEGACY_METRIC_META: Record<string, { label: string; unit: string; group: H
   contact_count: { label: "Body contacts", unit: "", group: "simulator" },
   non_foot_contacts: { label: "Non-foot contacts", unit: "", group: "simulator" },
   peak_joint_torque_nm: { label: "Peak joint torque", unit: "N·m", group: "robot" },
-  peak_current_a: { label: "Peak motor current", unit: "A", group: "robot" },
+  max_joint_torque_nm: { label: "Peak joint torque", unit: "N·m", group: "robot" },
+  peak_motor_current_a: { label: "Peak motor current", unit: "A", group: "robot" },
   max_temperature_c: { label: "Max temperature", unit: "°C", group: "robot" },
   min_battery_pct: { label: "Min battery", unit: "%", group: "robot" },
 };
 
 function objectRecord(value: unknown): Record<string, unknown> | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  return value as Record<string, unknown>;
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function textOrNull(value: unknown): string | null {
@@ -93,6 +208,19 @@ function textOrNull(value: unknown): string | null {
 
 function numOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function nsOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return null;
 }
 
 function humanizeKey(key: string): string {
@@ -104,12 +232,84 @@ function humanizeKey(key: string): string {
   return clean === "" ? key : clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
+function humanizeDynamicId(id: string, realRobotOnly: boolean): string {
+  const exact = DYNAMIC_ITEM_LABELS[id.toLowerCase()];
+  if (exact) {
+    return exact;
+  }
+  let parts = id
+    .split(/[._-]+/)
+    .map((p) => p.trim())
+    .filter((p) => p !== "");
+  if (realRobotOnly && parts.length > 1 && parts[0].toLowerCase() === "real") {
+    parts = parts.slice(1);
+  }
+  if (parts.length === 0) {
+    return id;
+  }
+  const words = parts.map((part, idx) => {
+    const low = part.toLowerCase();
+    if (ACRONYMS[low]) {
+      return ACRONYMS[low];
+    }
+    if (idx === 0) {
+      return low.charAt(0).toUpperCase() + low.slice(1);
+    }
+    return low;
+  });
+  return words.join(" ");
+}
+
 function formatNumber(n: number): string {
   if (Number.isInteger(n)) {
     return String(n);
   }
-  const fixed = Number(n.toFixed(4));
-  return String(fixed);
+  const abs = Math.abs(n);
+  if (abs >= 100) {
+    return n.toFixed(1).replace(/\.0$/, "");
+  }
+  if (abs >= 10) {
+    return n.toFixed(2).replace(/0$/, "").replace(/\.$/, "");
+  }
+  return n.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "";
+  }
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024;
+    idx += 1;
+  }
+  const num = idx === 0 ? String(Math.round(value)) : formatNumber(value);
+  return num + " " + units[idx];
+}
+
+function formatUnit(unit: string | null): string {
+  if (unit === null || unit === "") {
+    return "";
+  }
+  const low = unit.toLowerCase();
+  if (low === "percent" || low === "%") {
+    return "%";
+  }
+  if (low === "c" || low === "degc" || low === "celsius") {
+    return "°C";
+  }
+  return unit;
+}
+
+function formatNumberWithUnit(value: number, unit: string | null): string {
+  const s = formatNumber(value);
+  const u = formatUnit(unit);
+  if (!u) {
+    return s;
+  }
+  return u === "%" || u === "°C" ? s + u : s + " " + u;
 }
 
 function formatValue(value: unknown, unit: string | null, formatted: string | null): string {
@@ -124,6 +324,113 @@ function formatValue(value: unknown, unit: string | null, formatted: string | nu
     return unit && !value.includes(unit) ? value.trim() + " " + unit : value.trim();
   }
   return "—";
+}
+
+function formatDynamicValue(value: unknown, unit: string | null): string {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return formatNumberWithUnit(value, unit);
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const trimmed = value.trim();
+    const u = formatUnit(unit);
+    if (!u || trimmed.includes(u)) {
+      return trimmed;
+    }
+    return u === "%" || u === "°C" ? trimmed + u : trimmed + " " + u;
+  }
+  const rec = objectRecord(value);
+  if (rec !== null) {
+    // host.disk shape: { used_percent, free_bytes }
+    const usedPct = numOrNull(rec.used_percent);
+    if (usedPct !== null) {
+      const freeBytes = numOrNull(rec.free_bytes);
+      const usedText = formatNumber(usedPct) + "% used";
+      if (freeBytes !== null && freeBytes >= 0) {
+        return usedText + " (" + formatBytes(freeBytes) + " free)";
+      }
+      return usedText;
+    }
+    // Generic compact object fallback (never [object Object]).
+    const parts: string[] = [];
+    for (const [k, v] of Object.entries(rec)) {
+      if (v === null || v === undefined) {
+        continue;
+      }
+      if (typeof v === "number" && Number.isFinite(v)) {
+        parts.push(k.replace(/_/g, " ") + ": " + formatNumber(v));
+      } else if (typeof v === "string" && v.trim() !== "") {
+        parts.push(k.replace(/_/g, " ") + ": " + v.trim());
+      } else if (typeof v === "boolean") {
+        parts.push(k.replace(/_/g, " ") + ": " + (v ? "yes" : "no"));
+      }
+      if (parts.length >= 3) {
+        break;
+      }
+    }
+    return parts.length > 0 ? parts.join(" · ") : "—";
+  }
+  return "—";
+}
+
+function formatAgeNs(rawAgeNs: unknown): string {
+  const ns = nsOrNull(rawAgeNs);
+  if (ns === null) {
+    return "—";
+  }
+  if (ns === 0) {
+    return "0 ms";
+  }
+  if (ns < 1_000_000) {
+    return "< 1 ms";
+  }
+  if (ns < 1_000_000_000) {
+    return String(Math.round(ns / 1_000_000)) + " ms";
+  }
+  if (ns < 60_000_000_000) {
+    return formatNumber(ns / 1_000_000_000) + " s";
+  }
+  return formatNumber(ns / 60_000_000_000) + " min";
+}
+
+function formatComparison(raw: string | null): string {
+  if (raw === ">=") {
+    return "≥";
+  }
+  if (raw === "<=") {
+    return "≤";
+  }
+  if (raw === ">" || raw === "<") {
+    return raw;
+  }
+  return "";
+}
+
+function formatThresholds(rawThresholds: unknown): string {
+  if (!Array.isArray(rawThresholds) || rawThresholds.length === 0) {
+    return "—";
+  }
+  const parts: string[] = [];
+  for (const entry of rawThresholds) {
+    const rec = objectRecord(entry);
+    if (rec === null) {
+      continue;
+    }
+    const val = numOrNull(rec.value);
+    if (val === null) {
+      continue;
+    }
+    const cmp = formatComparison(textOrNull(rec.comparison));
+    const unit = textOrNull(rec.unit);
+    const valText = formatNumberWithUnit(val, unit);
+    parts.push(cmp ? cmp + " " + valText : valText);
+  }
+  return parts.length > 0 ? parts.join(", ") : "—";
 }
 
 function formatAt(value: unknown): string {
@@ -148,6 +455,29 @@ function normalizeStatus(raw: unknown): { status: HealthMetricStatus; label: str
     return { status: "not_recorded", label: "Not recorded" };
   }
   return { status: "recorded", label: "Recorded" };
+}
+
+function normalizeDynamicStatus(raw: unknown): { status: DynamicHealthStatus; label: string } {
+  const s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (
+    s === "nominal" ||
+    s === "attention" ||
+    s === "unknown" ||
+    s === "not_checked" ||
+    s === "stale" ||
+    s === "partial"
+  ) {
+    return { status: s, label: DYNAMIC_STATUS_LABELS[s] };
+  }
+  return { status: "unknown", label: DYNAMIC_STATUS_LABELS.unknown };
+}
+
+function normalizeCoverage(raw: unknown): { coverage: HealthCoverage; label: string } {
+  const s = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (s === "covered" || s === "partial" || s === "none") {
+    return { coverage: s, label: COVERAGE_LABELS[s] };
+  }
+  return { coverage: "none", label: COVERAGE_LABELS.none };
 }
 
 function normalizeGroup(raw: unknown, fallback: HealthMetricGroup = "simulator"): HealthMetricGroup {
@@ -368,8 +698,201 @@ function buildSourceChips(
   return chips;
 }
 
+function parseDynamicAdapter(raw: unknown): DynamicHealthAdapterSummary | null {
+  const rec = objectRecord(raw);
+  if (rec === null) {
+    return null;
+  }
+  const { coverage, label: coverageLabel } = normalizeCoverage(rec.coverage);
+  const hostHealth = objectRecord(rec.host_health);
+  const sampleCount = hostHealth ? numOrNull(hostHealth.sample_count) : null;
+  const clock = hostHealth ? textOrNull(hostHealth.clock) : null;
+  const reason =
+    textOrNull(rec.reason) || (hostHealth ? textOrNull(hostHealth.reason) : null);
+  return {
+    adapter: textOrNull(rec.adapter),
+    coverage: coverage,
+    coverageLabel: coverageLabel,
+    status: textOrNull(rec.status),
+    reason: reason,
+    robot: textOrNull(rec.robot),
+    distribution: textOrNull(rec.distribution) || textOrNull(rec.robot_distribution),
+    declaredCount: Array.isArray(rec.declared_items) ? rec.declared_items.length : 0,
+    realRobotOnlyCount: Array.isArray(rec.real_robot_only_items)
+      ? rec.real_robot_only_items.length
+      : 0,
+    sampleCount: sampleCount,
+    clock: clock,
+  };
+}
+
+function parseDynamicItem(raw: unknown): DynamicHealthItemRow | null {
+  const rec = objectRecord(raw);
+  if (rec === null) {
+    return null;
+  }
+  const id = textOrNull(rec.id);
+  if (id === null) {
+    return null;
+  }
+  const adapter = textOrNull(rec.adapter) || "unknown";
+  const realRobotOnly = rec.real_robot_only === true;
+  const { status, label: statusLabel } = normalizeDynamicStatus(rec.status);
+  const unit = textOrNull(rec.unit);
+  const valueText =
+    status === "unknown" || status === "not_checked"
+      ? "—"
+      : formatDynamicValue(rec.value, unit);
+  const freshnessText =
+    status === "unknown" || status === "not_checked"
+      ? "—"
+      : formatAgeNs(rec.age_ns);
+  const thresholdText = formatThresholds(rec.thresholds);
+  const label = textOrNull(rec.label) || humanizeDynamicId(id, realRobotOnly);
+  const description = textOrNull(rec.description);
+  const reason = textOrNull(rec.reason);
+  return {
+    id: id,
+    adapter: adapter,
+    label: label,
+    description: description,
+    valueText: valueText,
+    freshnessText: freshnessText,
+    thresholdText: thresholdText,
+    status: status,
+    statusLabel: statusLabel,
+    realRobotOnly: realRobotOnly,
+    reason: reason,
+  };
+}
+
+function parseBehaviorContext(raw: unknown): HealthContextChip[] {
+  const rec = objectRecord(raw);
+  if (rec === null) {
+    return [];
+  }
+  const fields: ReadonlyArray<readonly [string, string]> = [
+    ["robot", "Robot"],
+    ["scenario", "Scenario"],
+    ["configuration", "Config"],
+    ["world", "World"],
+    ["simulator", "Simulator"],
+  ];
+  const chips: HealthContextChip[] = [];
+  for (const [key, label] of fields) {
+    const val = textOrNull(rec[key]);
+    if (val !== null) {
+      chips.push({ label: label, value: val });
+    }
+  }
+  return chips;
+}
+
+function parseDynamicTrial(raw: unknown): {
+  trialIndex: number | null;
+  trialName: string | null;
+  view: DynamicHealthTrialView;
+} | null {
+  const rec = objectRecord(raw);
+  if (rec === null) {
+    return null;
+  }
+  const adaptersRec = objectRecord(rec.adapters);
+  const robotAdapter = adaptersRec ? parseDynamicAdapter(adaptersRec.robot) : null;
+  const hostAdapter = adaptersRec ? parseDynamicAdapter(adaptersRec[HOST_VITALS_ADAPTER]) : null;
+  const behaviorRec = objectRecord(rec.behavior);
+  const behaviorContext = parseBehaviorContext(behaviorRec);
+
+  const robotItems: DynamicHealthItemRow[] = [];
+  const hostItems: DynamicHealthItemRow[] = [];
+  const otherItems: DynamicHealthItemRow[] = [];
+  const robotAdapterName = robotAdapter ? robotAdapter.adapter : null;
+
+  if (Array.isArray(rec.items)) {
+    for (const rawItem of rec.items) {
+      const item = parseDynamicItem(rawItem);
+      if (item === null) {
+        continue;
+      }
+      if (item.adapter === HOST_VITALS_ADAPTER) {
+        hostItems.push(item);
+      } else if (robotAdapterName === null || item.adapter === robotAdapterName) {
+        robotItems.push(item);
+      } else {
+        otherItems.push(item);
+      }
+    }
+  }
+
+  // Build ordered status counts from status_counts or from parsed items.
+  const countMap: Partial<Record<DynamicHealthStatus, number>> = {};
+  const rawCounts = objectRecord(rec.status_counts);
+  if (rawCounts !== null) {
+    for (const [k, v] of Object.entries(rawCounts)) {
+      const count = numOrNull(v);
+      if (count !== null && count > 0) {
+        const { status } = normalizeDynamicStatus(k);
+        countMap[status] = (countMap[status] || 0) + count;
+      }
+    }
+  } else {
+    for (const item of [...robotItems, ...hostItems, ...otherItems]) {
+      countMap[item.status] = (countMap[item.status] || 0) + 1;
+    }
+  }
+  const statusCounts: DynamicHealthStatusCount[] = [];
+  for (const status of DYNAMIC_STATUS_ORDER) {
+    const count = countMap[status] || 0;
+    if (count > 0) {
+      statusCounts.push({
+        status: status,
+        label: DYNAMIC_STATUS_LABELS[status],
+        count: count,
+      });
+    }
+  }
+
+  const obsRec = objectRecord(rec.observations);
+  const observationOrigin = obsRec ? textOrNull(obsRec.origin) : null;
+  const snapshotCount = obsRec ? numOrNull(obsRec.snapshot_count) : null;
+  const observationReason = obsRec ? textOrNull(obsRec.reason) : null;
+
+  const hasContent =
+    robotItems.length > 0 ||
+    hostItems.length > 0 ||
+    otherItems.length > 0 ||
+    robotAdapter !== null ||
+    hostAdapter !== null ||
+    behaviorContext.length > 0;
+  if (!hasContent) {
+    return null;
+  }
+
+  return {
+    trialIndex: numOrNull(rec.trial),
+    trialName: behaviorRec ? textOrNull(behaviorRec.trial) : null,
+    view: {
+      behaviorContext: behaviorContext,
+      robotAdapter: robotAdapter,
+      hostAdapter: hostAdapter,
+      robotItems: robotItems,
+      hostItems: hostItems,
+      otherItems: otherItems,
+      statusCounts: statusCounts,
+      observationOrigin: observationOrigin,
+      snapshotCount: snapshotCount,
+      observationReason: observationReason,
+    },
+  };
+}
+
 function parseTrial(rawTrial: Record<string, unknown>): HealthTrialView | null {
-  const name = textOrNull(rawTrial.name) || textOrNull(rawTrial.trial) || null;
+  const trialObj = objectRecord(rawTrial.trial);
+  const name =
+    textOrNull(rawTrial.name) ||
+    textOrNull(rawTrial.trial) ||
+    (trialObj ? textOrNull(trialObj.name) : null) ||
+    null;
   const source = objectRecord(rawTrial.source);
   const threshold = objectRecord(rawTrial.threshold);
   const fallbackRef = thresholdLabel(threshold);
@@ -442,6 +965,28 @@ function parseTrial(rawTrial: Record<string, unknown>): HealthTrialView | null {
     }
   }
 
+  // Flat legacy keys directly on the trial object.
+  if (simulatorRows.length === 0) {
+    for (const [key, val] of Object.entries(rawTrial)) {
+      const meta = LEGACY_METRIC_META[key];
+      if (!meta || numOrNull(val) === null) {
+        continue;
+      }
+      pushRow({
+        id: key,
+        label: meta.label,
+        group: meta.group,
+        valueText: formatValue(val, meta.unit || null, null),
+        atText: "—",
+        referenceText:
+          fallbackRef !== null && /height/i.test(key) ? fallbackRef : "—",
+        status: "recorded",
+        statusLabel: "Recorded",
+        note: null,
+      });
+    }
+  }
+
   if (robotObj !== null && robotRows.length === 0) {
     if (Array.isArray(robotObj.metrics)) {
       for (const item of robotObj.metrics) {
@@ -480,6 +1025,7 @@ function parseTrial(rawTrial: Record<string, unknown>): HealthTrialView | null {
     simulatorRows: simulatorRows,
     robotRows: robotRows,
     robotScopeNote: robotScopeNote,
+    dynamic: null,
   };
 }
 
@@ -488,8 +1034,27 @@ export function parseHealthData(raw: unknown): HealthPanelData | null {
   if (root === null) {
     return null;
   }
+
+  // Parse dynamic_health if present (either nested under root.dynamic_health or as root itself).
+  const dynamicRoot =
+    objectRecord(root.dynamic_health) ||
+    (textOrNull(root.format)?.startsWith("livingproof-evaluator-health-dynamic/") ? root : null);
+  const dynamicTrials: Array<{
+    trialIndex: number | null;
+    trialName: string | null;
+    view: DynamicHealthTrialView;
+  }> = [];
+  if (dynamicRoot !== null && Array.isArray(dynamicRoot.trials)) {
+    for (const item of dynamicRoot.trials) {
+      const parsed = parseDynamicTrial(item);
+      if (parsed !== null) {
+        dynamicTrials.push(parsed);
+      }
+    }
+  }
+
   const trials: HealthTrialView[] = [];
-  if (Array.isArray(root.trials)) {
+  if (Array.isArray(root.trials) && dynamicRoot !== root) {
     for (const item of root.trials) {
       const rec = objectRecord(item);
       if (rec === null) {
@@ -500,11 +1065,56 @@ export function parseHealthData(raw: unknown): HealthPanelData | null {
         trials.push(parsed);
       }
     }
-  } else {
+  } else if (dynamicRoot !== root) {
     const parsed = parseTrial(root);
     if (parsed !== null) {
       trials.push(parsed);
     }
   }
+
+  // Merge dynamic trials into parsed legacy/v2.1 trials, or create dynamic-only trials.
+  if (dynamicTrials.length > 0) {
+    if (trials.length === 0) {
+      for (const dt of dynamicTrials) {
+        trials.push({
+          name: dt.trialName,
+          sources: [],
+          simulatorRows: [],
+          robotRows: [],
+          robotScopeNote: null,
+          dynamic: dt.view,
+        });
+      }
+    } else {
+      for (let i = 0; i < dynamicTrials.length; i += 1) {
+        const dt = dynamicTrials[i];
+        const targetIdx =
+          dt.trialIndex !== null &&
+          dt.trialIndex >= 1 &&
+          dt.trialIndex <= trials.length &&
+          trials[dt.trialIndex - 1].dynamic === null
+            ? dt.trialIndex - 1
+            : i < trials.length && trials[i].dynamic === null
+              ? i
+              : -1;
+        if (targetIdx >= 0) {
+          trials[targetIdx].dynamic = dt.view;
+          if (trials[targetIdx].name === null && dt.trialName !== null) {
+            trials[targetIdx].name = dt.trialName;
+          }
+        } else {
+          trials.push({
+            name: dt.trialName,
+            sources: [],
+            simulatorRows: [],
+            robotRows: [],
+            robotScopeNote: null,
+            dynamic: dt.view,
+          });
+        }
+      }
+    }
+  }
+
   return trials.length === 0 ? null : { trials: trials };
 }

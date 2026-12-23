@@ -5,7 +5,14 @@
 import { evaluatorCard, type EvaluatorCard, type EvaluatorFact, type EvaluatorInput } from "./cards";
 import {
   findHealthJsonArtifact,
+  HARDWARE_ONLY_UNKNOWN_NOTE,
+  HOST_VITALS_SCOPE_NOTE,
   parseHealthData,
+  type DynamicHealthAdapterSummary,
+  type DynamicHealthItemRow,
+  type DynamicHealthStatus,
+  type DynamicHealthTrialView,
+  type HealthCoverage,
   type HealthMetricRow,
   type HealthMetricStatus,
   type HealthPanelData,
@@ -739,6 +746,292 @@ function renderHealthGroup(
   parent.appendChild(group);
 }
 
+function dynamicStatusIcon(status: DynamicHealthStatus): string {
+  if (status === "nominal") {
+    return "✓";
+  }
+  if (status === "attention") {
+    return "▲";
+  }
+  if (status === "stale") {
+    return "◷";
+  }
+  if (status === "partial") {
+    return "◐";
+  }
+  if (status === "unknown") {
+    return "?";
+  }
+  return "—";
+}
+
+function coverageIcon(coverage: HealthCoverage): string {
+  if (coverage === "covered") {
+    return "✓";
+  }
+  if (coverage === "partial") {
+    return "◐";
+  }
+  return "—";
+}
+
+function makeCoverageBadge(text: string, coverage: HealthCoverage): HTMLSpanElement {
+  const badge = document.createElement("span");
+  badge.className = "health-coverage-badge health-coverage-" + coverage;
+  const icon = document.createElement("span");
+  icon.className = "health-status-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = coverageIcon(coverage);
+  const label = document.createElement("span");
+  label.textContent = text;
+  badge.appendChild(icon);
+  badge.appendChild(label);
+  return badge;
+}
+
+function renderDynamicOverview(dyn: DynamicHealthTrialView, parent: HTMLElement): void {
+  const overview = document.createElement("div");
+  overview.className = "health-overview";
+
+  if (dyn.behaviorContext.length > 0) {
+    const strip = document.createElement("div");
+    strip.className = "health-context-strip";
+    strip.setAttribute("aria-label", "Scenario context");
+    for (const chip of dyn.behaviorContext) {
+      const el = document.createElement("span");
+      el.className = "health-context-chip";
+      const lbl = document.createElement("span");
+      lbl.className = "health-source-label";
+      lbl.textContent = chip.label + ":";
+      const val = document.createElement("span");
+      val.textContent = chip.value;
+      el.appendChild(lbl);
+      el.appendChild(document.createTextNode(" "));
+      el.appendChild(val);
+      strip.appendChild(el);
+    }
+    overview.appendChild(strip);
+  }
+
+  const bar = document.createElement("div");
+  bar.className = "health-coverage-bar";
+  bar.setAttribute("aria-label", "Health coverage and status summary");
+
+  if (dyn.robotAdapter !== null) {
+    const name = dyn.robotAdapter.adapter
+      ? "Robot (" + dyn.robotAdapter.adapter + ")"
+      : "Robot adapter";
+    bar.appendChild(
+      makeCoverageBadge(name + ": " + dyn.robotAdapter.coverageLabel, dyn.robotAdapter.coverage),
+    );
+  }
+  if (dyn.hostAdapter !== null) {
+    const samplesText =
+      dyn.hostAdapter.sampleCount !== null && dyn.hostAdapter.sampleCount > 0
+        ? " · " + dyn.hostAdapter.sampleCount + " samples"
+        : "";
+    bar.appendChild(
+      makeCoverageBadge(
+        "Host vitals: " + dyn.hostAdapter.coverageLabel + samplesText,
+        dyn.hostAdapter.coverage,
+      ),
+    );
+  }
+
+  if (dyn.statusCounts.length > 0) {
+    const countsWrap = document.createElement("div");
+    countsWrap.className = "health-status-counts";
+    for (const sc of dyn.statusCounts) {
+      const pill = document.createElement("span");
+      pill.className = "health-status health-status-dyn-" + sc.status;
+      const icon = document.createElement("span");
+      icon.className = "health-status-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = dynamicStatusIcon(sc.status);
+      const txt = document.createElement("span");
+      txt.textContent = sc.count + " " + sc.label.toLowerCase();
+      pill.appendChild(icon);
+      pill.appendChild(txt);
+      countsWrap.appendChild(pill);
+    }
+    bar.appendChild(countsWrap);
+  }
+
+  if (bar.childElementCount > 0) {
+    overview.appendChild(bar);
+  }
+  if (overview.childElementCount > 0) {
+    parent.appendChild(overview);
+  }
+}
+
+function renderDynamicGroup(
+  heading: string,
+  items: readonly DynamicHealthItemRow[],
+  adapter: DynamicHealthAdapterSummary | null,
+  scopeNote: string | null,
+  extraClass: string | null,
+  parent: HTMLElement,
+): void {
+  if (items.length === 0 && adapter === null) {
+    return;
+  }
+  const group = document.createElement("div");
+  group.className = extraClass ? "health-group " + extraClass : "health-group";
+
+  const headRow = document.createElement("div");
+  headRow.className = "health-group-head";
+  const h = document.createElement("h4");
+  h.className = "health-group-heading";
+  h.textContent = heading;
+  headRow.appendChild(h);
+  if (adapter !== null) {
+    const label = adapter.adapter
+      ? adapter.adapter + " · " + adapter.coverageLabel
+      : adapter.coverageLabel;
+    headRow.appendChild(makeCoverageBadge(label, adapter.coverage));
+  }
+  group.appendChild(headRow);
+
+  if (scopeNote !== null) {
+    const note = document.createElement("p");
+    note.className = "health-scope-note";
+    note.textContent = scopeNote;
+    group.appendChild(note);
+  }
+
+  if (items.length === 0) {
+    const callout = document.createElement("div");
+    callout.className = "health-callout";
+    const icon = document.createElement("span");
+    icon.className = "health-callout-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "—";
+    const text = document.createElement("span");
+    text.textContent =
+      (adapter && adapter.reason) ||
+      "No health items reported for this group (not checked; not a sign of good or bad health).";
+    callout.appendChild(icon);
+    callout.appendChild(text);
+    group.appendChild(callout);
+    parent.appendChild(group);
+    return;
+  }
+
+  // Deduplicate identical reason strings when every row shares the exact same non-nominal reason.
+  const distinctReasons = new Set(
+    items
+      .filter((r) => r.status !== "nominal" && r.reason !== null)
+      .map((r) => r.reason as string),
+  );
+  const sharedReason =
+    distinctReasons.size === 1 && items.length > 1 && items.every((r) => r.status !== "nominal" && r.reason !== null)
+      ? Array.from(distinctReasons)[0]
+      : null;
+
+  if (sharedReason !== null) {
+    const shared = document.createElement("p");
+    shared.className = "health-scope-note health-scope-reason";
+    shared.textContent = sharedReason;
+    group.appendChild(shared);
+  }
+
+  const showThresholds = items.some((r) => r.thresholdText !== "—");
+  const table = document.createElement("table");
+  table.className = showThresholds
+    ? "health-table health-table-dynamic"
+    : "health-table health-table-dynamic health-table-no-threshold";
+  const thead = document.createElement("thead");
+  const trHead = document.createElement("tr");
+  const cols = showThresholds
+    ? ["Item", "Value", "Freshness", "Threshold", "Status"]
+    : ["Item", "Value", "Freshness", "Status"];
+  for (const col of cols) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = col;
+    trHead.appendChild(th);
+  }
+  thead.appendChild(trHead);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const row of items) {
+    const tr = document.createElement("tr");
+    tr.className = "health-row health-row-dyn-" + row.status;
+
+    const itemTd = document.createElement("td");
+    itemTd.className = "health-col-metric";
+    itemTd.dataset.label = "Item";
+    const mainLine = document.createElement("div");
+    mainLine.className = "health-item-main";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "health-item-label";
+    nameSpan.textContent = row.label;
+    if (row.description !== null) {
+      nameSpan.title = row.description;
+    }
+    mainLine.appendChild(nameSpan);
+    if (row.realRobotOnly) {
+      const hw = document.createElement("span");
+      hw.className = "health-tag-hw";
+      hw.textContent = "Hardware only";
+      mainLine.appendChild(hw);
+    }
+    itemTd.appendChild(mainLine);
+    if (row.reason !== null && row.status !== "nominal" && row.reason !== sharedReason) {
+      const reasonEl = document.createElement("div");
+      reasonEl.className = "health-item-reason";
+      reasonEl.textContent = row.reason;
+      itemTd.appendChild(reasonEl);
+    }
+    tr.appendChild(itemTd);
+
+    const valueTd = document.createElement("td");
+    valueTd.className = "health-col-value";
+    valueTd.dataset.label = "Value";
+    valueTd.textContent = row.valueText;
+    tr.appendChild(valueTd);
+
+    const freshTd = document.createElement("td");
+    freshTd.className = "health-col-at health-col-freshness";
+    freshTd.dataset.label = "Freshness";
+    freshTd.dataset.hasFreshness = row.freshnessText !== "—" ? "true" : "false";
+    freshTd.textContent = row.freshnessText;
+    tr.appendChild(freshTd);
+
+    if (showThresholds) {
+      const threshTd = document.createElement("td");
+      threshTd.className = "health-col-ref";
+      threshTd.dataset.label = "Threshold";
+      threshTd.dataset.hasRef = row.thresholdText !== "—" ? "true" : "false";
+      threshTd.textContent = row.thresholdText;
+      tr.appendChild(threshTd);
+    }
+
+    const statusTd = document.createElement("td");
+    statusTd.className = "health-col-status";
+    statusTd.dataset.label = "Status";
+    const pill = document.createElement("span");
+    pill.className = "health-status health-status-dyn-" + row.status;
+    const icon = document.createElement("span");
+    icon.className = "health-status-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = dynamicStatusIcon(row.status);
+    const label = document.createElement("span");
+    label.textContent = row.statusLabel;
+    pill.appendChild(icon);
+    pill.appendChild(label);
+    statusTd.appendChild(pill);
+    tr.appendChild(statusTd);
+
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  group.appendChild(table);
+  parent.appendChild(group);
+}
+
 function renderHealthPanel(data: HealthPanelData, article: HTMLElement): void {
   const section = document.createElement("section");
   section.className = "health-panel";
@@ -753,27 +1046,73 @@ function renderHealthPanel(data: HealthPanelData, article: HTMLElement): void {
       heading.textContent = trial.name;
       block.appendChild(heading);
     }
-    if (trial.sources.length > 0) {
-      const chips = document.createElement("div");
-      chips.className = "health-sources";
-      for (const chip of trial.sources) {
-        const el = document.createElement("span");
-        el.className = chip.muted ? "health-source-chip is-muted" : "health-source-chip";
-        const lbl = document.createElement("span");
-        lbl.className = "health-source-label";
-        lbl.textContent = chip.label + ":";
-        const det = document.createElement("span");
-        det.className = "health-source-detail";
-        det.textContent = chip.detail;
-        el.appendChild(lbl);
-        el.appendChild(document.createTextNode(" "));
-        el.appendChild(det);
-        chips.appendChild(el);
+
+    if (trial.dynamic !== null) {
+      const dyn = trial.dynamic;
+      renderDynamicOverview(dyn, block);
+
+      const hasHwOnlyUnknown = dyn.robotItems.some(
+        (item) =>
+          item.realRobotOnly && (item.status === "unknown" || item.status === "not_checked"),
+      );
+      renderDynamicGroup(
+        "Robot health",
+        dyn.robotItems,
+        dyn.robotAdapter,
+        hasHwOnlyUnknown ? HARDWARE_ONLY_UNKNOWN_NOTE : null,
+        "health-group-robot",
+        block,
+      );
+
+      if (dyn.otherItems.length > 0) {
+        renderDynamicGroup("Other health items", dyn.otherItems, null, null, null, block);
       }
-      block.appendChild(chips);
+
+      renderDynamicGroup(
+        "Host & runtime vitals",
+        dyn.hostItems,
+        dyn.hostAdapter,
+        HOST_VITALS_SCOPE_NOTE,
+        "health-group-host",
+        block,
+      );
+
+      if (trial.simulatorRows.length > 0) {
+        const simChip = trial.sources.find((c) => c.label === "Data");
+        const simNote = simChip ? "Source: " + simChip.detail : null;
+        renderHealthGroup("Simulator observations", trial.simulatorRows, simNote, block);
+      }
+
+      if (
+        dyn.robotItems.length === 0 &&
+        trial.robotRows.some((row) => row.status !== "not_recorded")
+      ) {
+        renderHealthGroup("Robot telemetry", trial.robotRows, trial.robotScopeNote, block);
+      }
+    } else {
+      if (trial.sources.length > 0) {
+        const chips = document.createElement("div");
+        chips.className = "health-sources";
+        for (const chip of trial.sources) {
+          const el = document.createElement("span");
+          el.className = chip.muted ? "health-source-chip is-muted" : "health-source-chip";
+          const lbl = document.createElement("span");
+          lbl.className = "health-source-label";
+          lbl.textContent = chip.label + ":";
+          const det = document.createElement("span");
+          det.className = "health-source-detail";
+          det.textContent = chip.detail;
+          el.appendChild(lbl);
+          el.appendChild(document.createTextNode(" "));
+          el.appendChild(det);
+          chips.appendChild(el);
+        }
+        block.appendChild(chips);
+      }
+      renderHealthGroup("Simulator observations", trial.simulatorRows, null, block);
+      renderHealthGroup("Robot telemetry", trial.robotRows, trial.robotScopeNote, block);
     }
-    renderHealthGroup("Simulator observations", trial.simulatorRows, null, block);
-    renderHealthGroup("Robot telemetry", trial.robotRows, trial.robotScopeNote, block);
+
     section.appendChild(block);
   }
   article.appendChild(section);
