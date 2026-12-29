@@ -3113,6 +3113,7 @@ a.sim-tile:focus-visible {
 }
 
 .health-table th {
+  white-space: nowrap;
   text-align: left;
   padding: 0.42rem 0.6rem 0.42rem 0;
   border-bottom: 1px solid var(--border);
@@ -3147,6 +3148,40 @@ a.sim-tile:focus-visible {
 
 .health-col-value {
   font-weight: 600;
+}
+
+.health-col-value-parts {
+  white-space: normal;
+  font-weight: 500;
+}
+
+.health-value-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 11rem;
+  max-width: 24rem;
+}
+
+.health-value-part {
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.health-value-part.is-secondary {
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.health-value-part:not(.is-secondary) + .health-value-part.is-secondary {
+  margin-top: 0.2rem;
+  padding-top: 0.2rem;
+  border-top: 1px dashed var(--border);
 }
 
 .health-col-at,
@@ -3464,6 +3499,15 @@ a.sim-tile:focus-visible {
   .health-col-value {
     grid-area: value;
     font-size: 0.88rem;
+  }
+
+  .health-col-value-parts {
+    grid-column: 1 / -1;
+  }
+
+  .health-value-parts {
+    min-width: 0;
+    max-width: none;
   }
 
   .health-col-at {

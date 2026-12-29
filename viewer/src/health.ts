@@ -61,6 +61,7 @@ export interface DynamicHealthItemRow {
   label: string;
   description: string | null;
   valueText: string;
+  valueParts: HealthValuePart[] | null;
   freshnessText: string;
   thresholdText: string;
   status: DynamicHealthStatus;
@@ -114,6 +115,9 @@ export const DEFAULT_NOT_RECORDED_NOTE =
 
 export const HARDWARE_ONLY_UNKNOWN_NOTE =
   "Hardware-only items are not available in simulation and are reported as unknown (not healthy).";
+
+export const ROBOT_TRIAL_SUMMARY_NOTE =
+  "Trial summary: peak and minimum readings are the worst across the whole trial; final readings are the end of the trial.";
 
 export const HOST_VITALS_SCOPE_NOTE =
   "Runner / host machine metrics — separate from robot hardware.";
@@ -326,23 +330,293 @@ function formatValue(value: unknown, unit: string | null, formatted: string | nu
   return "—";
 }
 
-function formatDynamicValue(value: unknown, unit: string | null): string {
-  if (value === null || value === undefined) {
-    return "—";
+export interface HealthValuePart {
+  text: string;
+  tone: "primary" | "secondary";
+}
+
+interface DynamicValueFormat {
+  text: string;
+  parts: HealthValuePart[] | null;
+}
+
+const KEY_UNIT_SUFFIXES: ReadonlyArray<[string, string]> = [
+  ["_deg", "°"],
+  ["_degrees", "°"],
+  ["_rad_s", "rad/s"],
+  ["_m_s", "m/s"],
+  ["_m", "m"],
+  ["_rad", "rad"],
+  ["_percent", "%"],
+  ["_pct", "%"],
+  ["_ms", "ms"],
+  ["_s", "s"],
+];
+
+function keyUnit(key: string): { label: string; unit: string | null } {
+  const low = key.toLowerCase();
+  for (const [suffix, unit] of KEY_UNIT_SUFFIXES) {
+    if (low.endsWith(suffix) && low.length > suffix.length) {
+      return { label: low.slice(0, -suffix.length).replace(/_/g, " "), unit: unit };
+    }
+  }
+  return { label: low.replace(/_/g, " "), unit: null };
+}
+
+function withKeyUnit(text: string, unit: string | null): string {
+  if (unit === null) {
+    return text;
+  }
+  return unit === "°" || unit === "%" ? text + unit : text + " " + unit;
+}
+
+function formatScalarField(key: string, value: unknown): string | null {
+  const { label, unit } = keyUnit(key);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return label + " " + withKeyUnit(formatNumber(value), unit);
   }
   if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
+    return label + ": " + (value ? "yes" : "no");
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    return label + ": " + value.trim();
+  }
+  return null;
+}
+
+function sentenceCase(key: string): string {
+  const words = key.toLowerCase().replace(/_/g, " ").trim();
+  return words === "" ? key : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function formatListField(key: string, value: readonly unknown[]): string {
+  const label = sentenceCase(key);
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string" && item.trim() !== "") {
+      items.push(item.trim());
+    } else if (typeof item === "number" && Number.isFinite(item)) {
+      items.push(formatNumber(item));
+    } else if (typeof item === "boolean") {
+      items.push(item ? "yes" : "no");
+    } else if (item !== null && item !== undefined) {
+      items.push(typeof item === "object" ? "…" : String(item));
+    }
+  }
+  return label + ": " + (items.length > 0 ? items.join(", ") : "none");
+}
+
+function degrees(value: number): string {
+  return formatNumber(value) + "°";
+}
+
+function metres(value: number): string {
+  return formatNumber(value) + " m";
+}
+
+function flagText(value: unknown, yes: string, no: string): string | null {
+  return typeof value === "boolean" ? (value ? yes : no) : null;
+}
+
+function genericObjectParts(rec: Record<string, unknown>, skip: ReadonlySet<string>): string[] {
+  const numbers: string[] = [];
+  const flags: string[] = [];
+  const strings: string[] = [];
+  const lists: string[] = [];
+  const nested: string[] = [];
+  for (const [k, v] of Object.entries(rec)) {
+    if (skip.has(k) || v === null || v === undefined) {
+      continue;
+    }
+    if (Array.isArray(v)) {
+      lists.push(formatListField(k, v));
+      continue;
+    }
+    const inner = objectRecord(v);
+    if (inner !== null) {
+      const innerParts = genericObjectParts(inner, new Set());
+      if (innerParts.length > 0) {
+        nested.push(k.replace(/_/g, " ") + ": " + innerParts.join(", "));
+      }
+      continue;
+    }
+    const text = formatScalarField(k, v);
+    if (text === null) {
+      continue;
+    }
+    if (typeof v === "number") {
+      numbers.push(text);
+    } else if (typeof v === "boolean") {
+      flags.push(text);
+    } else {
+      strings.push(text);
+    }
+  }
+  // Measured numbers lead; flags, labels and lists follow. Nothing is truncated.
+  return [...numbers, ...flags, ...strings, ...lists, ...nested];
+}
+
+// Robot adapters report upright as a structured trial summary: peak_tilt_deg and
+// min_base_height_m are the worst readings across the trial, while tilt_deg and
+// base_height_m are the final frame. Label each so a recovered tilt is unambiguous,
+// and never drop a field.
+function formatUprightValue(rec: Record<string, unknown>): DynamicValueFormat | null {
+  const peakTilt = numOrNull(rec.peak_tilt_deg);
+  const finalTilt = numOrNull(rec.tilt_deg);
+  if (peakTilt === null && finalTilt === null) {
+    return null;
+  }
+  const parts: HealthValuePart[] = [];
+  const primary = (text: string | null) => {
+    if (text !== null) {
+      parts.push({ text: text, tone: "primary" });
+    }
+  };
+  const secondary = (text: string | null) => {
+    if (text !== null) {
+      parts.push({ text: text, tone: "secondary" });
+    }
+  };
+  const used = new Set<string>();
+
+  if (peakTilt !== null) {
+    primary("Peak tilt " + degrees(peakTilt) + " (across\u00a0trial)");
+  }
+  used.add("peak_tilt_deg");
+  if (finalTilt !== null) {
+    primary("Final tilt " + degrees(finalTilt) + " (end\u00a0of\u00a0trial)");
+  }
+  used.add("tilt_deg");
+  const minBase = numOrNull(rec.min_base_height_m);
+  if (minBase !== null) {
+    primary("Minimum base height " + metres(minBase) + " (across\u00a0trial)");
+  }
+  used.add("min_base_height_m");
+  const base = numOrNull(rec.base_height_m);
+  if (base !== null) {
+    primary("Final base height " + metres(base) + " (end\u00a0of\u00a0trial)");
+  }
+  used.add("base_height_m");
+  primary(flagText(rec.tilted, "Tilted beyond limit", "Not tilted beyond limit"));
+  used.add("tilted");
+  primary(flagText(rec.fallen, "Fallen", "Not fallen"));
+  used.add("fallen");
+
+  const maxTilt = numOrNull(rec.max_tilt_deg);
+  if (maxTilt !== null) {
+    secondary("Tilt limit " + degrees(maxTilt));
+  }
+  used.add("max_tilt_deg");
+  const fallBase = numOrNull(rec.fall_base_height_m);
+  if (fallBase !== null) {
+    secondary("Fall base height " + metres(fallBase));
+  }
+  used.add("fall_base_height_m");
+  const nominalBase = numOrNull(rec.nominal_base_height_m);
+  if (nominalBase !== null) {
+    secondary("Nominal base height " + metres(nominalBase));
+  }
+  used.add("nominal_base_height_m");
+  secondary(
+    flagText(
+      rec.below_nominal_base_height,
+      "Below nominal base height",
+      "Not below nominal base height",
+    ),
+  );
+  used.add("below_nominal_base_height");
+  const configuration = textOrNull(rec.configuration);
+  if (configuration !== null) {
+    secondary("Configuration " + configuration);
+  }
+  used.add("configuration");
+  const samples = numOrNull(rec.trial_samples_considered);
+  if (samples !== null) {
+    secondary(formatNumber(samples) + " trial samples");
+  }
+  used.add("trial_samples_considered");
+
+  // Any field a newer adapter adds is still shown, after the known ones.
+  for (const part of genericObjectParts(rec, used)) {
+    parts.push({ text: part, tone: "secondary" });
+  }
+
+  return { text: parts.map((p) => p.text).join(" · "), parts: parts };
+}
+
+function formatContactsValue(rec: Record<string, unknown>): DynamicValueFormat | null {
+  if (!("contact_count" in rec) && !("non_foot_world_contacts" in rec)) {
+    return null;
+  }
+  const parts: HealthValuePart[] = [];
+  const used = new Set<string>();
+  const count = numOrNull(rec.contact_count);
+  if (count !== null) {
+    parts.push({
+      text: formatNumber(count) + (count === 1 ? " contact" : " contacts"),
+      tone: "primary",
+    });
+  }
+  used.add("contact_count");
+  if (Array.isArray(rec.non_foot_world_contacts)) {
+    const list = rec.non_foot_world_contacts as unknown[];
+    parts.push({
+      text:
+        list.length === 0
+          ? "No non-foot world contacts"
+          : "Non-foot world contacts: " + list.map((x) => String(x)).join(", "),
+      tone: "primary",
+    });
+  }
+  used.add("non_foot_world_contacts");
+  const fallen = flagText(
+    rec.fallen_by_base_height,
+    "Fallen by base height",
+    "Not fallen by base height",
+  );
+  if (fallen !== null) {
+    parts.push({ text: fallen, tone: "primary" });
+  }
+  used.add("fallen_by_base_height");
+  const base = numOrNull(rec.base_height_m);
+  if (base !== null) {
+    parts.push({ text: "Final base height " + metres(base), tone: "secondary" });
+  }
+  used.add("base_height_m");
+  for (const key of [
+    "non_foot_floor_contacts",
+    "world_contact_bodies",
+    "world_contact_surfaces",
+    "floor_contact_bodies",
+  ]) {
+    if (Array.isArray(rec[key])) {
+      parts.push({ text: formatListField(key, rec[key] as unknown[]), tone: "secondary" });
+    }
+    used.add(key);
+  }
+  for (const part of genericObjectParts(rec, used)) {
+    parts.push({ text: part, tone: "secondary" });
+  }
+  return parts.length > 0 ? { text: parts.map((p) => p.text).join(" · "), parts: parts } : null;
+}
+
+function formatDynamicValueParts(value: unknown, unit: string | null): DynamicValueFormat {
+  if (value === null || value === undefined) {
+    return { text: "—", parts: null };
+  }
+  if (typeof value === "boolean") {
+    return { text: value ? "Yes" : "No", parts: null };
   }
   if (typeof value === "number" && Number.isFinite(value)) {
-    return formatNumberWithUnit(value, unit);
+    return { text: formatNumberWithUnit(value, unit), parts: null };
   }
   if (typeof value === "string" && value.trim() !== "") {
     const trimmed = value.trim();
     const u = formatUnit(unit);
     if (!u || trimmed.includes(u)) {
-      return trimmed;
+      return { text: trimmed, parts: null };
     }
-    return u === "%" || u === "°C" ? trimmed + u : trimmed + " " + u;
+    return { text: u === "%" || u === "°C" ? trimmed + u : trimmed + " " + u, parts: null };
   }
   const rec = objectRecord(value);
   if (rec !== null) {
@@ -352,30 +626,29 @@ function formatDynamicValue(value: unknown, unit: string | null): string {
       const freeBytes = numOrNull(rec.free_bytes);
       const usedText = formatNumber(usedPct) + "% used";
       if (freeBytes !== null && freeBytes >= 0) {
-        return usedText + " (" + formatBytes(freeBytes) + " free)";
+        return { text: usedText + " (" + formatBytes(freeBytes) + " free)", parts: null };
       }
-      return usedText;
+      return { text: usedText, parts: null };
     }
-    // Generic compact object fallback (never [object Object]).
-    const parts: string[] = [];
-    for (const [k, v] of Object.entries(rec)) {
-      if (v === null || v === undefined) {
-        continue;
-      }
-      if (typeof v === "number" && Number.isFinite(v)) {
-        parts.push(k.replace(/_/g, " ") + ": " + formatNumber(v));
-      } else if (typeof v === "string" && v.trim() !== "") {
-        parts.push(k.replace(/_/g, " ") + ": " + v.trim());
-      } else if (typeof v === "boolean") {
-        parts.push(k.replace(/_/g, " ") + ": " + (v ? "yes" : "no"));
-      }
-      if (parts.length >= 3) {
-        break;
-      }
+    const upright = formatUprightValue(rec);
+    if (upright !== null) {
+      return upright;
     }
-    return parts.length > 0 ? parts.join(" · ") : "—";
+    const contacts = formatContactsValue(rec);
+    if (contacts !== null) {
+      return contacts;
+    }
+    // Generic object: every field, measured numbers first (never [object Object]).
+    const all = genericObjectParts(rec, new Set());
+    if (all.length === 0) {
+      return { text: "—", parts: null };
+    }
+    if (all.length === 1) {
+      return { text: all[0], parts: null };
+    }
+    return { text: all.join(" · "), parts: all.map((text) => ({ text: text, tone: "primary" })) };
   }
-  return "—";
+  return { text: "—", parts: null };
 }
 
 function formatAgeNs(rawAgeNs: unknown): string {
@@ -739,10 +1012,11 @@ function parseDynamicItem(raw: unknown): DynamicHealthItemRow | null {
   const realRobotOnly = rec.real_robot_only === true;
   const { status, label: statusLabel } = normalizeDynamicStatus(rec.status);
   const unit = textOrNull(rec.unit);
-  const valueText =
+  const formattedValue: DynamicValueFormat =
     status === "unknown" || status === "not_checked"
-      ? "—"
-      : formatDynamicValue(rec.value, unit);
+      ? { text: "—", parts: null }
+      : formatDynamicValueParts(rec.value, unit);
+  const valueText = formattedValue.text;
   const freshnessText =
     status === "unknown" || status === "not_checked"
       ? "—"
@@ -757,6 +1031,7 @@ function parseDynamicItem(raw: unknown): DynamicHealthItemRow | null {
     label: label,
     description: description,
     valueText: valueText,
+    valueParts: formattedValue.parts,
     freshnessText: freshnessText,
     thresholdText: thresholdText,
     status: status,
