@@ -7,6 +7,7 @@ import {
   findHealthJsonArtifact,
   HARDWARE_ONLY_UNKNOWN_NOTE,
   HOST_VITALS_SCOPE_NOTE,
+  ROBOT_TRIAL_SUMMARY_NOTE,
   parseHealthData,
   type DynamicHealthAdapterSummary,
   type DynamicHealthItemRow,
@@ -869,7 +870,7 @@ function renderDynamicGroup(
   heading: string,
   items: readonly DynamicHealthItemRow[],
   adapter: DynamicHealthAdapterSummary | null,
-  scopeNote: string | null,
+  scopeNote: string | readonly string[] | null,
   extraClass: string | null,
   parent: HTMLElement,
 ): void {
@@ -893,10 +894,11 @@ function renderDynamicGroup(
   }
   group.appendChild(headRow);
 
-  if (scopeNote !== null) {
+  const scopeNotes = scopeNote === null ? [] : typeof scopeNote === "string" ? [scopeNote] : scopeNote;
+  for (const text of scopeNotes) {
     const note = document.createElement("p");
     note.className = "health-scope-note";
-    note.textContent = scopeNote;
+    note.textContent = text;
     group.appendChild(note);
   }
 
@@ -990,7 +992,22 @@ function renderDynamicGroup(
     const valueTd = document.createElement("td");
     valueTd.className = "health-col-value";
     valueTd.dataset.label = "Value";
-    valueTd.textContent = row.valueText;
+    if (row.valueParts !== null && row.valueParts.length > 0) {
+      valueTd.classList.add("health-col-value-parts");
+      const list = document.createElement("ul");
+      list.className = "health-value-parts";
+      list.setAttribute("aria-label", row.valueText);
+      for (const part of row.valueParts) {
+        const li = document.createElement("li");
+        li.className =
+          part.tone === "secondary" ? "health-value-part is-secondary" : "health-value-part";
+        li.textContent = part.text;
+        list.appendChild(li);
+      }
+      valueTd.appendChild(list);
+    } else {
+      valueTd.textContent = row.valueText;
+    }
     tr.appendChild(valueTd);
 
     const freshTd = document.createElement("td");
@@ -1059,7 +1076,9 @@ function renderHealthPanel(data: HealthPanelData, article: HTMLElement): void {
         "Robot health",
         dyn.robotItems,
         dyn.robotAdapter,
-        hasHwOnlyUnknown ? HARDWARE_ONLY_UNKNOWN_NOTE : null,
+        hasHwOnlyUnknown
+          ? [ROBOT_TRIAL_SUMMARY_NOTE, HARDWARE_ONLY_UNKNOWN_NOTE]
+          : ROBOT_TRIAL_SUMMARY_NOTE,
         "health-group-robot",
         block,
       );

@@ -1139,3 +1139,318 @@ def test_dynamic_health_renders_on_desktop_phone_dark_and_printable(tmp_path: Pa
     assert pr["scripts"] == 0
     assert pr["groups"] == pl["groups"]
     assert any("71.2% used (11.5 GiB free)" in r["value"] for r in pr["rows"])
+
+
+def _dynamic_payload_with_items(items: list[dict]) -> dict:
+    return {
+        "dynamic_health": {
+            "format": "livingproof-evaluator-health-dynamic/1",
+            "advisory": True,
+            "trials": [
+                {
+                    "behavior": {"robot": "t1", "scenario": "walk-hallway@0.2.0"},
+                    "adapters": {
+                        "robot": {"adapter": "lpl_t1", "coverage": "partial"},
+                        "host-vitals": {"adapter": "host-vitals", "coverage": "covered"},
+                    },
+                    "items": items,
+                }
+            ],
+        }
+    }
+
+
+# Real upright value recorded by the Booster T1 adapter (qualification run, 17.9.23).
+T1_UPRIGHT_VALUE = {
+    "base_height_m": 0.4208140881113863,
+    "below_nominal_base_height": True,
+    "configuration": "playground",
+    "fall_base_height_m": 0.44,
+    "fallen": True,
+    "max_tilt_deg": 45.0,
+    "min_base_height_m": 0.4208140881113863,
+    "nominal_base_height_m": 0.67,
+    "peak_tilt_deg": 100.93116454144992,
+    "tilt_deg": 100.93116454144992,
+    "tilted": True,
+    "trial_samples_considered": 277,
+}
+
+# Real G1 upright value: peak tilt across the trial differs from the final frame.
+G1_UPRIGHT_VALUE = {
+    "base_height_m": 0.7374672223115238,
+    "below_nominal_base_height": False,
+    "configuration": "playground",
+    "fall_base_height_m": 0.5,
+    "fallen": False,
+    "max_tilt_deg": 45.0,
+    "min_base_height_m": 0.7088605207723586,
+    "nominal_base_height_m": 0.73,
+    "peak_tilt_deg": 6.1572205713318215,
+    "tilt_deg": 2.6391646263673514,
+    "tilted": False,
+    "trial_samples_considered": 473,
+}
+
+T1_CONTACTS_VALUE = {
+    "base_height_m": 0.4208140881113863,
+    "contact_count": 5,
+    "fallen_by_base_height": True,
+    "floor_contact_bodies": [],
+    "non_foot_floor_contacts": [],
+    "non_foot_world_contacts": ["unnamed"],
+    "world_contact_bodies": ["unnamed"],
+    "world_contact_surfaces": ["coaming"],
+}
+
+
+def test_upright_object_value_shows_tilt_and_peak_tilt_without_truncation():
+    recovered = dict(G1_UPRIGHT_VALUE, peak_tilt_deg=65.7, tilt_deg=3.0)
+    payload = _dynamic_payload_with_items(
+        [
+            {
+                "adapter": "lpl_t1",
+                "id": "upright",
+                "unit": "m",
+                "status": "attention",
+                "value": T1_UPRIGHT_VALUE,
+            },
+            {
+                "adapter": "lpl_t1",
+                "id": "upright",
+                "unit": "m",
+                "status": "nominal",
+                "value": G1_UPRIGHT_VALUE,
+            },
+            {
+                "adapter": "lpl_t1",
+                "id": "upright",
+                "unit": "m",
+                "status": "attention",
+                "value": recovered,
+            },
+            {
+                "adapter": "lpl_t1",
+                "id": "contacts",
+                "unit": "count",
+                "status": "attention",
+                "value": T1_CONTACTS_VALUE,
+            },
+            {
+                "adapter": "host-vitals",
+                "id": "host.disk",
+                "unit": "percent",
+                "status": "nominal",
+                "value": {"free_bytes": 89457754112, "used_percent": 42.24},
+            },
+            {
+                "adapter": "lpl_t1",
+                "id": "custom.object",
+                "status": "nominal",
+                "value": {
+                    "zeta_flag": True,
+                    "alpha": "x",
+                    "beta_m": 1.5,
+                    "gamma": 2,
+                    "delta": 3,
+                    "nested": {"a": 1},
+                },
+            },
+        ]
+    )
+    dyn = _probe({"parse": [payload]})["parsed"][0]["trials"][0]["dynamic"]
+    rows = {r["id"] + ":" + str(i): r for i, r in enumerate(dyn["robotItems"] + dyn["otherItems"])}
+    robot = dyn["robotItems"]
+    other = dyn["otherItems"]
+
+    t1 = robot[0]
+    assert t1["id"] == "upright"
+    parts = [p["text"] for p in t1["valueParts"]]
+    assert parts == [
+        "Peak tilt 100.9° (across\u00a0trial)",
+        "Final tilt 100.9° (end\u00a0of\u00a0trial)",
+        "Minimum base height 0.421 m (across\u00a0trial)",
+        "Final base height 0.421 m (end\u00a0of\u00a0trial)",
+        "Tilted beyond limit",
+        "Fallen",
+        "Tilt limit 45°",
+        "Fall base height 0.44 m",
+        "Nominal base height 0.67 m",
+        "Below nominal base height",
+        "Configuration playground",
+        "277 trial samples",
+    ]
+    assert [p["tone"] for p in t1["valueParts"]] == ["primary"] * 6 + ["secondary"] * 6
+    # The old alphabetical three-key cut kept only these and dropped both tilt readings.
+    assert "tilt_deg" not in t1["valueText"]
+    assert "Peak tilt" in t1["valueText"] and "Final tilt" in t1["valueText"]
+
+    g1 = robot[1]
+    g1_parts = [p["text"] for p in g1["valueParts"]]
+    assert "Peak tilt 6.157° (across\u00a0trial)" in g1_parts
+    assert "Final tilt 2.639° (end\u00a0of\u00a0trial)" in g1_parts
+    assert "Not tilted beyond limit" in g1_parts
+    assert "Not fallen" in g1_parts
+
+    rec = robot[2]
+    rec_parts = [p["text"] for p in rec["valueParts"]]
+    assert "Peak tilt 65.7° (across\u00a0trial)" in rec_parts
+    assert "Final tilt 3° (end\u00a0of\u00a0trial)" in rec_parts
+
+    contacts = robot[3]
+    assert contacts["id"] == "contacts"
+    c_parts = [p["text"] for p in contacts["valueParts"]]
+    assert c_parts[:3] == [
+        "5 contacts",
+        "Non-foot world contacts: unnamed",
+        "Fallen by base height",
+    ]
+    assert "World contact surfaces: coaming" in c_parts
+    assert "Floor contact bodies: none" in c_parts
+
+    disk = dyn["hostItems"][0]
+    assert disk["id"] == "host.disk"
+    assert disk["valueText"] == "42.24% used (83.31 GiB free)"
+    assert disk["valueParts"] is None
+
+    # Generic objects: every field is kept, measured numbers first.
+    generic = next(r for r in robot + other if r["id"] == "custom.object")
+    assert [p["text"] for p in generic["valueParts"]] == [
+        "beta 1.5 m",
+        "gamma 2",
+        "delta 3",
+        "zeta flag: yes",
+        "alpha: x",
+        "nested: a 1",
+    ]
+    assert rows  # parsed rows are addressable
+
+
+def test_robot_health_group_labels_itself_as_a_trial_summary(tmp_path: Path):
+    chrome = _chrome()
+    if chrome is None:
+        pytest.skip("Chrome or Chromium is needed to render the pages")
+    results = tmp_path / "results"
+    (results / "runs").mkdir(parents=True)
+    run_id = "01a25d2f-0975-7181-9e7e-78d4c5555555"
+    payload = _dynamic_payload_with_items(
+        [
+            {
+                "adapter": "lpl_t1",
+                "id": "upright",
+                "unit": "m",
+                "status": "nominal",
+                "value": G1_UPRIGHT_VALUE,
+            },
+            {
+                "adapter": "host-vitals",
+                "id": "host.disk",
+                "unit": "percent",
+                "status": "nominal",
+                "value": {"free_bytes": 89457754112, "used_percent": 42.24},
+            },
+        ]
+    )
+    _write_run_with_health(
+        results=results,
+        run_id=run_id,
+        trial_name="g1-mujoco-walk-hallway",
+        run_verdict="PASS",
+        scenario_summary="Reached the hallway goal upright in 11.4 s.",
+        health_summary="Robot adapter lpl_g1 reported partial coverage.",
+        health_details="Advisory health observations.",
+        health_json=payload,
+        include_md_and_svg=False,
+    )
+    rebuild_index(results)
+    check_conformance(results)
+    report = tmp_path / "report"
+    assemble(results, report)
+    subprocess.run([str(PRERENDER), str(report)], check=True, capture_output=True)
+
+    probe = tmp_path / "probe.mjs"
+    probe.write_text(
+        """
+import { openChrome } from "__CDP__";
+const input = JSON.parse(process.argv[2]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const facts = () => {
+  const groups = [...document.querySelectorAll(".health-group")];
+  const robot = groups.find((g) => (g.querySelector(".health-group-heading")?.textContent || "") === "Robot health");
+  const host = groups.find((g) => (g.querySelector(".health-group-heading")?.textContent || "") === "Host & runtime vitals");
+  const upright = [...(robot?.querySelectorAll(".health-row") || [])].find(
+    (tr) => tr.querySelector(".health-item-label")?.textContent === "Upright",
+  );
+  return {
+    notes: [...(robot?.querySelectorAll(".health-scope-note") || [])].map((n) => n.textContent),
+    hostNotes: [...(host?.querySelectorAll(".health-scope-note") || [])].map((n) => n.textContent),
+    parts: [...(upright?.querySelectorAll(".health-value-part") || [])].map((p) => p.textContent),
+    secondary: [...(upright?.querySelectorAll(".health-value-part.is-secondary") || [])].length,
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+  };
+};
+const out = {};
+const live = await openChrome(input.chrome, { timeoutMs: 120000 });
+try {
+  await live.page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await live.goto(input.base + "index.html#run=" + input.run + "&evaluator=livingproof-health");
+  for (let i = 0; i < 150 && !(await live.evaluate("document.querySelector('.health-panel') !== null")); i++) await sleep(120);
+  await sleep(300);
+  out.desktop = await live.evaluate("(" + facts.toString() + ")()");
+  await live.page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  out.phone = await live.evaluate("(" + facts.toString() + ")()");
+} finally {
+  await live.close();
+}
+const plain = await openChrome(input.chrome, { javascript: false, timeoutMs: 120000 });
+try {
+  await plain.goto(input.base + "print/" + input.run + "/");
+  await sleep(400);
+  out.printable = await plain.evaluate("(" + facts.toString() + ")()");
+} finally {
+  await plain.close();
+}
+process.stdout.write(JSON.stringify(out));
+""".replace("__CDP__", (ROOT / "tools" / "printable" / "cdp.mjs").as_uri()),
+        encoding="utf-8",
+    )
+
+    handler = functools.partial(_Quiet, directory=str(report))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        done = subprocess.run(
+            [
+                "node",
+                str(probe),
+                json.dumps(
+                    {
+                        "chrome": chrome,
+                        "base": f"http://127.0.0.1:{server.server_address[1]}/",
+                        "run": run_id,
+                    }
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=150,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert done.returncode == 0, done.stderr
+    facts = json.loads(done.stdout)
+    label = (
+        "Trial summary: peak and minimum readings are the worst across the whole trial; "
+        "final readings are the end of the trial."
+    )
+    for view in ("desktop", "phone", "printable"):
+        assert label in facts[view]["notes"], view
+        assert "Peak tilt 6.157° (across\u00a0trial)" in facts[view]["parts"], view
+        assert "Final tilt 2.639° (end\u00a0of\u00a0trial)" in facts[view]["parts"], view
+        assert facts[view]["secondary"] == 6, view
+        assert facts[view]["overflowX"] is False, view
+        assert not any("Trial summary" in n for n in facts[view]["hostNotes"]), view

@@ -40,6 +40,7 @@ GALLERY = (
     ),
     ("go1-hallway", "Go1 hallway report", "fixtures/go1-hallway", False),
     ("t1-hallway", "Booster T1 hallway report", "fixtures/t1-hallway", False),
+    ("health", "Health report", "fixtures/health", False),
 )
 
 
