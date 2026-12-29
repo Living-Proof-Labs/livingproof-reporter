@@ -176,8 +176,14 @@ step = "first history";
 await waitForExpression("document.documentElement.dataset.historyReady === 'true'");
 step = "run page held";
 await hold();
+// Force the stage-1 boot cards to appear first: they already contain loading
+// slots but do not yet include all the run.json cards. Keep the slow evidence
+// gate closed while the full app consumes the boot result.
+await holdApp();
 await open("#run=" + input.run);
 await waitForExpression("document.querySelector('#run-detail .loading-slot') !== null");
+await releaseApp();
+await waitForExpression("window.__lpAppStarted === true && window.__lpBootResult === undefined && document.querySelector('#run-detail .loading-slot') !== null");
 facts.runHeld = await evaluate(`({
   summary: document.querySelector("#run-detail .summary-head") !== null,
   files: document.querySelector("#run-detail #evidence") !== null,
