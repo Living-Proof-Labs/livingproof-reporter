@@ -188,8 +188,7 @@ unchanged for views written before.
 
 ## Fallback
 
-If the view does not send `rendered` within 5 seconds, or sends `error`, the
-reporter removes the frame and shows the generic display with a short note.
+The five-second wait starts when the panel is attached to the page. The view has another five seconds after its first `ready` message, and after the last allowed file read it is waiting for completes. While allowed file reads are in progress, the reporter waits, up to 15 seconds after the view was mounted. If the view does not send `rendered` in time, or sends `error`, the reporter removes the frame and shows the generic display with a short note.
 While the view is loading, the generic display is open. After the view draws,
 the generic display stays in the page as a closed "All stored fields" section.
 

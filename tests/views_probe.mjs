@@ -102,7 +102,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 process.on("uncaughtException", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 process.on("unhandledRejection", (error) => shutdown(1, "probe error: " + (error?.stack || error)));
 
-timer = setTimeout(() => fail("timed out"), 70000);
+timer = setTimeout(() => fail("timed out"), 100000);
 
 const browserUrl = await new Promise((resolve) => {
   let text = "";
@@ -513,5 +513,31 @@ const single = {
   sameFrame: await evaluate(`document.querySelectorAll("#run-detail iframe").length`),
 };
 
-process.stdout.write(JSON.stringify({ replay, media, plain, broken, single }));
+// 6. A slow sibling evaluator must not use up this view's loading time before
+// the panel is attached, and a slow allowed file read must not remove the view.
+const delayed = {};
+await send("Page.enable");
+for (const [name, suffix] of [
+  ["sibling", "evaluators/example-path-check/result.json"],
+  ["artifact", "evaluators/example-lantern-check/output/events.json"],
+]) {
+  await send("Page.navigate", { url: "about:blank" });
+  const injected = await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: "(() => { if (window !== window.top) return;" +
+      "const original = window.fetch; window.__delayedReads = 0;" +
+      "window.fetch = async function (input, init) {" +
+      "const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input.url);" +
+      "if (new URL(url, location.href).pathname.endsWith(" + JSON.stringify(suffix) + ")) {" +
+      "window.__delayedReads += 1; await new Promise((resolve) => setTimeout(resolve, 5500));" +
+      "} return original.call(this, input, init); }; })();",
+  });
+  await openRun(input.views, input.replay);
+  await waitForExpression("(() => { const p = document.querySelector('#run-detail .eval-panel[data-view]'); return p && p.dataset.view !== 'loading'; })()", 200);
+  await sleep(300);
+  const state = await evaluate(lanternState);
+  delayed[name] = { state: state.state, frame: state.frame !== null, note: state.note, delays: await evaluate("window.__delayedReads") };
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: injected.result.identifier });
+}
+
+process.stdout.write(JSON.stringify({ replay, media, plain, broken, single, delayed }));
 await shutdown(0);

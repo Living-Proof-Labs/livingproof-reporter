@@ -1819,6 +1819,7 @@ async function fillEvaluatorPanel(
   run: any,
   evaluator: any,
   body: HTMLElement,
+  pendingViews: (() => void)[],
 ): Promise<EvaluatorCard> {
   const open = function (input: EvaluatorInput): HTMLAnchorElement | null {
     const listed = (run.artifacts || []).find(function (artifact: any) {
@@ -1887,7 +1888,7 @@ async function fillEvaluatorPanel(
   fields.appendChild(label);
   fields.appendChild(generic);
   body.appendChild(fields);
-  mountView({
+  const viewOptions: Parameters<typeof mountView>[0] = {
     body: body,
     fields: fields,
     src: src,
@@ -1896,6 +1897,11 @@ async function fillEvaluatorPanel(
     files: viewFiles(run.artifacts || [], evaluator.id, card.inputs, function (artifact: any) {
       return new URL(files.artifactUrl(entry, artifact), window.location.href).href;
     }),
+  };
+  // The iframe cannot load while its panel is off the page. Start it, and its
+  // fallback timer, only once the whole evaluator row has been attached.
+  pendingViews.push(function () {
+    mountView(viewOptions);
   });
   return card;
 }
@@ -1932,6 +1938,7 @@ async function renderEvaluators(
   entry: any,
   run: any,
   host: HTMLElement,
+  pendingViews: (() => void)[],
 ): Promise<EvaluatorPanelController | null> {
   const evaluators = run.evaluators || [];
   if (evaluators.length === 0) {
@@ -1968,7 +1975,7 @@ async function renderEvaluators(
       const body = document.createElement("div");
       body.className = "eval-panel";
       panel.appendChild(body);
-      const card = await fillEvaluatorPanel(entry, run, evaluator, body);
+      const card = await fillEvaluatorPanel(entry, run, evaluator, body, pendingViews);
       if (runId !== "" && card.id !== "") {
         const actions = document.createElement("div");
         actions.className = "eval-panel-actions";
@@ -2728,17 +2735,27 @@ async function renderRunDetail(
     // evaluator's view frame starts loading only once the row is in the page,
     // after the evaluator's own result has been read.
     let builtEvaluators: EvaluatorPanelController | null = null;
+    const pendingViews: (() => void)[] = [];
     pending.push(
       fillSlot(
         evaluatorsSlot,
         async function () {
           const host = document.createElement("div");
           host.className = "evaluators-host";
-          builtEvaluators = await renderEvaluators(entry, run, host);
+          builtEvaluators = await renderEvaluators(entry, run, host, pendingViews);
           return [host];
         },
         "Could not load evaluators",
       ).then(function () {
+        if (
+          builtEvaluators !== null &&
+          builtEvaluators.container.isConnected &&
+          (routeToken === undefined || routeToken === currentRouteToken)
+        ) {
+          for (const startView of pendingViews) {
+            startView();
+          }
+        }
         if (
           builtEvaluators !== null &&
           builtEvaluators.container.isConnected &&
