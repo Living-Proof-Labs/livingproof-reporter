@@ -4008,15 +4008,24 @@ function renderAllRuns(data: HistoryData): HTMLElement {
 }
 
 // Printable pages (print/<run-id>/index.html) are written by an optional CI
-// step after assembly, which lists them last in print/index.json. A report
-// assembled without that step has no list, so the page shows no Printable
-// links rather than links that lead nowhere.
+// step after assembly, which lists them last in print/index.json and adds a
+// rel="alternate" link to index.html only after writing print/. A report
+// assembled without that step has neither, so the viewer skips fetching
+// print/index.json and shows no Printable links rather than sending a 404 or
+// showing links that lead nowhere.
 let printableIds = new Set<string>();
 let printablePromise: Promise<Set<string>> | null = null;
 
 function printableRuns(): Promise<Set<string>> {
   if (printablePromise === null) {
     printablePromise = (async function (): Promise<Set<string>> {
+      if (
+        document.querySelector(
+          'link[rel="alternate"][type="text/html"][href="print/"][data-printable-step]',
+        ) === null
+      ) {
+        return printableIds;
+      }
       try {
         const response = await fetch("print/index.json", { cache: "no-store" });
         if (response.ok) {

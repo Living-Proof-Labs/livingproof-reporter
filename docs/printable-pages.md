@@ -70,10 +70,12 @@ same small "reading this report" nav. Its links are defined in one place,
 kind of page.
 
 The interactive run page shows a **Printable version** link in its Summary,
-and each History row shows **Printable**. The viewer shows those links only
-for runs listed in `print/index.json`, which the CI step writes last. A report
-assembled without the step has no list and so shows no links, never a link
-that leads nowhere.
+and each History row shows **Printable**. The viewer checks the report's
+`index.html` for the `rel="alternate"` printable link (`data-printable-step`)
+before requesting `print/index.json`, and shows those links only for runs
+listed there. A report assembled without the step has neither the link nor
+the list, so the viewer does not request `print/index.json` (avoiding a 404)
+and shows no links that lead nowhere.
 
 ## How it is built
 
