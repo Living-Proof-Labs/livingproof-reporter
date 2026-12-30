@@ -136,7 +136,18 @@ def printable(tmp_path_factory) -> dict:
     site = tmp_path_factory.mktemp("printable")
     for example in EXAMPLES:
         assemble(ROOT / "fixtures" / "design" / example, site / example)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Quiet, directory=str(site)))
+    lock = threading.Lock()
+    requests: list[str] = []
+
+    class Recording(_Quiet):
+        def do_GET(self):
+            with lock:
+                requests.append(self.path.split("?")[0])
+            super().do_GET()
+
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(Recording, directory=str(site))
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
     profile = tempfile.mkdtemp(prefix="reporter-print-")
@@ -148,6 +159,8 @@ def printable(tmp_path_factory) -> dict:
     try:
         # Before the CI step: an assembled report alone has no printable pages.
         before = json.loads(_node(PROBE, [], {"chrome": chrome, "urls": [], "live": live}))["live"]
+        with lock:
+            requests_before = list(requests)
         walks_before = {example: _no_js_walk(base, example) for example in EXAMPLES}
         timings = {}
         for example in EXAMPLES:
@@ -172,9 +185,13 @@ def printable(tmp_path_factory) -> dict:
             urls += [f"{base}{example}/print/{run['id']}/" for run in index["runs"]]
         # The negative control: today's interactive page with scripts off.
         urls.append(base + "history-example/index.html")
+        with lock:
+            requests.clear()
         probed = json.loads(
             _node(PROBE, [], {"chrome": chrome, "profile": profile, "urls": urls, "live": live})
         )
+        with lock:
+            requests_after = list(requests)
         pages, after = probed["pages"], probed["live"]
     finally:
         server.shutdown()
@@ -188,6 +205,8 @@ def printable(tmp_path_factory) -> dict:
         "timings": timings,
         "links_before": before,
         "links_after": after,
+        "requests_before": requests_before,
+        "requests_after": requests_after,
         "walks_before": walks_before,
         "walks": walks,
     }
@@ -332,6 +351,11 @@ def test_without_the_ci_step_the_viewer_shows_no_printable_links(printable):
     assert history == []
 
 
+def test_without_the_ci_step_the_viewer_does_not_request_printable_index(printable):
+    assert "/history-example/index.json" in printable["requests_before"]
+    assert not any(path.endswith("/print/index.json") for path in printable["requests_before"])
+
+
 def test_after_the_ci_step_every_printable_link_leads_to_a_page(printable):
     run_page, history = printable["links_after"]
     assert run_page == [f"print/{SAMPLE}/"]
@@ -340,6 +364,10 @@ def test_after_the_ci_step_every_printable_link_leads_to_a_page(printable):
     report = printable["site"] / "history-example"
     for href in history:
         assert (report / href / "index.html").is_file()
+
+
+def test_after_the_ci_step_the_viewer_requests_printable_index(printable):
+    assert printable["requests_after"].count("/history-example/print/index.json") == 2
 
 
 def test_the_ci_step_lists_exactly_the_pages_it_wrote(printable):
