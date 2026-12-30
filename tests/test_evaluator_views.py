@@ -530,6 +530,15 @@ def test_a_view_that_never_starts_falls_back_to_the_generic_display(shown):
     assert after["note"].startswith("The evaluator\u2019s own view did not load")
 
 
+@pytest.mark.parametrize("delay", ["sibling", "artifact"])
+def test_a_view_still_loads_when_its_data_arrives_slowly(shown, delay):
+    delayed = shown["delayed"][delay]
+    assert delayed["delays"] > 0
+    assert delayed["state"] == "ready"
+    assert delayed["frame"] is True
+    assert delayed["note"] is None
+
+
 def test_no_sideways_scroll_at_390_with_a_view_open(shown):
     narrow = shown["replay"]["narrow"]
     assert narrow["innerWidth"] == 390

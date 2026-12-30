@@ -13,6 +13,9 @@ export const VIEW_PROTOCOL = "livingproof-view/1";
 // wants a link opened asks the reporter with an `open` message instead.
 export const VIEW_SANDBOX = "allow-scripts";
 export const VIEW_TIMEOUT_MS = 5000;
+// A view may wait for run files before it draws. Give those reads more time,
+// but never leave a view loading indefinitely.
+export const VIEW_MAX_LOAD_MS = 15000;
 export const VIEW_MIN_HEIGHT = 80;
 export const VIEW_MAX_HEIGHT = 4000;
 const READ_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -271,7 +274,30 @@ export function mountView(options: {
     line.appendChild(link);
     frame.after(line);
   };
-  const timer = window.setTimeout(fallBack, VIEW_TIMEOUT_MS);
+  const startedAt = Date.now();
+  let initialized = false;
+  let activeReads = 0;
+  let timer = 0;
+  const expire = function (): void {
+    if (body.dataset.view !== "loading") {
+      return;
+    }
+    const remaining = VIEW_MAX_LOAD_MS - (Date.now() - startedAt);
+    if (activeReads > 0 && remaining > 0) {
+      timer = window.setTimeout(expire, remaining);
+      return;
+    }
+    fallBack();
+  };
+  const restartTimer = function (): void {
+    if (body.dataset.view !== "loading") {
+      return;
+    }
+    window.clearTimeout(timer);
+    const remaining = VIEW_MAX_LOAD_MS - (Date.now() - startedAt);
+    timer = window.setTimeout(expire, Math.max(0, Math.min(VIEW_TIMEOUT_MS, remaining)));
+  };
+  restartTimer();
   const onMessage = async function (event: MessageEvent): Promise<void> {
     if (event.source !== frame.contentWindow) {
       return;
@@ -282,6 +308,10 @@ export function mountView(options: {
     }
     if (message.type === "ready") {
       liveFrames.add(frame);
+      if (!initialized) {
+        initialized = true;
+        restartTimer();
+      }
       const init: Record<string, unknown> = { type: "init", result: options.result, files: options.files, theme: currentTheme() };
       const url = pageUrl();
       if (url !== null) {
@@ -305,6 +335,7 @@ export function mountView(options: {
         send({ type: "file", id: message.id, path: message.path, ok: false, error: "Not a file this view may read." });
         return;
       }
+      activeReads += 1;
       try {
         const response = await fetch(file.url, { cache: "no-store" });
         if (!response.ok) {
@@ -317,6 +348,11 @@ export function mountView(options: {
         send({ type: "file", id: message.id, path: file.path, ok: true, text: text });
       } catch (err) {
         send({ type: "file", id: message.id, path: file.path, ok: false, error: (err as Error).message });
+      } finally {
+        activeReads -= 1;
+        if (activeReads === 0) {
+          restartTimer();
+        }
       }
     } else if (message.type === "open") {
       openLink(message.url);
