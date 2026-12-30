@@ -408,10 +408,15 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
 
     by_name = {c["name"]: c for c in got["cases"]}
     full = by_name["full"]
-    assert full["h2Headings"][:3] == ["Summary", "What this run does", "Run details"]
+    assert full["h2Headings"][:3] == ["Summary", "How to review this run", "Run details"]
     assert full["hasCard"] is True
     assert full["card"]["visible"] is True
-    assert full["card"]["headingLevels"] == [2, 3, 3]
+    # h2 section; h3 parts (Scenario, World, Review instructions, What to look at);
+    # h4 stored scenario and world titles and the instructions file title.
+    levels = full["card"]["headingLevels"]
+    assert levels[:6] == [2, 3, 4, 3, 4, 3]
+    assert levels[-1] == 3
+    assert all(level in (5, 6) for level in levels[6:-1])
     assert full["card"]["title"] == "Walk along a fictional corridor"
     assert full["card"]["meta"] == ["example-hallway-pass", "0.2.0"]
     assert full["card"]["description"].startswith(
@@ -441,7 +446,7 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
     assert mobile["horizontalOverflow"] is False
 
     world_only = by_name["world-only"]
-    assert world_only["h2Headings"][:3] == ["Summary", "What this run does", "Run details"]
+    assert world_only["h2Headings"][:3] == ["Summary", "How to review this run", "Run details"]
     assert world_only["card"]["title"] is None
     assert world_only["card"]["metaTable"] == [
         ["Scenario", "example-hallway-world-only"],
@@ -459,19 +464,22 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
     }
 
     undescribed = by_name["undescribed"]
-    assert undescribed["hasCard"] is False
-    assert undescribed["h2Headings"][:2] == ["Summary", "Run details"]
+    # The section is always drawn; a run with nothing stored says so in each part.
+    assert undescribed["hasCard"] is True
+    assert "No scenario description was recorded for this run." in undescribed["card"]["text"]
+    assert undescribed["h2Headings"][:3] == ["Summary", "How to review this run", "Run details"]
 
     ref_only = by_name["real-ref-only"]
-    assert ref_only["h2Headings"][:3] == ["Summary", "What this run does", "Run details"]
+    assert ref_only["h2Headings"][:3] == ["Summary", "How to review this run", "Run details"]
     assert ref_only["card"]["metaTable"] == [["Scenario", "walk-hallway"], ["Version", "0.2.0"]]
     assert ref_only["card"]["title"] is None
     assert ref_only["card"]["description"] is None
     assert ref_only["card"]["world"] is None
 
     bare = by_name["real-bare"]
-    assert bare["hasCard"] is False
-    assert bare["h2Headings"][:2] == ["Summary", "Run details"]
+    assert bare["hasCard"] is True
+    assert "No world file was recorded for this run." in bare["card"]["text"]
+    assert bare["h2Headings"][:3] == ["Summary", "How to review this run", "Run details"]
 
     # Static printable pages must be script-free and keep the exact card content.
     static_by_name = {c["name"]: c for c in got["staticCases"]}
@@ -480,11 +488,11 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
     assert static_by_name["print-full"]["card"]["world"] == full["card"]["world"]
     assert static_by_name["print-full"]["h2Headings"][:3] == [
         "Summary",
-        "What this run does",
+        "How to review this run",
         "Run details",
     ]
     assert static_by_name["print-world-only"]["card"]["world"] == world_only["card"]["world"]
-    assert static_by_name["print-undescribed"]["hasCard"] is False
+    assert static_by_name["print-undescribed"]["hasCard"] is True
     assert (
         static_by_name["print-real-ref-only"]["card"]["metaTable"] == ref_only["card"]["metaTable"]
     )
@@ -493,7 +501,7 @@ def test_chrome_renders_card_and_printable_pages_for_design_and_scenario_fixture
         html = (design_report / "print" / run_id / "index.html").read_text(encoding="utf-8")
         assert not re.search(r"<script\b", html, re.IGNORECASE)
     full_html = (design_report / "print" / FULL_RUN_ID / "index.html").read_text(encoding="utf-8")
-    assert "What this run does" in full_html
+    assert "How to review this run" in full_html
     assert "Walk along a fictional corridor" in full_html
     assert "Fictional straight corridor (10 m by 2.4 m)" in full_html
 
@@ -526,7 +534,7 @@ def test_loading_placeholder_and_fetch_error_display(tmp_path: Path):
 
     assert held["loadingSeen"] == {
         "exists": True,
-        "note": "Loading scenario description…",
+        "note": "Loading how to review this run…",
         "busy": "true",
     }
     assert held["hasCard"] is True

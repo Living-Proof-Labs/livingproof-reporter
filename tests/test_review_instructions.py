@@ -117,7 +117,7 @@ def test_review_instructions_contract_and_viewer_wiring():
     assert trials_src.index('"review-instructions"') < trials_src.index('"run-details"')
     assert "ROLE_REVIEW_INSTRUCTIONS" in app_src
     assert "reviewInstructions(" in app_src
-    assert "card review-instructions" in app_src
+    assert "review-guide-part review-instructions" in app_src
     assert ".review-instructions-title > a[title]" in app_src
     assert "innerHTML" not in app_src
     assert ".review-instructions-title" in css_src
@@ -284,12 +284,12 @@ def test_review_instructions_render_near_top_on_live_and_nojs_printable_pages(tm
         for view in (live_with, static_with):
             assert view["hasCard"] is True
             assert view["cardLabelCount"] == 0
-            assert view["cardKinds"][:4] == [
+            assert view["cardKinds"][:3] == [
                 "Summary",
                 "what-this-run-does",
-                "review-instructions",
                 "Run details",
             ]
+            assert view["guideHeading"] == "How to review this run"
             assert len(view["items"]) == 2
             assert view["items"][0]["headingId"] == "review-instructions"
             assert view["items"][0]["text"] == "  Review guide  "
@@ -326,8 +326,10 @@ def test_review_instructions_render_near_top_on_live_and_nojs_printable_pages(tm
             assert resp.status == 200
             assert b"# Review Instructions" in resp.read()
 
-        assert live_without["hasCard"] is False
-        assert static_without["hasCard"] is False
+        # Without stored instructions the part stays and says so.
+        assert live_without["hasCard"] is True
+        assert static_without["hasCard"] is True
+        assert live_without["items"] == []
         assert live_without["cardKinds"][:3] == ["Summary", "what-this-run-does", "Run details"]
         assert static_without["cardKinds"][:3] == ["Summary", "what-this-run-does", "Run details"]
     finally:
