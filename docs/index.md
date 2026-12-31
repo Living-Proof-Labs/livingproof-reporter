@@ -153,6 +153,14 @@ stop when this command fails.
 The page `reports/index.html` lists the retained versions, newest first, using
 the same stylesheet as the report viewer.
 
+The command also writes `404.html` at the site directory (`--site-dir`, or the
+parent of an output directory named `reports`). GitHub Pages and GitLab Pages
+serve this file with HTTP 404 for missing paths. A link to a pruned version
+therefore shows that this versioned report is no longer published and links to
+the `reports/` version list. If the site already has a `404.html` page, that
+page's content is preserved for other missing paths. The generated page counts
+toward the site size limit and is not written if publication fails.
+
 Use a viewer's own subfolder as the output to place versioned reports beside a
 rolling viewer published at the site root: if the rolling viewer is `site/`,
 `--viewer-dir site --output site/reports` writes `site/reports/<version>/`.

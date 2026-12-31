@@ -279,7 +279,14 @@ def test_nested_versioned_reports_preserve_rolling_viewer(tmp_path):
     nested = viewer / "reports/1.0.0"
     assert {r["id"] for r in read(nested / "index.json")["runs"]} == set(run_ids)
     assert not (nested / "reports").exists()
-    after = {k: v for k, v in snapshot(viewer).items() if not k.startswith("reports/")}
+    assert "This versioned report is no longer published" in (viewer / "404.html").read_text(
+        encoding="utf-8"
+    )
+    after = {
+        k: v
+        for k, v in snapshot(viewer).items()
+        if not k.startswith("reports/") and k != "404.html"
+    }
     assert after == before
 
     refused = CliRunner().invoke(

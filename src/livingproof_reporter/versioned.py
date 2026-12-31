@@ -451,9 +451,9 @@ def build_versioned(
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    # When the versioned directory is nested in the rolling viewer, stage it beside
-    # that viewer so the staging files are never copied into the published report.
-    staging_parent = output.parent.resolve().parent if nested else output.parent
+    # Stage beside the output so only the output's parent needs to be writable.
+    # Nested copies exclude the staging directory and the site-level 404 page.
+    staging_parent = output.parent
     with tempfile.TemporaryDirectory(prefix=".versioned-reports-", dir=staging_parent) as tmp:
         staged = Path(tmp) / "reports"
         staged.mkdir()
@@ -482,12 +482,24 @@ def build_versioned(
                         def ignore(
                             directory: str, names: list[str], root: Path = viewer
                         ) -> set[str]:
-                            if Path(directory).resolve() == root.resolve() and "reports" in names:
-                                return {"reports"}
+                            if Path(directory).resolve() == root.resolve():
+                                excluded = {"reports", Path(tmp).name}
+                                page = root / "404.html"
+                                if (
+                                    page.is_file()
+                                    and not page.is_symlink()
+                                    and "<!-- livingproof-versioned-reports-404:begin -->"
+                                    in page.read_text(encoding="utf-8", errors="replace")
+                                ):
+                                    excluded.add("404.html")
+                                return excluded.intersection(names)
                             return set()
 
+                        nested_excluded = ignore(
+                            str(viewer), [child.name for child in viewer.iterdir()]
+                        )
                         for child in viewer.iterdir():
-                            if child.name == "reports":
+                            if child.name in nested_excluded:
                                 continue
                             if child.is_symlink():
                                 raise VersionedReportError(
@@ -533,6 +545,11 @@ def build_versioned(
             )
 
         write_pages()
+        error_page = None
+        if site_root is not None:
+            from .not_found import prepare_not_found
+
+            error_page = prepare_not_found(site_root, output)
 
         def measure_size(changes: dict[Path, int] | None = None) -> tuple[int, Path]:
             size = _tree_size(staged)
@@ -554,6 +571,11 @@ def build_versioned(
                     for path, length in changes.items():
                         if path.is_relative_to(site_root.resolve()) and not path.exists():
                             size += length
+                assert error_page is not None
+                old_error_page = site_root / "404.html"
+                if old_error_page.exists():
+                    size -= old_error_page.lstat().st_size
+                size += len(error_page)
                 measured = site_root
             return size, measured
 
@@ -640,5 +662,7 @@ def build_versioned(
         if output.exists():
             output.rmdir()
         staged.rename(output)
+        if site_root is not None and error_page is not None:
+            (site_root / "404.html").write_bytes(error_page)
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
     return {"retained": retained, "pruned": pruned, "pruned_for_size": pruned_for_size}
