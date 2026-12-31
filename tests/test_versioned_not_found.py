@@ -142,29 +142,86 @@ def test_not_found_page_rejects_symlink(tmp_path, viewer):
 
 
 @pytest.mark.parametrize(
-    ("path", "expected", "missing"),
+    ("path", "site_prefix", "canonical", "expected", "missing"),
     [
-        ("/release-qualification/reports/17.9.30/", "/release-qualification/reports/", True),
+        (
+            "/release-qualification/reports/17.9.30/",
+            "",
+            None,
+            "/release-qualification/reports/",
+            True,
+        ),
         (
             "/release-qualification/pr/120/reports/17.9.30/index.html",
+            "",
+            None,
             "/release-qualification/pr/120/reports/",
             True,
         ),
-        ("/reports/1.0.0/", "/reports/", True),
-        ("/release-qualification/docs/reports/missing", "/release-qualification/reports/", False),
+        ("/reports/1.0.0/", "", None, "/reports/", True),
+        ("/missing/page", "", None, "/reports/", False),
+        ("/release-qualification/docs/reports/missing", "", None, "/reports/", False),
+        (
+            "/release-qualification/docs/reports/missing",
+            "/release-qualification",
+            None,
+            "/release-qualification/reports/",
+            False,
+        ),
+        (
+            "/release-qualification/missing/page",
+            "/release-qualification",
+            None,
+            "/release-qualification/reports/",
+            False,
+        ),
+        (
+            "/project/pr/120/missing/page",
+            "/other",
+            None,
+            "/project/pr/120/reports/",
+            False,
+        ),
+        (
+            "/pr/120",
+            "",
+            None,
+            "/pr/120/reports/",
+            False,
+        ),
+        (
+            "/project-404/missing/page",
+            "",
+            "https://example.com/project-404/404.html",
+            "/project-404/reports/",
+            False,
+        ),
+        (
+            "/project-404/missing/page",
+            "",
+            "https://example.com/project-404/404/",
+            "/project-404/reports/",
+            False,
+        ),
+        (
+            "/project-404/missing/page",
+            "",
+            "https://example.com/project-404/",
+            "/project-404/reports/",
+            False,
+        ),
+        ("//reports/1.0.0/", "", None, "/reports/", True),
     ],
 )
 def test_not_found_link_follows_the_site_and_preview_prefix(
-    tmp_path, viewer, path, expected, missing
+    path, site_prefix, canonical, expected, missing
 ):
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is required to execute the 404 page script")
-    site = tmp_path / "site"
-    assert build(viewer, site, "1.0.0").exit_code == 0
     import re
 
-    page = (site / "404.html").read_text(encoding="utf-8")
+    page = not_found_page(None, "reports", site_prefix=site_prefix)
     script = re.search(r"<script>(.*?)</script>", page, flags=re.DOTALL)
     assert script is not None
     harness = """
@@ -180,18 +237,22 @@ function element(id) {
 }
 const document = {
   title: '',
+  readyState: 'complete',
+  documentElement: { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
   getElementById: element,
-  querySelector: () => null
+  querySelector: (sel) => (sel === 'link[rel=canonical]' && input.canonical ? {href: input.canonical} : null)
 };
 vm.runInNewContext(input.script, {document, location: {pathname: input.path}, URL});
 process.stdout.write(JSON.stringify({
   href: element('livingproof-versioned-reports-link').attrs.href,
-  heading: element('livingproof-versioned-reports-heading').textContent
+  heading: element('livingproof-versioned-reports-heading').textContent,
+  title: document.title,
+  rootState: document.documentElement.attrs['data-livingproof-reports-404'] || null
 }));
 """
     result = subprocess.run(
         [node, "-e", harness],
-        input=json.dumps({"script": script.group(1), "path": path}),
+        input=json.dumps({"script": script.group(1), "path": path, "canonical": canonical}),
         text=True,
         capture_output=True,
         check=True,
@@ -200,8 +261,317 @@ process.stdout.write(JSON.stringify({
     assert data["href"] == expected
     if missing:
         assert data["heading"] == ""
+        assert data["title"] == "Report no longer published"
+        assert data["rootState"] == "missing"
     else:
         assert data["heading"] == "Page not found"
+        assert data["title"] == "Page not found"
+        assert data["rootState"] is None
+
+
+def test_not_found_page_rejects_dot_segments_in_site_prefix():
+    with pytest.raises(ValueError, match="Invalid site prefix"):
+        not_found_page(None, "reports", site_prefix="/../project")
+
+
+def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, viewer, node):
+    import os
+    import threading
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    chrome = next(
+        (
+            found
+            for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+            if (found := shutil.which(name))
+        ),
+        None,
+    )
+    if chrome is None:
+        message = "Chrome or Chromium is needed to test 404.html rendering"
+        if os.environ.get("CI") == "true":
+            pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")
+        pytest.skip(message)
+
+    def serve(root: Path, mount: str = ""):
+        mount_prefix = f"/{mount.strip('/')}" if mount.strip("/") else ""
+        published = root / "published"
+        published.mkdir(exist_ok=True)
+        site = published / mount.strip("/") if mount.strip("/") else published
+        site.mkdir(parents=True, exist_ok=True)
+
+        class Handler(SimpleHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def send_error(self, code, message=None, explain=None):
+                if code != 404:
+                    super().send_error(code, message, explain)
+                    return
+                error_file = site / "404.html"
+                data = error_file.read_bytes()
+                self.send_response(404)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(published)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return server, thread, site, f"http://127.0.0.1:{server.server_port}{mount_prefix}"
+
+    def run_probe(cases):
+        probe = Path(__file__).with_name("not_found_probe.mjs")
+        completed = subprocess.run(
+            [node, str(probe)],
+            input=json.dumps({"chrome": chrome, "cases": cases}),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return {entry["name"]: entry for entry in json.loads(completed.stdout)}
+
+    existing_html = (
+        "<!doctype html><html><head><title>Manual</title>"
+        "<style>main.original{display:flex!important}</style></head>"
+        '<body class="manual">'
+        "<header><nav>Original site navigation</nav></header>"
+        '<main class="original" style="display:flex">'
+        "<h1>Original missing page</h1><p>Original site detail.</p></main>"
+        '<footer class="original-footer">Original footer</footer>'
+        "Original stray text"
+        "</body></html>"
+    )
+    existing_canonical_html = existing_html.replace(
+        "</head>",
+        '<link rel="canonical" href="https://example.com/project/404.html"></head>',
+    )
+
+    # 1. Existing 404 page at root (no canonical, no previous_site)
+    srv_root_existing, th1, site_root_existing, base_root_existing = serve(tmp_path / "root-ex")
+    # 2. Standalone 404 page at root (no original 404, no previous_site)
+    srv_root_solo, th2, site_root_solo, base_root_solo = serve(tmp_path / "root-solo")
+    # 3. Project-prefixed standalone page built with --previous-site
+    srv_proj_solo, th3, site_proj_solo, base_proj_solo = serve(tmp_path / "proj-solo", "project")
+    # 4. Project-prefixed existing 404 page with canonical link
+    srv_proj_ex, th4, site_proj_ex, base_proj_ex = serve(tmp_path / "proj-ex", "project")
+    # 5. Existing 404 page without a <body> element
+    srv_nobody, th5, site_nobody, base_nobody = serve(tmp_path / "nobody")
+
+    try:
+        # Build root existing
+        (site_root_existing / "404.html").write_text(existing_html, encoding="utf-8")
+        first = tmp_path / "first-root-ex"
+        assert build(viewer, first, "1.0.0").exit_code == 0
+        assert build(viewer, site_root_existing, "1.1.0", first).exit_code == 0
+        assert not (site_root_existing / "reports/1.0.0").exists()
+
+        # Build root standalone
+        first_solo = tmp_path / "first-root-solo"
+        assert build(viewer, first_solo, "1.0.0").exit_code == 0
+        assert build(viewer, site_root_solo, "1.1.0", first_solo).exit_code == 0
+
+        # Build project-prefixed standalone using --previous-site
+        assert build(viewer, site_proj_solo, "1.0.0").exit_code == 0
+        next_proj = tmp_path / "next-proj-solo"
+        next_proj.mkdir()
+        result = CliRunner().invoke(
+            report,
+            [
+                "versioned",
+                "--version",
+                "1.1.0",
+                "--viewer-dir",
+                str(viewer),
+                "--output",
+                str(next_proj / "reports"),
+                "--site-dir",
+                str(next_proj),
+                "--keep",
+                "1",
+                "--previous-site",
+                f"{base_proj_solo}/",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        shutil.rmtree(site_proj_solo / "reports")
+        (next_proj / "reports").rename(site_proj_solo / "reports")
+        shutil.copy2(next_proj / "404.html", site_proj_solo / "404.html")
+        assert 'href="/project/reports/"' in (site_proj_solo / "404.html").read_text(
+            encoding="utf-8"
+        )
+
+        # Build project-prefixed existing with canonical link
+        (site_proj_ex / "404.html").write_text(existing_canonical_html, encoding="utf-8")
+        first_proj_ex = tmp_path / "first-proj-ex"
+        assert build(viewer, first_proj_ex, "1.0.0").exit_code == 0
+        assert build(viewer, site_proj_ex, "1.1.0", first_proj_ex).exit_code == 0
+
+        # Build existing 404 without a <body> element
+        (site_nobody / "404.html").write_text(
+            '<main class="original"><h1>Original missing page</h1></main>', encoding="utf-8"
+        )
+        assert build(viewer, site_nobody, "1.1.0").exit_code == 0
+
+        cases = [
+            {
+                "name": "root_existing_pruned",
+                "url": f"{base_root_existing}/reports/1.0.0/",
+                "clickLink": True,
+                "clickExpectedPath": "/reports/",
+            },
+            {
+                "name": "root_existing_unrelated",
+                "url": f"{base_root_existing}/missing/page",
+            },
+            {
+                "name": "root_existing_preview_pruned",
+                "url": f"{base_root_existing}/pr/120/reports/1.0.0/",
+            },
+            {
+                "name": "root_solo_unrelated",
+                "url": f"{base_root_solo}/missing/page",
+                "clickLink": True,
+                "clickExpectedPath": "/reports/",
+            },
+            {
+                "name": "root_solo_docs_reports_unrelated",
+                "url": f"{base_root_solo}/release-qualification/docs/reports/missing",
+            },
+            {
+                "name": "root_solo_preview_unrelated",
+                "url": f"{base_root_solo}/pr/120/missing/page",
+            },
+            {
+                "name": "proj_solo_pruned",
+                "url": f"{base_proj_solo}/reports/1.0.0/",
+                "clickLink": True,
+                "clickExpectedPath": "/project/reports/",
+            },
+            {
+                "name": "proj_solo_unrelated",
+                "url": f"{base_proj_solo}/missing/page",
+                "clickLink": True,
+                "clickExpectedPath": "/project/reports/",
+            },
+            {
+                "name": "proj_solo_preview_pruned",
+                "url": f"{base_proj_solo}/pr/120/reports/1.0.0/",
+            },
+            {
+                "name": "proj_solo_preview_unrelated",
+                "url": f"{base_proj_solo}/pr/120/missing/page",
+            },
+            {
+                "name": "proj_existing_pruned",
+                "url": f"{base_proj_ex}/reports/1.0.0/",
+                "clickLink": True,
+                "clickExpectedPath": "/project/reports/",
+            },
+            {
+                "name": "proj_existing_unrelated",
+                "url": f"{base_proj_ex}/missing/page",
+            },
+            {
+                "name": "proj_existing_docs_reports_unrelated",
+                "url": f"{base_proj_ex}/docs/reports/missing",
+            },
+            {
+                "name": "nobody_pruned",
+                "url": f"{base_nobody}/reports/1.0.0/",
+            },
+            {
+                "name": "nobody_unrelated",
+                "url": f"{base_nobody}/missing/page",
+            },
+        ]
+        results = run_probe(cases)
+    finally:
+        for srv, th in (
+            (srv_root_existing, th1),
+            (srv_root_solo, th2),
+            (srv_proj_solo, th3),
+            (srv_proj_ex, th4),
+            (srv_nobody, th5),
+        ):
+            srv.shutdown()
+            srv.server_close()
+            th.join()
+
+    def assert_only_retention_notice(entry, expected_href, catalog_path):
+        assert entry["status"] == 404
+        state = entry["state"]
+        assert state["title"] == "Report no longer published"
+        assert state["href"] == expected_href
+        assert "This versioned report is no longer published" in state["bodyText"]
+        for leaked in (
+            "Original site navigation",
+            "Original missing page",
+            "Original site detail.",
+            "Original footer",
+            "Original stray text",
+        ):
+            assert leaked not in state["bodyText"]
+        if state["headerDisplay"] is not None:
+            assert state["headerDisplay"] == "none"
+        if state["originalMainDisplay"] is not None:
+            assert state["originalMainDisplay"] == "none"
+        if state["footerDisplay"] is not None:
+            assert state["footerDisplay"] == "none"
+        if catalog_path is not None:
+            assert entry["navigated"]["status"] == 200
+            assert entry["navigated"]["pathname"] == catalog_path
+            assert "1.1.0" in entry["navigated"]["bodyText"]
+
+    def assert_only_original_notice(entry, expected_href):
+        assert entry["status"] == 404
+        state = entry["state"]
+        assert state["ownDisplay"] == "none"
+        assert state["href"] == expected_href
+        assert "Original missing page" in state["bodyText"]
+        assert "This versioned report is no longer published" not in state["bodyText"]
+        assert "Page not found" not in state["bodyText"]
+
+    assert_only_retention_notice(results["root_existing_pruned"], "/reports/", "/reports/")
+    assert_only_original_notice(results["root_existing_unrelated"], "/reports/")
+    assert results["root_existing_unrelated"]["state"]["title"] == "Manual"
+    assert "Original site navigation" in results["root_existing_unrelated"]["state"]["bodyText"]
+    assert "Original stray text" in results["root_existing_unrelated"]["state"]["bodyText"]
+    assert_only_retention_notice(results["root_existing_preview_pruned"], "/pr/120/reports/", None)
+
+    assert results["root_solo_unrelated"]["status"] == 404
+    assert results["root_solo_unrelated"]["state"]["heading"] == "Page not found"
+    assert results["root_solo_unrelated"]["state"]["title"] == "Page not found"
+    assert results["root_solo_unrelated"]["state"]["href"] == "/reports/"
+    assert results["root_solo_unrelated"]["navigated"]["status"] == 200
+    assert results["root_solo_unrelated"]["navigated"]["pathname"] == "/reports/"
+    assert "1.1.0" in results["root_solo_unrelated"]["navigated"]["bodyText"]
+    assert results["root_solo_docs_reports_unrelated"]["state"]["href"] == "/reports/"
+    assert results["root_solo_preview_unrelated"]["state"]["href"] == "/pr/120/reports/"
+
+    assert_only_retention_notice(
+        results["proj_solo_pruned"], "/project/reports/", "/project/reports/"
+    )
+    assert results["proj_solo_unrelated"]["status"] == 404
+    assert results["proj_solo_unrelated"]["state"]["heading"] == "Page not found"
+    assert results["proj_solo_unrelated"]["state"]["href"] == "/project/reports/"
+    assert results["proj_solo_unrelated"]["navigated"]["status"] == 200
+    assert results["proj_solo_unrelated"]["navigated"]["pathname"] == "/project/reports/"
+    assert "1.1.0" in results["proj_solo_unrelated"]["navigated"]["bodyText"]
+    assert results["proj_solo_preview_pruned"]["state"]["href"] == "/project/pr/120/reports/"
+    assert results["proj_solo_preview_unrelated"]["state"]["href"] == "/project/pr/120/reports/"
+
+    assert_only_retention_notice(
+        results["proj_existing_pruned"], "/project/reports/", "/project/reports/"
+    )
+    assert_only_original_notice(results["proj_existing_unrelated"], "/project/reports/")
+    assert_only_original_notice(
+        results["proj_existing_docs_reports_unrelated"], "/project/reports/"
+    )
+    assert_only_retention_notice(results["nobody_pruned"], "/reports/", None)
+    assert_only_original_notice(results["nobody_unrelated"], "/reports/")
 
 
 def test_nested_viewer_needs_only_its_own_directory_writable(tmp_path, viewer):

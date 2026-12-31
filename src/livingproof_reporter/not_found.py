@@ -12,11 +12,22 @@ BEGIN = "<!-- livingproof-versioned-reports-404:begin -->"
 END = "<!-- livingproof-versioned-reports-404:end -->"
 
 
-def _script(relative: str, has_existing: bool) -> str:
+def _normalize_prefix(site_prefix: str) -> str:
+    if not site_prefix:
+        return ""
+    parts = [part for part in site_prefix.split("/") if part]
+    if any(part in (".", "..") for part in parts):
+        raise ValueError(f"Invalid site prefix: {site_prefix!r}")
+    return f"/{'/'.join(parts)}" if parts else ""
+
+
+def _script(relative: str, has_existing: bool, site_prefix: str = "") -> str:
     encoded = json.dumps(relative).replace("<", "\\u003c")
+    encoded_prefix = json.dumps(_normalize_prefix(site_prefix)).replace("<", "\\u003c")
     script = (
         "<script>(function(){"
         f"var reports={encoded};"
+        f"var prefix={encoded_prefix};"
         "var path=location.pathname;"
         "var marker='/'+reports+'/';"
         "var index=path.indexOf(marker);"
@@ -24,26 +35,47 @@ def _script(relative: str, has_existing: bool) -> str:
         "index=path.indexOf(marker,index+1);}"
         "var root=null,missing=false;"
         "if(index>=0){root=path.slice(0,index);missing=true;}"
-        "else{var preview=path.match(/^(.*?\\/pr\\/[^/]+)\\//);"
+        "else{var preview=path.match(/^(.*?\\/pr\\/[^/]+)(?:\\/|$)/);"
         "if(preview){root=preview[1];}"
         "else{var canonical=document.querySelector('link[rel=canonical]');"
         "if(canonical&&canonical.href){try{var u=new URL(canonical.href);"
-        "root=u.pathname.replace(/404([.]html)?$/,'').replace(/\\/$/,'');}catch(e){}}}}"
+        "root=u.pathname.replace(/\\/$/,'').replace(/\\/404([.]html)?$/,'');}catch(e){}}"
+        "if(root===null){root=prefix;}}}"
         "var link=document.getElementById('livingproof-versioned-reports-link');"
-        "if(link){if(root!==null){link.setAttribute('href',root+'/'+reports+'/');}"
-        "else{var parts=path.split('/');parts.splice(2);link.setAttribute('href',parts.join('/')+'/'+reports+'/');}}"
+        "if(link){var target=(root+'/'+reports+'/').replace(/^\\/+/,'/');"
+        "link.setAttribute('href',target);}"
         "var heading=document.getElementById('livingproof-versioned-reports-heading');"
         "var detail=document.getElementById('livingproof-versioned-reports-detail');"
-        "if(!missing&&HAS_EXISTING){var own=document.getElementById('livingproof-versioned-reports-404');if(own){own.style.display='none';}}else if(!missing&&heading&&detail){"
+        "if(!missing&&HAS_EXISTING){"
+        "var own=document.getElementById('livingproof-versioned-reports-404');"
+        "if(own){if(own.style&&own.style.setProperty){"
+        "own.style.setProperty('display','none','important');}"
+        "else if(own.style){own.style.display='none';}}}"
+        "else if(!missing&&heading&&detail){"
         "heading.textContent='Page not found';"
         "detail.textContent='The requested page could not be found.';"
-        "}"
+        "document.title='Page not found';}"
         "else if(missing){"
+        "if(document.documentElement&&document.documentElement.setAttribute){"
+        "document.documentElement.setAttribute('data-livingproof-reports-404','missing');}"
+        "var hide=function(){"
         "var original=document.getElementById('livingproof-versioned-reports-404');"
-        "if(original&&original.parentNode){"
-        "Array.prototype.forEach.call(original.parentNode.children,function(child){"
+        "var parent=original&&original.parentNode;"
+        "if(!parent){return;}"
+        "Array.prototype.forEach.call(parent.children,function(child){"
         "if(child!==original&&child.tagName!=='SCRIPT'&&child.tagName!=='STYLE'){"
-        "child.style.display='none';}});}"
+        "if(child.style&&child.style.setProperty){"
+        "child.style.setProperty('display','none','important');}"
+        "else if(child.style){child.style.display='none';}}});"
+        "if(parent.childNodes&&document.createElement){"
+        "Array.prototype.slice.call(parent.childNodes).forEach(function(node){"
+        "if(node.nodeType===3&&/\\S/.test(node.nodeValue||'')){"
+        "var span=document.createElement('span');"
+        "span.style.setProperty('display','none','important');"
+        "parent.insertBefore(span,node);span.appendChild(node);}});}};"
+        "hide();"
+        "if(document.readyState==='loading'&&document.addEventListener){"
+        "document.addEventListener('DOMContentLoaded',hide,{once:true});}"
         "document.title='Report no longer published';"
         "}"
         "})();</script>"
@@ -51,10 +83,12 @@ def _script(relative: str, has_existing: bool) -> str:
     return script.replace("HAS_EXISTING", "true" if has_existing else "false")
 
 
-def not_found_page(existing: str | None, relative: str) -> str:
+def not_found_page(existing: str | None, relative: str, site_prefix: str = "") -> str:
     """Return a styled 404 page, preserving an existing site's unrelated 404 content."""
+    prefix = _normalize_prefix(site_prefix)
     standalone = "<!doctype html>\n<!-- livingproof-versioned-reports-404:standalone -->"
     has_existing = bool(existing) and not (existing or "").startswith(standalone)
+    fallback_href = f"{prefix}/{relative}/"
     notice = (
         f"{BEGIN}"
         '<style id="livingproof-versioned-reports-404-style">'
@@ -64,6 +98,8 @@ def not_found_page(existing: str | None, relative: str) -> str:
         "line-height:1.5;width:calc(100% - 2rem)}"
         "#livingproof-versioned-reports-404 h1{margin:0 0 1rem;font-size:1.8rem}"
         "#livingproof-versioned-reports-404 a{color:#0759c7;font-weight:600}"
+        'html[data-livingproof-reports-404="missing"] #livingproof-versioned-reports-404'
+        " ~ :not(script):not(style){display:none!important}"
         "</style>"
         '<main id="livingproof-versioned-reports-404">'
         '<p style="margin:0 0 .5rem;font-weight:600">Living Proof Labs</p>'
@@ -73,9 +109,9 @@ def not_found_page(existing: str | None, relative: str) -> str:
         "The requested report may have been removed by the report retention settings "
         "or the site size limit.</p>"
         '<p><a id="livingproof-versioned-reports-link" '
-        f'href="/{html.escape(relative, quote=True)}/">'
+        f'href="{html.escape(fallback_href, quote=True)}">'
         "View published reports by version</a></p>"
-        "</main>" + _script(relative, has_existing) + f"{END}"
+        "</main>" + _script(relative, has_existing, prefix) + f"{END}"
     )
     if existing and BEGIN in existing and END in existing:
         pattern = re.escape(BEGIN) + r".*?" + re.escape(END)
@@ -95,7 +131,7 @@ def not_found_page(existing: str | None, relative: str) -> str:
     )
 
 
-def prepare_not_found(site_root: Path, output: Path) -> bytes:
+def prepare_not_found(site_root: Path, output: Path, site_prefix: str = "") -> bytes:
     from .versioned import VersionedReportError, _encode
 
     path = site_root / "404.html"
@@ -105,4 +141,4 @@ def prepare_not_found(site_root: Path, output: Path) -> bytes:
     if relative == ".":
         raise VersionedReportError("The versioned reports output cannot be the site root.")
     existing = path.read_text(encoding="utf-8") if path.exists() else None
-    return not_found_page(existing, _encode(relative)).encode("utf-8")
+    return not_found_page(existing, _encode(relative), site_prefix=site_prefix).encode("utf-8")
