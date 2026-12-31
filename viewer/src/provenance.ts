@@ -114,6 +114,67 @@ function simulatorRows(value: unknown): ProvenanceRow[] {
   return rows;
 }
 
+interface ExtractedPackage {
+  pkg?: string | null;
+  wheel?: string | null;
+  sha256?: string | null;
+}
+
+function extractInstalledPackage(value: unknown): ExtractedPackage | null {
+  const record = objectRecord(value);
+  if (record === null) {
+    return null;
+  }
+  const name = Object.hasOwn(record, "name") ? scalarText(record.name) : undefined;
+  const version = Object.hasOwn(record, "version") ? scalarText(record.version) : undefined;
+  const wheel = Object.hasOwn(record, "wheel") ? scalarText(record.wheel) : undefined;
+  const sha256 = Object.hasOwn(record, "sha256") ? scalarText(record.sha256) : undefined;
+
+  let pkg: string | null | undefined;
+  if (typeof name === "string" && typeof version === "string") {
+    pkg = [name, version].filter((part) => part !== "").join(" ");
+  } else if (typeof name === "string") {
+    pkg = name;
+  } else if (typeof version === "string") {
+    pkg = version;
+  } else if (name === null || version === null) {
+    pkg = null;
+  }
+
+  if (pkg === undefined && wheel === undefined && sha256 === undefined) {
+    return null;
+  }
+  return { pkg, wheel, sha256 };
+}
+
+function installedPackageRows(value: unknown): ProvenanceRow[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const items: ExtractedPackage[] = [];
+  for (const entry of value) {
+    const extracted = extractInstalledPackage(entry);
+    if (extracted !== null) {
+      items.push(extracted);
+    }
+  }
+  const rows: ProvenanceRow[] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const suffix = items.length > 1 ? " " + (index + 1) : "";
+    if (item.pkg !== undefined) {
+      rows.push({ label: "Installed Package" + suffix, value: item.pkg });
+    }
+    if (item.wheel !== undefined) {
+      rows.push({ label: "Installed Wheel" + suffix, value: item.wheel });
+    }
+    if (item.sha256 !== undefined) {
+      rows.push({ label: "Installed Wheel" + suffix + " Digest", value: item.sha256 });
+    }
+  }
+  return rows;
+}
+
 export function provenanceRows(provenance: unknown): ProvenanceRow[] {
   const record = objectRecord(provenance);
   const rows: ProvenanceRow[] = [];
@@ -125,6 +186,9 @@ export function provenanceRows(provenance: unknown): ProvenanceRow[] {
   }
   if (record !== null && Object.hasOwn(record, "simulator")) {
     rows.push(...simulatorRows(record.simulator));
+  }
+  if (record !== null && Object.hasOwn(record, "installed_packages")) {
+    rows.push(...installedPackageRows(record.installed_packages));
   }
   return rows;
 }
