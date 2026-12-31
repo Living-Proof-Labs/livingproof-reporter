@@ -609,7 +609,8 @@ def build_versioned(
         if site_root is not None:
             from .not_found import prepare_not_found
 
-            error_page = prepare_not_found(site_root, output)
+            site_prefix = urllib.parse.urlsplit(previous_site).path if previous_site else ""
+            error_page = prepare_not_found(site_root, output, site_prefix=site_prefix)
 
         def measure_size(changes: dict[Path, int] | None = None) -> tuple[int, Path]:
             size = _tree_size(staged)
