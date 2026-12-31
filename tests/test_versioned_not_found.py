@@ -190,6 +190,13 @@ def test_not_found_page_rejects_symlink(tmp_path, viewer):
             False,
         ),
         (
+            "/docs/pr/guide/overview",
+            "",
+            None,
+            "/reports/",
+            False,
+        ),
+        (
             "/project-404/missing/page",
             "",
             "https://example.com/project-404/404.html",
@@ -211,6 +218,7 @@ def test_not_found_page_rejects_symlink(tmp_path, viewer):
             False,
         ),
         ("//reports/1.0.0/", "", None, "/reports/", True),
+        ("/\\evil.com/reports/1.0.0/", "", None, "/evil.com/reports/", True),
     ],
 )
 def test_not_found_link_follows_the_site_and_preview_prefix(
@@ -269,9 +277,33 @@ process.stdout.write(JSON.stringify({
         assert data["rootState"] is None
 
 
-def test_not_found_page_rejects_dot_segments_in_site_prefix():
+@pytest.mark.parametrize(
+    "bad_prefix",
+    [
+        "/../project",
+        "/a/%2e%2e/b",
+        "/a/%2e/b",
+        "/a/%2f/b",
+        "/a/%5c/b",
+        "/\\evil.com",
+        "/project?x=1",
+        "/project#frag",
+    ],
+)
+def test_not_found_page_rejects_invalid_site_prefix(bad_prefix):
     with pytest.raises(ValueError, match="Invalid site prefix"):
-        not_found_page(None, "reports", site_prefix="/../project")
+        not_found_page(None, "reports", site_prefix=bad_prefix)
+
+
+def test_not_found_page_handles_reversed_markers():
+    reversed_html = (
+        "<!doctype html><html><body>"
+        "<!-- livingproof-versioned-reports-404:end -->"
+        "<!-- livingproof-versioned-reports-404:begin -->"
+        "<h1>Original</h1></body></html>"
+    )
+    page = not_found_page(reversed_html, "reports")
+    assert "This versioned report is no longer published" in page
 
 
 def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, viewer, node):
@@ -293,6 +325,8 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
         if os.environ.get("CI") == "true":
             pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")
         pytest.skip(message)
+
+    servers = []
 
     def serve(root: Path, mount: str = ""):
         mount_prefix = f"/{mount.strip('/')}" if mount.strip("/") else ""
@@ -320,7 +354,8 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(published)))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        return server, thread, site, f"http://127.0.0.1:{server.server_port}{mount_prefix}"
+        servers.append((server, thread))
+        return site, f"http://127.0.0.1:{server.server_port}{mount_prefix}"
 
     def run_probe(cases):
         probe = Path(__file__).with_name("not_found_probe.mjs")
@@ -349,18 +384,18 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
         '<link rel="canonical" href="https://example.com/project/404.html"></head>',
     )
 
-    # 1. Existing 404 page at root (no canonical, no previous_site)
-    srv_root_existing, th1, site_root_existing, base_root_existing = serve(tmp_path / "root-ex")
-    # 2. Standalone 404 page at root (no original 404, no previous_site)
-    srv_root_solo, th2, site_root_solo, base_root_solo = serve(tmp_path / "root-solo")
-    # 3. Project-prefixed standalone page built with --previous-site
-    srv_proj_solo, th3, site_proj_solo, base_proj_solo = serve(tmp_path / "proj-solo", "project")
-    # 4. Project-prefixed existing 404 page with canonical link
-    srv_proj_ex, th4, site_proj_ex, base_proj_ex = serve(tmp_path / "proj-ex", "project")
-    # 5. Existing 404 page without a <body> element
-    srv_nobody, th5, site_nobody, base_nobody = serve(tmp_path / "nobody")
-
     try:
+        # 1. Existing 404 page at root (no canonical, no previous_site)
+        site_root_existing, base_root_existing = serve(tmp_path / "root-ex")
+        # 2. Standalone 404 page at root (no original 404, no previous_site)
+        site_root_solo, base_root_solo = serve(tmp_path / "root-solo")
+        # 3. Project-prefixed standalone page built with --previous-site
+        site_proj_solo, base_proj_solo = serve(tmp_path / "proj-solo", "project")
+        # 4. Project-prefixed existing 404 page with canonical link
+        site_proj_ex, base_proj_ex = serve(tmp_path / "proj-ex", "project")
+        # 5. Existing 404 page without a <body> element
+        site_nobody, base_nobody = serve(tmp_path / "nobody")
+
         # Build root existing
         (site_root_existing / "404.html").write_text(existing_html, encoding="utf-8")
         first = tmp_path / "first-root-ex"
@@ -402,6 +437,9 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
         assert 'href="/project/reports/"' in (site_proj_solo / "404.html").read_text(
             encoding="utf-8"
         )
+        preview_catalog = site_proj_solo / "pr/120/reports"
+        preview_catalog.mkdir(parents=True)
+        shutil.copy2(site_proj_solo / "reports/index.html", preview_catalog / "index.html")
 
         # Build project-prefixed existing with canonical link
         (site_proj_ex / "404.html").write_text(existing_canonical_html, encoding="utf-8")
@@ -441,6 +479,10 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
                 "url": f"{base_root_solo}/release-qualification/docs/reports/missing",
             },
             {
+                "name": "root_solo_non_numeric_pr_unrelated",
+                "url": f"{base_root_solo}/docs/pr/guide/overview",
+            },
+            {
                 "name": "root_solo_preview_unrelated",
                 "url": f"{base_root_solo}/pr/120/missing/page",
             },
@@ -459,6 +501,8 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
             {
                 "name": "proj_solo_preview_pruned",
                 "url": f"{base_proj_solo}/pr/120/reports/1.0.0/",
+                "clickLink": True,
+                "clickExpectedPath": "/project/pr/120/reports/",
             },
             {
                 "name": "proj_solo_preview_unrelated",
@@ -489,13 +533,7 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
         ]
         results = run_probe(cases)
     finally:
-        for srv, th in (
-            (srv_root_existing, th1),
-            (srv_root_solo, th2),
-            (srv_proj_solo, th3),
-            (srv_proj_ex, th4),
-            (srv_nobody, th5),
-        ):
+        for srv, th in servers:
             srv.shutdown()
             srv.server_close()
             th.join()
@@ -503,6 +541,7 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
     def assert_only_retention_notice(entry, expected_href, catalog_path):
         assert entry["status"] == 404
         state = entry["state"]
+        assert state["ownDisplay"] != "none"
         assert state["title"] == "Report no longer published"
         assert state["href"] == expected_href
         assert "This versioned report is no longer published" in state["bodyText"]
@@ -549,6 +588,7 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
     assert results["root_solo_unrelated"]["navigated"]["pathname"] == "/reports/"
     assert "1.1.0" in results["root_solo_unrelated"]["navigated"]["bodyText"]
     assert results["root_solo_docs_reports_unrelated"]["state"]["href"] == "/reports/"
+    assert results["root_solo_non_numeric_pr_unrelated"]["state"]["href"] == "/reports/"
     assert results["root_solo_preview_unrelated"]["state"]["href"] == "/pr/120/reports/"
 
     assert_only_retention_notice(
@@ -556,20 +596,27 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
     )
     assert results["proj_solo_unrelated"]["status"] == 404
     assert results["proj_solo_unrelated"]["state"]["heading"] == "Page not found"
+    assert results["proj_solo_unrelated"]["state"]["title"] == "Page not found"
     assert results["proj_solo_unrelated"]["state"]["href"] == "/project/reports/"
     assert results["proj_solo_unrelated"]["navigated"]["status"] == 200
     assert results["proj_solo_unrelated"]["navigated"]["pathname"] == "/project/reports/"
     assert "1.1.0" in results["proj_solo_unrelated"]["navigated"]["bodyText"]
-    assert results["proj_solo_preview_pruned"]["state"]["href"] == "/project/pr/120/reports/"
+    assert_only_retention_notice(
+        results["proj_solo_preview_pruned"],
+        "/project/pr/120/reports/",
+        "/project/pr/120/reports/",
+    )
     assert results["proj_solo_preview_unrelated"]["state"]["href"] == "/project/pr/120/reports/"
 
     assert_only_retention_notice(
         results["proj_existing_pruned"], "/project/reports/", "/project/reports/"
     )
     assert_only_original_notice(results["proj_existing_unrelated"], "/project/reports/")
+    assert results["proj_existing_unrelated"]["state"]["title"] == "Manual"
     assert_only_original_notice(
         results["proj_existing_docs_reports_unrelated"], "/project/reports/"
     )
+    assert results["proj_existing_docs_reports_unrelated"]["state"]["title"] == "Manual"
     assert_only_retention_notice(results["nobody_pruned"], "/reports/", None)
     assert_only_original_notice(results["nobody_unrelated"], "/reports/")
 

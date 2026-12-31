@@ -30,10 +30,16 @@ const INSPECT = `(() => {
 const browser = await openChrome(input.chrome, { timeoutMs: 60000 });
 const results = [];
 try {
+  const { frameTree } = await browser.page("Page.getFrameTree");
+  const mainFrameId = frameTree.frame.id;
   await browser.page("Network.enable");
   let lastStatus = null;
   browser.onEvent((msg) => {
-    if (msg.method === "Network.responseReceived" && msg.params.type === "Document") {
+    if (
+      msg.method === "Network.responseReceived" &&
+      msg.params.type === "Document" &&
+      msg.params.frameId === mainFrameId
+    ) {
       lastStatus = msg.params.response.status;
     }
   });
@@ -53,6 +59,10 @@ try {
       await browser.waitFor(
         `location.pathname === ${JSON.stringify(item.clickExpectedPath)} && document.readyState === "complete"`
       );
+      const deadline = Date.now() + 5000;
+      while (lastStatus === null && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
       navigated = {
         status: lastStatus,
         pathname: await browser.evaluate("location.pathname"),

@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import urllib.parse
 from pathlib import Path
 
 BEGIN = "<!-- livingproof-versioned-reports-404:begin -->"
@@ -15,9 +16,13 @@ END = "<!-- livingproof-versioned-reports-404:end -->"
 def _normalize_prefix(site_prefix: str) -> str:
     if not site_prefix:
         return ""
-    parts = [part for part in site_prefix.split("/") if part]
-    if any(part in (".", "..") for part in parts):
+    if any(ch in site_prefix for ch in ("\\", "?", "#")):
         raise ValueError(f"Invalid site prefix: {site_prefix!r}")
+    parts = [part for part in site_prefix.split("/") if part]
+    for part in parts:
+        decoded = urllib.parse.unquote(part)
+        if decoded in (".", "..") or "/" in decoded or "\\" in decoded:
+            raise ValueError(f"Invalid site prefix: {site_prefix!r}")
     return f"/{'/'.join(parts)}" if parts else ""
 
 
@@ -35,14 +40,14 @@ def _script(relative: str, has_existing: bool, site_prefix: str = "") -> str:
         "index=path.indexOf(marker,index+1);}"
         "var root=null,missing=false;"
         "if(index>=0){root=path.slice(0,index);missing=true;}"
-        "else{var preview=path.match(/^(.*?\\/pr\\/[^/]+)(?:\\/|$)/);"
+        "else{var preview=path.match(/^(.*?\\/pr\\/\\d+)(?:\\/|$)/);"
         "if(preview){root=preview[1];}"
         "else{var canonical=document.querySelector('link[rel=canonical]');"
         "if(canonical&&canonical.href){try{var u=new URL(canonical.href);"
         "root=u.pathname.replace(/\\/$/,'').replace(/\\/404([.]html)?$/,'');}catch(e){}}"
         "if(root===null){root=prefix;}}}"
         "var link=document.getElementById('livingproof-versioned-reports-link');"
-        "if(link){var target=(root+'/'+reports+'/').replace(/^\\/+/,'/');"
+        "if(link){var target=(root+'/'+reports+'/').replace(/^[/\\\\]+/,'/');"
         "link.setAttribute('href',target);}"
         "var heading=document.getElementById('livingproof-versioned-reports-heading');"
         "var detail=document.getElementById('livingproof-versioned-reports-detail');"
@@ -113,9 +118,12 @@ def not_found_page(existing: str | None, relative: str, site_prefix: str = "") -
         "View published reports by version</a></p>"
         "</main>" + _script(relative, has_existing, prefix) + f"{END}"
     )
-    if existing and BEGIN in existing and END in existing:
-        pattern = re.escape(BEGIN) + r".*?" + re.escape(END)
-        return re.sub(pattern, lambda _: notice, existing, count=1, flags=re.DOTALL)
+    if existing:
+        begin_at = existing.find(BEGIN)
+        end_at = existing.find(END)
+        if begin_at >= 0 and end_at > begin_at:
+            pattern = re.escape(BEGIN) + r".*?" + re.escape(END)
+            return re.sub(pattern, lambda _: notice, existing, count=1, flags=re.DOTALL)
     if existing:
         match = re.search(r"<body\b[^>]*>", existing, flags=re.IGNORECASE)
         if match:
