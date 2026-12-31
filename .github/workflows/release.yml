@@ -58,7 +58,7 @@ jobs:
           task viewer:build
       - name: Build tagged wheel and source archive
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@3eb4692fd4a036a26d94fa10776da1e7db6a1fd3 # v1.4.11
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@8d0ecb1ce7d4f0239622cf24e6de04314d25dafe # v1.4.12
         with:
           out-dir: dist
           smoke-import: livingproof_reporter
@@ -133,7 +133,7 @@ jobs:
       group: queue-pypi-${{ needs.release.outputs.git-tag }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@3eb4692fd4a036a26d94fa10776da1e7db6a1fd3 # v1.4.11
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@8d0ecb1ce7d4f0239622cf24e6de04314d25dafe # v1.4.12
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           source-sha: ${{ needs.release.outputs.commit }}
