@@ -168,38 +168,85 @@ summary files, and files directly linked by the index or static HTML pages,
 including review pages, keep their original names and remain uncompressed. This
 lets a plain HTTP client request files such as `trial.json` directly.
 
-Each compressed viewer, including a compressed rolling viewer, contains an
-uncompressed `evidence-manifest.json` at its root. For every compressed file,
-its `files` object maps the original relative path to `stored` (the stored relative
-path), `encoding` (`gzip`), `sha256` and `size_bytes` of the original bytes, and
-`stored_sha256`. Paths are relative to the directory containing that manifest.
-A file not listed there remains under its original name.
+### Compressing trial data
 
-A non-browser consumer can fetch `reports/<version>/evidence-manifest.json`,
-then retrieve an original file as follows:
+By default, trial data remains uncompressed. Add **`--compress-trial-data`** to
+enable compression and also store trial-data JSON as gzip. This applies to files
+named `trial.json`, JSON files under `runs/<run>/evidence-manifest/trials/`, and
+artifacts whose role is `trial`, when they are larger than
+`--compress-above-bytes` and compression reduces their size. It applies to newly
+published versions and to a rolling viewer being compressed by the same command.
+Earlier versions carried forward keep their existing storage.
+
+```sh
+livingproof report versioned --version 1.2.3 --viewer-dir site/docs/reports --output site/reports --compress-trial-data --compress-rolling site/docs/reports
+```
+
+Even with this option, `run.json`, result files, summary files, and files directly
+linked by the index or static HTML pages remain uncompressed. The viewer can
+still open compressed trial data; plain HTTP clients must use the manifest.
+
+### Reading compressed evidence without a browser
+
+Each compressed viewer, including a compressed rolling viewer, contains an
+uncompressed `evidence-manifest.json` at its root. Its `files` object maps each
+original logical path to an entry with these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | Original logical path of the file, relative to the viewer root. |
+| `stored` | Exact URL-relative path of the stored file, relative to the manifest URL. It is already percent-encoded; do not encode it again. |
+| `encoding` | Storage encoding, `gzip`. |
+| `content_type` | Media type of the decoded file, for example `application/json`. |
+| `stored_sha256` | SHA-256 of the stored (compressed) bytes. |
+| `stored_size_bytes` | Number of stored bytes. |
+| `sha256` | SHA-256 of the decoded bytes. |
+| `size_bytes` | Number of decoded bytes. |
+
+A file not listed in the manifest remains under its original name.
+
+1. Read `<viewer>/evidence-manifest.json` and select the original logical path.
+2. GET the entry's `stored` URL, resolved against the manifest URL.
+3. Check the stored bytes' length against `stored_size_bytes` and their SHA-256
+   against `stored_sha256`.
+4. Gunzip the stored bytes.
+5. Check the decoded bytes' length against `size_bytes` and their SHA-256 against
+   `sha256`, then use the decoded file as `content_type`.
 
 ```python
 import gzip
 import hashlib
 import json
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 from urllib.request import urlopen
 
-base = "https://example.com/project/reports/1.2.3/"
-with urlopen(base + "evidence-manifest.json") as response:
+
+manifest_url = "https://example.com/project/reports/1.2.3/evidence-manifest.json"
+with urlopen(manifest_url) as response:
     files = json.load(response)["files"]
 
 
 def read_evidence(path):
     entry = files.get(path)
-    stored = entry["stored"] if entry else path
-    with urlopen(base + quote(stored, safe="/")) as response:
-        data = response.read()
-    if entry:
-        assert hashlib.sha256(data).hexdigest() == entry["stored_sha256"]
-        data = gzip.decompress(data)
-        assert hashlib.sha256(data).hexdigest() == entry["sha256"]
-    return data
+    if entry is None:
+        with urlopen(urljoin(manifest_url, quote(path, safe="/"))) as response:
+            return response.read()
+    if entry["encoding"] != "gzip":
+        raise ValueError("Unsupported evidence encoding")
+    with urlopen(urljoin(manifest_url, entry["stored"])) as response:
+        stored = response.read()
+    if (
+        len(stored) != entry["stored_size_bytes"]
+        or hashlib.sha256(stored).hexdigest() != entry["stored_sha256"]
+    ):
+        raise ValueError("Stored evidence failed verification")
+    decoded = gzip.decompress(stored)
+    if (
+        len(decoded) != entry["size_bytes"]
+        or hashlib.sha256(decoded).hexdigest() != entry["sha256"]
+    ):
+        raise ValueError("Decoded evidence failed verification")
+    return decoded
 ```
 
 Publishing the same version again replaces that version's directory with the

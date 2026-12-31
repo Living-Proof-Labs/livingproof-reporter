@@ -209,6 +209,13 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     "Run manifests, results, trial summaries, and directly linked files stay uncompressed.",
 )
 @click.option(
+    "--compress-trial-data",
+    is_flag=True,
+    default=False,
+    help="Enable compression and also gzip large trial-data JSON files. "
+    "By default trial data remains uncompressed.",
+)
+@click.option(
     "--site-dir",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
     default=None,
@@ -232,6 +239,7 @@ def versioned_command(
     max_site_size_mb: float,
     site_dir: Path | None,
     compress_above_bytes: int,
+    compress_trial_data: bool,
 ) -> None:
     """Publish one version beside earlier versions, keeping the newest --keep versions.
 
@@ -240,6 +248,9 @@ def versioned_command(
     index.json is not changed.
     """
     from .versioned import VersionedReportError, build_versioned
+
+    if compress_trial_data:
+        compress = True
 
     try:
         if github_repository is not None or github_workflow is not None:
@@ -273,6 +284,7 @@ def versioned_command(
                 max_site_size_mb=max_site_size_mb,
                 site_dir=site_dir,
                 compress_above_bytes=compress_above_bytes,
+                compress_trial_data=compress_trial_data,
             )
         else:
             if not version:
@@ -293,6 +305,7 @@ def versioned_command(
                 max_site_size_mb=max_site_size_mb,
                 site_dir=site_dir,
                 compress_above_bytes=compress_above_bytes,
+                compress_trial_data=compress_trial_data,
             )
     except (VersionedReportError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc

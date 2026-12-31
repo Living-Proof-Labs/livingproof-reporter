@@ -260,6 +260,7 @@ def build_versioned(
     max_site_size_mb: float = DEFAULT_MAX_SITE_SIZE_MB,
     site_dir: Path | None = None,
     compress_above_bytes: int = 1_000_000,
+    compress_trial_data: bool = False,
 ) -> dict[str, Any]:
     """Write OUTPUT/<version>/ and carry forward the newest earlier versions.
 
@@ -430,7 +431,11 @@ def build_versioned(
                 if compress:
                     from .report_storage import compress_viewer
 
-                    compress_viewer(target, threshold=compress_above_bytes)
+                    compress_viewer(
+                        target,
+                        threshold=compress_above_bytes,
+                        compress_trial_data=compress_trial_data,
+                    )
                 index = json.loads((target / "index.json").read_text(encoding="utf-8"))
                 manifest = {
                     p.relative_to(target).as_posix(): sha256(p.read_bytes()).hexdigest()
@@ -504,6 +509,7 @@ def build_versioned(
                 Path(compress_rolling),
                 before_apply=check_size,
                 threshold=compress_above_bytes,
+                compress_trial_data=compress_trial_data,
             )
         else:
             check_size()

@@ -13,6 +13,7 @@ import sys
 import tempfile
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import unquote
 
 from livingproof_results import rebuild_index
 
@@ -48,7 +49,12 @@ def make_fixtures(work: Path) -> dict[str, Path]:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             additions = {
                 "evidence-manifest/trials/demo/trial.json": json.dumps(
-                    {"trial": "demo", "version": version, "verdict": manifest["verdict"]}
+                    {
+                        "trial": "demo",
+                        "version": version,
+                        "verdict": manifest["verdict"],
+                        "observations": list(range(160000)),
+                    }
                 ).encode(),
                 "observation/demo-samples.json": json.dumps(
                     {"version": version, "samples": list(range(160000))}
@@ -95,7 +101,13 @@ def build(output: Path) -> None:
         work = Path(temporary)
         fixtures = make_fixtures(work)
 
-        def sequence(name: str, count: int, keep: int, protect: list[str]) -> None:
+        def sequence(
+            name: str,
+            count: int,
+            keep: int,
+            protect: list[str],
+            compress_trial_data: bool = False,
+        ) -> None:
             case = output / name
             case.mkdir()
             previous = None
@@ -129,6 +141,8 @@ def build(output: Path) -> None:
                     "--compress-rolling",
                     rolling,
                 ]
+                if compress_trial_data:
+                    args.append("--compress-trial-data")
                 if previous is not None:
                     args += ["--previous-dir", previous / "reports"]
                 for protected in protect:
@@ -161,12 +175,18 @@ def build(output: Path) -> None:
                     entry = evidence["files"].get(relative)
                     if entry:
                         assert not (viewer / relative).exists()
-                        stored = (viewer / entry["stored"]).read_bytes()
+                        stored = (viewer / unquote(entry["stored"])).read_bytes()
+                        assert entry["path"] == relative
+                        assert len(stored) == entry["stored_size_bytes"]
                         assert digest(stored) == entry["stored_sha256"]
                         assert gzip.decompress(stored) == original
+                        assert len(original) == entry["size_bytes"]
                         assert digest(original) == entry["sha256"]
                     else:
                         assert (viewer / relative).read_bytes() == original
+                run_id = json.loads((source / "index.json").read_text())["runs"][0]["id"]
+                trial = f"runs/{run_id}/evidence-manifest/trials/demo/trial.json"
+                assert (trial in evidence["files"]) == compress_trial_data
                 if version is not None:
                     run_id = json.loads((viewer / "index.json").read_text())["runs"][0]["id"]
                     evidence_links[version] = f"runs/{run_id}"
@@ -176,6 +196,7 @@ def build(output: Path) -> None:
                     "case": name,
                     "published": [v for v, _ in VERSIONS[:count]],
                     "keep": keep,
+                    "compress_trial_data": compress_trial_data,
                     "protect": protect,
                     "retained": retained,
                     "pruned": [v for v, _ in VERSIONS[:count] if v not in retained],
@@ -190,11 +211,13 @@ def build(output: Path) -> None:
         sequence("two-versions", 2, 10, [])
         sequence("pruned", 4, 2, [])
         sequence("protected", 4, 2, ["1.0.0"])
+        sequence("compressed-trials", 2, 10, [], compress_trial_data=True)
 
     expected = {
         "two-versions": ["1.0.0", "1.1.0"],
         "pruned": ["1.2.0", "1.3.0"],
         "protected": ["1.0.0", "1.2.0", "1.3.0"],
+        "compressed-trials": ["1.0.0", "1.1.0"],
     }
     assert {r["case"]: r["retained"] for r in records} == expected
     commit = subprocess.run(
@@ -207,6 +230,7 @@ def build(output: Path) -> None:
         "two-versions": "Two consecutive versions",
         "pruned": "Pruning with --keep 2",
         "protected": "Protecting an older version with --protect 1.0.0",
+        "compressed-trials": "Optional compressed trial data with --compress-trial-data",
     }
     sections = []
     for record in records:
@@ -216,6 +240,8 @@ def build(output: Path) -> None:
             f"<site>/docs/reports --output <site>/reports --keep {record['keep']} "
             "--compress --compress-rolling <site>/docs/reports"
         )
+        if record["compress_trial_data"]:
+            command += " --compress-trial-data"
         for protected in record["protect"]:
             command += f" --protect {protected}"
         rows = []
@@ -224,11 +250,20 @@ def build(output: Path) -> None:
                 base = f"{name}/reports/{version}"
                 run = record["runs"][version]
                 status = "Protected" if version in record["protect"] else "Retained"
+                evidence = json.loads(
+                    (output / base / "evidence-manifest.json").read_text(encoding="utf-8")
+                )
+                trial_path = f"{run}/evidence-manifest/trials/demo/trial.json"
+                trial_entry = evidence["files"].get(trial_path)
+                if trial_entry:
+                    trial_link = f'<a href="{base}/{trial_entry["stored"]}">trial.json (gzip)</a>'
+                else:
+                    trial_link = f'<a href="{base}/{trial_path}">trial.json</a>'
                 rows.append(
                     f'<tr><td><a href="{base}/index.html">/reports/{version}/</a></td>'
                     f"<td>{status}</td>"
                     f'<td><a href="{base}/{run}/run.json">run.json</a> · '
-                    f'<a href="{base}/{run}/evidence-manifest/trials/demo/trial.json">trial.json</a>'
+                    f"{trial_link}"
                     f' · <a href="{base}/evidence-manifest.json">evidence-manifest.json</a></td></tr>'
                 )
             else:
@@ -260,7 +295,7 @@ def build(output: Path) -> None:
         "section{margin-top:3rem}</style></head><body>"
         "<h1>Versioned report publishing example</h1>"
         f"<p>Built from livingproof-reporter checkout <code>{html.escape(commit)}</code> "
-        "using fixture runs. Each copy adds a trial summary and a generated JSON evidence "
+        "using fixture runs. Each copy adds a generated trial data file and another JSON evidence "
         "file larger than 1,000,000 bytes to show which files remain uncompressed and which "
         'are compressed. <a href="proof.json">Verification data</a>.</p>'
         + "".join(sections)

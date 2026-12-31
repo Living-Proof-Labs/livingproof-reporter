@@ -65,7 +65,7 @@ def _strings(value):
             yield from _strings(item)
 
 
-def _public_files(viewer: Path) -> set[str]:
+def _public_files(viewer: Path, direct_only: bool = False) -> set[str]:
     """Files that plain HTTP clients read at their original names."""
     public: set[str] = set()
     index = json.loads((viewer / "index.json").read_text(encoding="utf-8"))
@@ -96,6 +96,8 @@ def _public_files(viewer: Path) -> set[str]:
             public.add(normalized)
 
     runs = viewer / "runs"
+    if direct_only:
+        return public
     for run in sorted(p for p in runs.iterdir() if p.is_dir()):
         manifest_path = run / "run.json"
         if manifest_path.is_file():
@@ -108,6 +110,21 @@ def _public_files(viewer: Path) -> set[str]:
     return public
 
 
+def _artifact_paths(viewer: Path, roles: set[str]) -> dict[str, dict]:
+    result: dict[str, dict] = {}
+    runs = viewer / "runs"
+    for run in sorted(p for p in runs.iterdir() if p.is_dir()):
+        manifest_path = run / "run.json"
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for artifact in manifest.get("artifacts") or []:
+                if isinstance(artifact, dict) and (not roles or artifact.get("role") in roles):
+                    path = artifact.get("path")
+                    if isinstance(path, str):
+                        result[(run.relative_to(viewer) / path).as_posix()] = artifact
+    return result
+
+
 def _summary_or_result(relative: Path) -> bool:
     name = relative.name.lower()
     parts = relative.parts[2:]
@@ -118,10 +135,29 @@ def _summary_or_result(relative: Path) -> bool:
     return len(parts) >= 2 and parts[0] == "evidence-manifest" and parts[1] == "trials"
 
 
+def _is_trial_data(relative: Path, artifacts: dict[str, dict]) -> bool:
+    name = relative.name.lower()
+    parts = relative.parts[2:]
+    role = artifacts.get(relative.as_posix(), {}).get("role")
+    if (
+        name in ("run.json", "result.json", "summary.json")
+        or "summary" in name
+        or name.endswith(("-result.json", "_result.json", ".result.json"))
+        or role in PUBLIC_ROLES - {"trial"}
+    ):
+        return False
+    return (
+        role == "trial"
+        or name == "trial.json"
+        or (len(parts) >= 2 and parts[0] == "evidence-manifest" and parts[1] == "trials")
+    )
+
+
 def compress_viewer(
     viewer: Path,
     before_apply: Callable[[dict[Path, int]], None] | None = None,
     threshold: int = COMPRESS_AFTER,
+    compress_trial_data: bool = False,
 ) -> None:
     """Compress large JSON evidence in place. The viewer's index.json is unchanged."""
     validate_threshold(threshold)
@@ -155,18 +191,18 @@ def compress_viewer(
         return
     candidates = []
     public = _public_files(viewer)
+    artifacts = _artifact_paths(viewer, set())
+    direct = _public_files(viewer, direct_only=True) if compress_trial_data else set()
     for path in _files(runs):
         relative = path.relative_to(viewer)
         if len(relative.parts) < 3:
             continue
         if len(relative.parts) == 3 and relative.name == "run.json":
             continue
-        if (
-            path.suffix == ".json"
-            and path.stat().st_size > threshold
-            and not _summary_or_result(relative)
-            and relative.as_posix() not in public
-        ):
+        include = not _summary_or_result(relative) and relative.as_posix() not in public
+        if compress_trial_data and _is_trial_data(relative, artifacts):
+            include = relative.as_posix() not in direct
+        if path.suffix == ".json" and path.stat().st_size > threshold and include:
             stored = path.with_name(path.name + SUFFIX)
             if stored.exists():
                 raise VersionedReportError(f"Compressed report file already exists: {stored}")
@@ -205,12 +241,19 @@ def compress_viewer(
         path = viewer / relative_name
         stored = path.with_name(path.name + SUFFIX)
         original = path.read_bytes()
+        stored_bytes = stored.read_bytes()
+        media_type = artifacts.get(relative_name, {}).get("media_type")
         entries[relative_name] = {
-            "stored": stored.relative_to(viewer).as_posix(),
+            "path": relative_name,
+            "stored": _encode(stored.relative_to(viewer).as_posix()),
             "encoding": "gzip",
+            "content_type": (
+                media_type if isinstance(media_type, str) and media_type else "application/json"
+            ),
             "sha256": sha256(original).hexdigest(),
             "size_bytes": len(original),
-            "stored_sha256": sha256(stored.read_bytes()).hexdigest(),
+            "stored_sha256": sha256(stored_bytes).hexdigest(),
+            "stored_size_bytes": len(stored_bytes),
         }
     evidence = (
         json.dumps(
