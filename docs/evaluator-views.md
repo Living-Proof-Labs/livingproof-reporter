@@ -40,9 +40,10 @@ name.
 ## Assembly
 
 `livingproof report assemble` looks at the installed packages only. For each
-evaluator id that a run stores and an installed package registers, it copies
-that package's `view/` folder to `evaluators/<id>/view/` in the assembled
-folder, and lists every copied file's SHA-256 in `evaluators/views.json`:
+evaluator id that a run listed in `index.json` stores and an installed package
+registers, it copies that package's `view/` folder to `evaluators/<id>/view/`
+in the assembled folder, and lists every copied file's SHA-256 in
+`evaluators/views.json`:
 
 ```json
 {
@@ -69,13 +70,17 @@ folder, and lists every copied file's SHA-256 in `evaluators/views.json`:
 ## Serve
 
 `livingproof report serve` loads views the same way assembly does: it calls
-the same code for the evaluators that the served runs store, and answers
-`evaluators/views.json` and `evaluators/<id>/view/*` from the installed
-packages, from memory. The results folder is not copied into and not read for
-those paths: a `views.json` or view files placed in a results folder are
-answered with 404, so results data can never supply a view. Every other file is
-served from the results folder as before. A view that fails the checks above
-stops `serve` at start, as it stops assembly.
+the same code for the evaluators that the runs listed in `index.json` store,
+and answers `evaluators/views.json` and `evaluators/<id>/view/*` from the
+installed packages, from memory. The results folder is not copied into and not
+read for those paths: a `views.json` or view files placed in a results folder
+are answered with 404, so results data can never supply a view. Every other
+file is served from the results folder as before (including direct requests to
+files under `runs/` if an unlisted run remains on disk). On non-conforming
+folders, `serve` ignores invalid or symlinked `index.json` / `runs/` entries
+and falls back to no views if `index.json` cannot be read, whereas `assemble`
+refuses non-conforming folders. A view that fails the checks above stops
+`serve` at start, as it stops assembly.
 
 ## Sandbox
 
@@ -209,7 +214,7 @@ Each open question from the first draft, and how it is settled.
 - **5 MB limit stays.** A view is a small page. A larger one stops assembly
   with an error, and nothing argued for raising it.
 - **Only evaluators with stored results.** A view is copied or served only for
-  an evaluator id that a run in the report stores and an installed package
+  an evaluator id that a run listed in `index.json` stores and an installed package
   registers. An installed view nobody stored a result for is not copied.
 - **The policy element is required, not injected.** Assembly refuses an
   `index.html` without the exact element. Injecting it would change a file the

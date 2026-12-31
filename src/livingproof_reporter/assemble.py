@@ -6,10 +6,10 @@ by their own adapter before this runs. This module does not import a store
 adapter, and it does not serve files or open a network connection.
 
 Evaluator views come only from installed evaluator packages that register
-one (see ``views.py``). For each evaluator the runs store that also has a
-registered view, the view is copied into ``evaluators/<id>/view/`` with its
-checksums in ``evaluators/views.json``. Nothing in the results is copied as a
-view, and a stored name is never used as a path.
+one (see ``views.py``). For each evaluator that the runs listed in
+``index.json`` store and that also has a registered view, the view is copied
+into ``evaluators/<id>/view/`` with its checksums in ``evaluators/views.json``.
+Nothing in the results is copied as a view, and a stored name is never used as a path.
 """
 
 from __future__ import annotations

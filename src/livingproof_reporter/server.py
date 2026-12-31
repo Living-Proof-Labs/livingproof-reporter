@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -13,11 +14,13 @@ from urllib.parse import unquote, urlsplit
 import livingproof_results
 from livingproof_results import schema_text
 
+from .assemble import INDEX_FILE, RUNS_DIR
 from .viewer import SCHEMA_FILE, VIEWER_FILES
 from .views import ViewError, build_views, is_view_path, stored_evaluator_ids
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 SCHEMA_URL_PATH = SCHEMA_FILE
+RUN_FILE = "run.json"
 
 
 class ReporterConfigError(ValueError):
@@ -138,6 +141,60 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
             super().send_error(code, message, explain)
 
 
+def _listed_run_ids(results_dir: Path) -> list[str]:
+    """Return unique run ids listed in ``index.json`` that exist safely under ``runs/``."""
+    index_file = results_dir / INDEX_FILE
+    if _is_symlink(index_file) or not index_file.is_file():
+        return []
+    index_path = _safe_child(results_dir, [INDEX_FILE])
+    if index_path is None:
+        return []
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(index, dict):
+        return []
+    entries = index.get("runs")
+    if not isinstance(entries, list):
+        return []
+    runs_dir = results_dir / RUNS_DIR
+    if _is_symlink(runs_dir) or not runs_dir.is_dir():
+        return []
+    try:
+        available = set(livingproof_results.run_ids(results_dir))
+    except OSError:
+        return []
+    listed: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        run_id = entry.get("id")
+        if not isinstance(run_id, str) or run_id in seen or run_id not in available:
+            continue
+        run_dir = runs_dir / run_id
+        run_file = run_dir / RUN_FILE
+        if (
+            _is_symlink(run_dir)
+            or not run_dir.is_dir()
+            or _is_symlink(run_file)
+            or not run_file.is_file()
+            or _safe_child(results_dir, [RUNS_DIR, run_id, RUN_FILE]) is None
+        ):
+            continue
+        seen.add(run_id)
+        listed.append(run_id)
+    return listed
+
+
+def _is_symlink(path: Path) -> bool:
+    try:
+        return path.is_symlink()
+    except OSError:
+        return True
+
+
 def create_server(
     results_dir: Path,
     host: str = "127.0.0.1",
@@ -164,11 +221,9 @@ def create_server(
             f"The livingproof-results package does not ship its run schema: {exc}"
         ) from exc
 
-    # Views of installed evaluators that the runs store, read once at start.
+    # Views of installed evaluators that the runs listed in index.json store, read once at start.
     try:
-        stored = stored_evaluator_ids(
-            resolved_results, livingproof_results.run_ids(resolved_results)
-        )
+        stored = stored_evaluator_ids(resolved_results, _listed_run_ids(resolved_results))
     except (OSError, ValueError, KeyError):
         stored = set()
     try:
