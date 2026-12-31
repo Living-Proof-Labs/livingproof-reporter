@@ -190,6 +190,20 @@ The version comes from each run's recorded livingproof results. The first
 publication includes the two most recent versions; later publications load only
 newer workflow runs. Pull request runs are excluded.
 
+To republish a site (for example, a pull request manual preview) without adding
+a new version, pass **`--preserve-previous`** with `--previous-site` or
+`--previous-dir` and omit `--version`, `--results-dir`, `--viewer-dir`, workflow
+options, and compression options:
+
+```sh
+livingproof report versioned --preserve-previous --output site/reports --previous-site https://example.com/project/
+```
+
+The command restores every retained version from the previous site (failing on
+missing files, digest mismatches, or an unversioned `reports/index.json`), writes
+an empty catalog when `reports/index.json` returns HTTP 404, and updates
+`404.html` at the site root.
+
 `--compress` stores large JSON evidence with gzip compression, which the viewer
 decompresses in the browser. In workflow mode, combining it with
 `--rolling-viewer` also compresses that rolling viewer's large JSON evidence.

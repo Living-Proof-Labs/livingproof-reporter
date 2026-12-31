@@ -223,6 +223,13 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     help="Site root whose total size is checked. Defaults to the parent of an output "
     "directory named reports; otherwise the output directory.",
 )
+@click.option(
+    "--preserve-previous",
+    is_flag=True,
+    default=False,
+    help="Carry forward previously published versioned reports without publishing a new "
+    "version. Requires --previous-site or --previous-dir.",
+)
 def versioned_command(
     version: str | None,
     output: Path,
@@ -241,6 +248,7 @@ def versioned_command(
     site_dir: Path | None,
     compress_above_bytes: int,
     compress_trial_data: bool,
+    preserve_previous: bool,
 ) -> None:
     """Publish one version beside earlier versions, keeping the newest --keep versions.
 
@@ -254,7 +262,32 @@ def versioned_command(
         compress = True
 
     try:
-        if github_repository is not None or github_workflow is not None:
+        if preserve_previous:
+            if github_repository is not None or github_workflow is not None:
+                raise VersionedReportError(
+                    "--preserve-previous cannot be combined with "
+                    "--github-repository or --github-workflow."
+                )
+            if rolling_viewer is not None:
+                raise VersionedReportError("--rolling-viewer applies only to workflow mode.")
+            result = build_versioned(
+                version="" if version is None else version,
+                output=output,
+                results_dir=results_dir,
+                viewer_dir=viewer_dir,
+                keep=keep,
+                previous_site=previous_site,
+                previous_dir=previous_dir,
+                compress=compress,
+                compress_rolling=compress_rolling,
+                protect=list(protect),
+                max_site_size_mb=max_site_size_mb,
+                site_dir=site_dir,
+                compress_above_bytes=compress_above_bytes,
+                compress_trial_data=compress_trial_data,
+                preserve_previous=True,
+            )
+        elif github_repository is not None or github_workflow is not None:
             if not github_repository or not github_workflow:
                 raise VersionedReportError(
                     "Provide both --github-repository and --github-workflow."
@@ -310,7 +343,7 @@ def versioned_command(
             )
     except (VersionedReportError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
-    click.echo("Retained versions: " + ", ".join(result["retained"]))
+    click.echo("Retained versions: " + (", ".join(result["retained"]) or "none"))
     if result["pruned"]:
         click.echo("Pruned versions: " + ", ".join(result["pruned"]))
     for item in result.get("pruned_for_size", []):

@@ -461,3 +461,128 @@ def test_digest_check_still_fails_after_retry(pages, tmp_path, monkeypatch):
     assert "failed its digest check" in result.output
     assert not output.exists()
     assert len(delays) == 1
+
+
+def test_preserve_previous_carries_forward_and_prunes(pages, tmp_path):
+    ok(pages.deploy("1.0.0", "--keep", "3"))
+    ok(pages.deploy("1.1.0", "--keep", "3"))
+    ok(pages.deploy("1.2.0", "--keep", "3"))
+    v11 = (pages.published / "project/reports/1.1.0/index.json").read_bytes()
+    v12 = (pages.published / "project/reports/1.2.0/index.json").read_bytes()
+
+    site = tmp_path / "preview-site"
+    site.mkdir()
+    (site / "404.html").write_text("<html><body><h1>Manual not found</h1></body></html>")
+    pages.requests.clear()
+    result = CliRunner().invoke(
+        report,
+        [
+            "versioned",
+            "--preserve-previous",
+            "--output",
+            str(site / "reports"),
+            "--previous-site",
+            pages.url,
+            "--keep",
+            "2",
+        ],
+    )
+    ok(result)
+    assert "Retained versions: 1.2.0, 1.1.0" in result.output
+    assert "Pruned versions: 1.0.0" in result.output
+    assert not any("/1.0.0/" in request for request in pages.requests)
+    assert (site / "reports/1.1.0/index.json").read_bytes() == v11
+    assert (site / "reports/1.2.0/index.json").read_bytes() == v12
+    assert not (site / "reports/1.0.0").exists()
+    catalog = json.loads((site / "reports/index.json").read_text())
+    assert set(catalog["versions"]) == {"1.1.0", "1.2.0"}
+    assert "livingproof-versioned-reports-404:begin" in (site / "404.html").read_text()
+    assert "Manual not found" in (site / "404.html").read_text()
+
+
+def test_preserve_previous_empty_site_succeeds(pages, tmp_path):
+    site = tmp_path / "empty-site"
+    site.mkdir()
+    result = CliRunner().invoke(
+        report,
+        [
+            "versioned",
+            "--preserve-previous",
+            "--output",
+            str(site / "reports"),
+            "--previous-site",
+            pages.url,
+        ],
+    )
+    ok(result)
+    assert "Retained versions: none" in result.output
+    catalog = json.loads((site / "reports/index.json").read_text())
+    assert catalog == {"format": versioned.FORMAT, "keep": 10, "versions": {}}
+    assert "No report versions have been published." in (site / "reports/index.html").read_text()
+    assert (site / "404.html").is_file()
+
+
+def test_preserve_previous_rejects_unversioned_and_missing_files(pages, tmp_path):
+    legacy = pages.published / "project/reports"
+    legacy.mkdir()
+    (legacy / "index.json").write_text(json.dumps({"runs": []}))
+    output = tmp_path / "legacy-out"
+    result = CliRunner().invoke(
+        report,
+        [
+            "versioned",
+            "--preserve-previous",
+            "--output",
+            str(output),
+            "--previous-site",
+            pages.url,
+        ],
+    )
+    assert result.exit_code != 0
+    assert "not a versioned report catalog" in result.output
+    assert not output.exists()
+
+    shutil.rmtree(legacy)
+    ok(pages.deploy("1.0.0"))
+    (pages.published / "project/reports/1.0.0/index.html").unlink()
+    missing_out = tmp_path / "missing-out"
+    result = CliRunner().invoke(
+        report,
+        [
+            "versioned",
+            "--preserve-previous",
+            "--output",
+            str(missing_out),
+            "--previous-dir",
+            str(pages.published / "project/reports"),
+        ],
+    )
+    assert result.exit_code != 0
+    assert "Previously published report file is missing" in result.output
+    assert not missing_out.exists()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [],
+        ["--previous-dir", "{prev}", "--version", "1.0.0"],
+        ["--previous-dir", "{prev}", "--results-dir", "{prev}"],
+        ["--previous-dir", "{prev}", "--viewer-dir", "{prev}"],
+        ["--previous-dir", "{prev}", "--compress"],
+        ["--previous-dir", "{prev}", "--compress-trial-data"],
+        ["--previous-dir", "{prev}", "--github-repository", "owner/repo"],
+        ["--previous-dir", "{prev}", "--github-workflow", "verify.yml"],
+        ["--previous-dir", "{prev}", "--rolling-viewer", "{prev}"],
+    ],
+)
+def test_preserve_previous_rejects_conflicting_flags(tmp_path, extra):
+    prev = tmp_path / "prev"
+    prev.mkdir()
+    output = tmp_path / "out"
+    args = [arg.format(prev=prev) for arg in extra]
+    result = CliRunner().invoke(
+        report, ["versioned", "--preserve-previous", "--output", str(output), *args]
+    )
+    assert result.exit_code != 0
+    assert not output.exists()

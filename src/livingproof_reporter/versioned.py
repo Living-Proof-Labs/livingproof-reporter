@@ -439,8 +439,8 @@ def _remove_staged(path: Path) -> None:
 
 def build_versioned(
     *,
-    version: str,
     output: Path,
+    version: str = "",
     results_dir: Path | None = None,
     viewer_dir: Path | None = None,
     keep: int = DEFAULT_KEEP,
@@ -455,8 +455,13 @@ def build_versioned(
     site_dir: Path | None = None,
     compress_above_bytes: int = 1_000_000,
     compress_trial_data: bool = False,
+    preserve_previous: bool = False,
 ) -> dict[str, Any]:
     """Write OUTPUT/<version>/ and carry forward the newest earlier versions.
+
+    When preserve_previous is True, carry forward previously published versions
+    and regenerate index.html, index.json, and 404.html without publishing a
+    new version.
 
     The output contains only versioned reports, so a caller's rolling viewer is
     left unchanged. Pruned versions are not downloaded.
@@ -482,7 +487,23 @@ def build_versioned(
         site_root = output.parent
     else:
         site_root = None
-    if prepared is None and (results_dir is None) == (viewer_dir is None):
+    if preserve_previous:
+        if version:
+            raise VersionedReportError("--preserve-previous cannot be combined with --version.")
+        if prepared is not None or results_dir is not None or viewer_dir is not None:
+            raise VersionedReportError(
+                "--preserve-previous cannot be combined with --results-dir, "
+                "--viewer-dir, or workflow mode."
+            )
+        if compress or compress_trial_data or compress_rolling is not None:
+            raise VersionedReportError(
+                "--preserve-previous cannot be combined with compression options."
+            )
+        if not previous_site and not previous_dir:
+            raise VersionedReportError(
+                "--preserve-previous requires --previous-site or --previous-dir."
+            )
+    elif prepared is None and (results_dir is None) == (viewer_dir is None):
         raise VersionedReportError("Provide exactly one of --results-dir or --viewer-dir.")
     if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
         raise VersionedReportError("--keep must be a positive integer, for example 10.")
@@ -495,7 +516,9 @@ def build_versioned(
             f"Output {output} already exists and is not empty. Write versioned reports to a new directory."
         )
     nested = False
-    if prepared is None:
+    if preserve_previous:
+        pass
+    elif prepared is None:
         source = Path(results_dir if results_dir is not None else viewer_dir)  # type: ignore[arg-type]
         nested = (
             viewer_dir is not None
@@ -551,7 +574,12 @@ def build_versioned(
         previous = _Previous(str(previous_dir), local_directory=True)
     existing = _catalog(previous)
 
-    new_names = set(prepared) if prepared is not None else {version}
+    if preserve_previous:
+        new_names: set[str] = set()
+    elif prepared is not None:
+        new_names = set(prepared)
+    else:
+        new_names = {version}
     candidates = set(existing) | new_names
     if workflow_state is None and previous is not None:
         raw_catalog = previous.read("index.json")
