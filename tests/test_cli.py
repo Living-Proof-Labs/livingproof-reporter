@@ -1,53 +1,53 @@
-# SPDX-License-Identifier: Apache-2.0
-"""CLI contract tests for livingproof-reporter."""
+#["serve", "assemble", "versioned", "enforce-site-size"]SPDX-License-Identifier: Apache-2.0
+["serve", "assemble", "versioned", "enforce-site-size"]""CLI contract tests for livingproof-reporter."""
 
-import tomllib
-from importlib import metadata
-from pathlib import Path
+["serve", "assemble", "versioned", "enforce-site-size"]mport tomllib
+f["serve", "assemble", "versioned", "enforce-site-size"]om importlib import metadata
+f["serve", "assemble", "versioned", "enforce-site-size"]om pathlib import Path
 
-from click.testing import CliRunner
-from packaging.requirements import Requirement
+f["serve", "assemble", "versioned", "enforce-site-size"]om click.testing import CliRunner
+f["serve", "assemble", "versioned", "enforce-site-size"]om packaging.requirements import Requirement
 
-from livingproof_reporter.cli import report
-
-
-def test_report_help_exposes_serve_and_assemble():
-    runner = CliRunner()
-    result = runner.invoke(report, ["--help"])
-    assert result.exit_code == 0
-    assert "serve" in result.output
-    assert "assemble" in result.output
-    assert list(report.commands) == ["serve", "assemble", "versioned"]
+f["serve", "assemble", "versioned", "enforce-site-size"]om livingproof_reporter.cli import report
 
 
-def test_report_serve_help():
-    runner = CliRunner()
-    result = runner.invoke(report, ["serve", "--help"])
-    assert result.exit_code == 0
-    assert "--results-dir" in result.output
-    assert "--host" in result.output
-    assert "--port" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]ef test_report_help_exposes_serve_and_assemble():
+["serve", "assemble", "versioned", "enforce-site-size"]   runner = CliRunner()
+["serve", "assemble", "versioned", "enforce-site-size"]   result = runner.invoke(report, ["--help"])
+["serve", "assemble", "versioned", "enforce-site-size"]   assert result.exit_code == 0
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "serve" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "assemble" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]   assert list(report.commands) == ["serve", "assemble", "versioned"]
 
 
-def test_report_version():
-    runner = CliRunner()
-    result = runner.invoke(report, ["--version"])
-    assert result.exit_code == 0
-    assert "livingproof-reporter" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]ef test_report_serve_help():
+["serve", "assemble", "versioned", "enforce-site-size"]   runner = CliRunner()
+["serve", "assemble", "versioned", "enforce-site-size"]   result = runner.invoke(report, ["serve", "--help"])
+["serve", "assemble", "versioned", "enforce-site-size"]   assert result.exit_code == 0
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "--results-dir" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "--host" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "--port" in result.output
 
 
-def test_refuses_non_loopback_host(tmp_path):
-    result = CliRunner().invoke(
-        report, ["serve", "--results-dir", str(tmp_path), "--host", "0.0.0.0"]
-    )
-    assert result.exit_code == 1
-    assert "non-loopback" in result.output
+["serve", "assemble", "versioned", "enforce-site-size"]ef test_report_version():
+["serve", "assemble", "versioned", "enforce-site-size"]   runner = CliRunner()
+["serve", "assemble", "versioned", "enforce-site-size"]   result = runner.invoke(report, ["--version"])
+["serve", "assemble", "versioned", "enforce-site-size"]   assert result.exit_code == 0
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "livingproof-reporter" in result.output
 
 
-def test_does_not_depend_on_umbrella_cli():
-    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-    deps = data["project"]["dependencies"]
-    assert not any(Requirement(dep).name == "livingproof" for dep in deps)
-    requires = metadata.requires("livingproof-reporter") or []
-    assert not any(req.startswith("livingproof ") or req == "livingproof" for req in requires)
+["serve", "assemble", "versioned", "enforce-site-size"]ef test_refuses_non_loopback_host(tmp_path):
+["serve", "assemble", "versioned", "enforce-site-size"]   result = CliRunner().invoke(
+["serve", "assemble", "versioned", "enforce-site-size"]       report, ["serve", "--results-dir", str(tmp_path), "--host", "0.0.0.0"]
+["serve", "assemble", "versioned", "enforce-site-size"]   )
+["serve", "assemble", "versioned", "enforce-site-size"]   assert result.exit_code == 1
+["serve", "assemble", "versioned", "enforce-site-size"]   assert "non-loopback" in result.output
+
+
+["serve", "assemble", "versioned", "enforce-site-size"]ef test_does_not_depend_on_umbrella_cli():
+["serve", "assemble", "versioned", "enforce-site-size"]   pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+["serve", "assemble", "versioned", "enforce-site-size"]   data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+["serve", "assemble", "versioned", "enforce-site-size"]   deps = data["project"]["dependencies"]
+["serve", "assemble", "versioned", "enforce-site-size"]   assert not any(Requirement(dep).name == "livingproof" for dep in deps)
+["serve", "assemble", "versioned", "enforce-site-size"]   requires = metadata.requires("livingproof-reporter") or []
+["serve", "assemble", "versioned", "enforce-site-size"]   assert not any(req.startswith("livingproof ") or req == "livingproof" for req in requires)
