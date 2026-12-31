@@ -212,7 +212,7 @@ def protected_versions(values: Collection[str]) -> set[str]:
 
 
 def retain_versions(candidates: Collection[str], keep: int, protect: Collection[str]) -> list[str]:
-    """Keep protected versions plus the newest keep unprotected versions."""
+    """Keep protected versions plus at most keep newest unprotected versions."""
     ordered = sorted(set(candidates), key=_version_key, reverse=True)
     unprotected = [name for name in ordered if name not in protect]
     kept = set(unprotected[:keep]) | (set(ordered) & set(protect))
@@ -241,6 +241,78 @@ def _tree_size(root: Path, exclude: set[Path] | None = None) -> int:
             if (base / name).is_symlink():
                 total += (base / name).lstat().st_size
     return total
+
+
+def _write_version_pages(
+    staged: Path,
+    retained: list[str],
+    versions: dict[str, Any],
+    keep: int,
+    protected: set[str],
+    workflow_state: dict[str, Any] | None,
+    pruned_for_size: list[dict[str, Any]],
+) -> None:
+    catalog: dict[str, Any] = {"format": FORMAT, "keep": keep, "versions": versions}
+    if protected:
+        catalog["protected"] = sorted(protected & set(retained), key=_version_key, reverse=True)
+    if pruned_for_size:
+        catalog["pruned_for_size"] = pruned_for_size
+    if workflow_state:
+        catalog.update(workflow_state)
+    _write_catalog(staged, catalog)
+
+    stylesheet = ""
+    for name in retained:
+        if (staged / name / "style.css").is_file():
+            href = html.escape(_encode(name), quote=True)
+            stylesheet = f'<link rel="stylesheet" href="{href}/style.css">'
+            break
+    rows = []
+    for name in retained:
+        href = html.escape(_encode(name), quote=True)
+        label = html.escape(name)
+        status = []
+        if name == retained[0]:
+            status.append("Latest")
+        if name in protected:
+            status.append("Protected")
+        info = versions.get(name) or {}
+        count = info.get("count")
+        runs = str(count) if isinstance(count, int) else "—"
+        rows.append(
+            f'<tr><th scope="row"><a href="{href}/index.html">{label}</a></th>'
+            f"<td>{runs}</td><td>{html.escape(', '.join(status)) or '—'}</td></tr>"
+        )
+    if rows:
+        content = (
+            '<table class="meta-table"><thead><tr><th scope="col">Version</th>'
+            '<th scope="col">Runs</th><th scope="col">Status</th></tr></thead>'
+            f"<tbody>{''.join(rows)}</tbody></table>"
+        )
+    else:
+        content = "<p>No report versions have been published.</p>"
+    (staged / "index.html").write_text(
+        '<!doctype html>\n<html lang="en" class="lp-font"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>Reports by version</title>{stylesheet}"
+        "<style>.report{margin-block:1.5rem 2rem}"
+        ".version-list h2{margin-top:0}.version-list a{font-weight:600}"
+        ".version-list th,.version-list td{text-align:left}</style>"
+        '</head><body><header class="page-header"><div class="page-header-inner">'
+        '<div class="page-header-top"><p class="eyebrow">Living Proof Labs</p></div>'
+        "<h1>Reports by version</h1>"
+        '<p class="subtitle">Open the published report for a specific version.</p>'
+        '</div></header><main class="report"><section class="card version-list">'
+        f"<h2>Published versions</h2>{content}</section></main></body></html>\n",
+        encoding="utf-8",
+    )
+
+
+def _remove_staged(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        for directory, _, _ in os.walk(path):
+            os.chmod(directory, 0o755)
+        shutil.rmtree(path)
 
 
 def build_versioned(
@@ -453,26 +525,16 @@ def build_versioned(
                 _restore(previous, name, target)
                 versions[name] = existing[name]
 
-        catalog: dict[str, Any] = {"format": FORMAT, "keep": keep, "versions": versions}
-        if protected:
-            catalog["protected"] = sorted(protected & set(retained), key=_version_key, reverse=True)
-        if workflow_state:
-            catalog.update(workflow_state)
-        _write_catalog(staged, catalog)
-        links = "".join(
-            f'<li><a href="{html.escape(_encode(name), quote=True)}/index.html">'
-            f"{html.escape(name)}</a></li>"
-            for name in retained
-        )
-        (staged / "index.html").write_text(
-            '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            "<title>Reports by version</title></head><body>"
-            f"<h1>Reports by version</h1><ul>{links}</ul></body></html>\n",
-            encoding="utf-8",
-        )
+        pruned_for_size: list[dict[str, Any]] = []
 
-        def check_size(changes: dict[Path, int] | None = None) -> None:
+        def write_pages() -> None:
+            _write_version_pages(
+                staged, retained, versions, keep, protected, workflow_state, pruned_for_size
+            )
+
+        write_pages()
+
+        def measure_size(changes: dict[Path, int] | None = None) -> tuple[int, Path]:
             size = _tree_size(staged)
             measured = output
             if site_root is not None:
@@ -493,13 +555,75 @@ def build_versioned(
                         if path.is_relative_to(site_root.resolve()) and not path.exists():
                             size += length
                 measured = site_root
+            return size, measured
+
+        def check_size(changes: dict[Path, int] | None = None) -> None:
+            size, measured = measure_size(changes)
             limit = int(max_site_size_mb * BYTES_PER_MB)
+            if size > limit and retained:
+                newest = max(retained, key=_version_key)
+                required = set(protected) | {newest}
+                optional = [name for name in retained if name not in required]
+                if optional:
+                    initial = list(retained)
+                    # Remove optional versions to staging, then retain the longest
+                    # contiguous sequence of newest versions that fits.
+                    parked = Path(tmp) / "parked"
+                    parked.mkdir()
+
+                    def select(chosen: list[str]) -> None:
+                        chosen_set = set(chosen)
+                        for name in initial:
+                            source = staged / name
+                            target = parked / name
+                            if name in chosen_set and target.exists():
+                                target.rename(source)
+                            elif name not in chosen_set and source.exists():
+                                source.rename(target)
+                        retained[:] = chosen
+                        for name in initial:
+                            if name in chosen_set:
+                                versions[name] = original_versions[name]
+                            else:
+                                versions.pop(name, None)
+                        excluded = [name for name in initial if name not in chosen_set]
+                        pruned_for_size[:] = [
+                            {"version": name, "size_bytes": original_sizes[name]}
+                            for name in excluded
+                        ]
+                        write_pages()
+
+                    original_versions = dict(versions)
+                    original_sizes = {name: _tree_size(staged / name) for name in optional}
+                    chosen = [name for name in initial if name in required]
+                    select(chosen)
+                    if measure_size(changes)[0] <= limit:
+                        for name in optional:
+                            attempt = [item for item in initial if item in set(chosen) | {name}]
+                            select(attempt)
+                            if measure_size(changes)[0] > limit:
+                                select(chosen)
+                                break
+                            chosen = attempt
+                    for name in initial:
+                        if name not in retained:
+                            _remove_staged(parked / name)
+            size, measured = measure_size(changes)
             if size > limit:
+                required_text = ", ".join(retained) if retained else "none"
                 raise VersionedReportError(
                     f"The assembled site {measured} would be {size / BYTES_PER_MB:.2f} MB "
                     f"({size} bytes), exceeding the limit of {max_site_size_mb:g} MB "
                     f"({limit} bytes) set by --max-site-size-mb. Nothing was published. "
-                    "Reduce --keep, review protected versions, or compress evidence."
+                    f"The protected versions and newest version ({required_text}), together "
+                    "with the rest of the site, must fit within the limit. "
+                    "Review protected versions or compress evidence."
+                )
+            for item in pruned_for_size:
+                print(
+                    f"Pruned version {item['version']} ({item['size_bytes']} bytes) to keep "
+                    f"the assembled site within --max-site-size-mb {max_site_size_mb:g} MB.",
+                    file=sys.stderr,
                 )
 
         if compress_rolling is not None:
@@ -516,4 +640,5 @@ def build_versioned(
         if output.exists():
             output.rmdir()
         staged.rename(output)
-    return {"retained": retained, "pruned": pruned}
+    pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
+    return {"retained": retained, "pruned": pruned, "pruned_for_size": pruned_for_size}
