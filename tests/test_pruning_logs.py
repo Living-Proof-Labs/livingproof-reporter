@@ -238,29 +238,95 @@ def test_overlay_guard_compresses_before_pruning(tmp_path):
     assert total(site) <= limit
 
 
-def test_overlay_guard_compressed_reports_keep_valid_file_lists(tmp_path):
-    site = history(tmp_path)
-    version = site / "reports/1.0.0"
+def add_trial(version: Path, count: int = 100000) -> None:
     trial = version / "runs/run-1/trial"
     trial.mkdir(parents=True)
-    (trial / "trial.json").write_text(json.dumps({"values": ["observation"] * 100000}))
+    (trial / "trial.json").write_text(json.dumps({"values": ["observation"] * count}))
     (version / "runs/run-1/run.json").write_text(
         json.dumps({"artifacts": [{"role": "trial", "path": "trial/trial.json"}]})
     )
-    limit = total(site) - 500_000
-    result = guard(site, limit, "--compress-trial-data")
-    assert result.exit_code == 0, result.output + repr(result.exception)
-    files = json.loads((version / "files.json").read_text())["files"]
-    assert files == {
+    files = {
         p.relative_to(version).as_posix(): sha256(p.read_bytes()).hexdigest()
         for p in version.rglob("*")
         if p.is_file() and p != version / "files.json"
     }
+    (version / "files.json").write_text(
+        json.dumps({"files": files}, separators=(",", ":"), sort_keys=True)
+    )
+
+
+@pytest.mark.parametrize("outcome", ["pruned", "fits", "fails"])
+def test_overlay_guard_preserves_historical_report_inventories(tmp_path, outcome):
+    previous = history(tmp_path)
+    site, result = publish(tmp_path, previous, 3, "", "--protect", "1.0.0")
+    assert result.exit_code == 0, result.output
+    for name in ("1.0.0", "1.1.0"):
+        add_trial(site / "reports" / name)
+    overlay = make_viewer(site / "scenarios/dispatch")
+    if outcome == "fits":
+        add_trial(overlay, 200000)
+    before = {name: snapshot(site / "reports" / name) for name in ("1.0.0", "1.1.0", "1.2.0")}
+    site_before = snapshot(site)
+    if outcome == "pruned":
+        limit = total(site) - total(site / "reports/1.1.0") + 1000
+    elif outcome == "fits":
+        limit = total(site) - 500_000
+    else:
+        limit = total(site / "reports/1.0.0") - 1000
+    result = guard(site, limit, "--compress-trial-data")
+    if outcome == "fails":
+        assert result.exit_code != 0
+        assert "Nothing was published" in result.output
+        assert snapshot(site) == site_before
+        return
+    assert result.exit_code == 0, result.output + repr(result.exception)
     catalog = json.loads((site / "reports/index.json").read_text())
-    assert catalog["versions"]["1.0.0"]["size_bytes"] == total(version)
+    assert catalog["protected"] == ["1.0.0"]
+    expected = {"1.0.0", "1.2.0"} if outcome == "pruned" else set(before)
+    assert set(catalog["versions"]) == expected
+    for name in expected:
+        assert snapshot(site / "reports" / name) == before[name]
+    if outcome == "pruned":
+        line = line_for(result.stderr, "1.1.0")
+        assert "overlay size guard" in line
+    else:
+        assert (overlay / "runs/run-1/trial/trial.json.report-gz").is_file()
+    assert total(site) <= limit
 
 
-def test_workflow_version_excluded_before_publishing_is_logged(tmp_path, monkeypatch):
+@pytest.mark.parametrize("missing", ["data.bin", "files.json"])
+def test_unmeasurable_excluded_legacy_version_does_not_block_publish(
+    tmp_path, monkeypatch, missing
+):
+    previous = history(tmp_path, legacy=True)
+    (previous / "reports/1.0.0" / missing).unlink()
+    retained = snapshot(previous / "reports/1.2.0")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    site, result = publish(tmp_path, previous, 3, "1.3.0", "--keep", "2")
+    assert result.exit_code == 0, result.output + repr(result.exception)
+    assert set(json.loads((site / "reports/index.json").read_text())["versions"]) == {
+        "1.2.0",
+        "1.3.0",
+    }
+    assert snapshot(site / "reports/1.2.0") == retained
+    line = line_for(result.stderr, "1.0.0")
+    assert "--keep 2" in line
+    assert "size unknown" in line
+    assert missing in line
+    assert line in summary.read_text()
+
+
+def test_missing_retained_legacy_file_still_blocks_publish(tmp_path):
+    previous = history(tmp_path, legacy=True)
+    (previous / "reports/1.2.0/data.bin").unlink()
+    site, result = publish(tmp_path, previous, 3, "1.3.0", "--keep", "2")
+    assert result.exit_code != 0
+    assert not (site / "reports").exists()
+
+
+@pytest.mark.parametrize("metadata", [True, False])
+def test_workflow_version_excluded_before_publishing_is_logged(tmp_path, monkeypatch, metadata):
     gh = FakeGitHub(tmp_path)
     monkeypatch.setattr(workflows, "GitHub", lambda repository, token: gh)
     gh.add_run(10, "1.0.0", cases=1)
@@ -288,13 +354,28 @@ def test_workflow_version_excluded_before_publishing_is_logged(tmp_path, monkeyp
     second = gh.site("second", gh.results[20])
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    excluded = {int(a["id"]) for a in gh.artifacts[30]}
+    if metadata:
+        for a in gh.artifacts[30]:
+            a["size_in_bytes"] = len(gh.archives[int(a["id"])])
+    original_download = gh.download
+
+    def download(artifact_id):
+        assert artifact_id not in excluded, "Downloaded an excluded workflow archive"
+        return original_download(artifact_id)
+
+    monkeypatch.setattr(gh, "download", download)
     result = run(second, first, keep=1)
     assert result.exit_code == 0, result.output + repr(result.exception)
     old = line_for(result.stderr, "1.0.0")
     assert f"{total(first / 'reports/1.0.0')} bytes" in old
     line = line_for(result.stderr, "2.0.0")
-    size = total(gh.results[30][0])
     assert "--keep 1" in line
-    assert f"{size} bytes" in line
+    if metadata:
+        size = sum(len(gh.archives[i]) for i in excluded)
+        assert f"{size} bytes" in line
+        assert "compressed archive size" in line
+    else:
+        assert "size unknown" in line
     assert line in summary.read_text()
     assert "2.0.0" in result.stdout

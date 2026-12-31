@@ -356,27 +356,19 @@ def build_workflow_versioned(
             )
 
         prepared: dict[str, tuple[Path, dict[str, Any]]] = {}
-        skipped: dict[str, int] = {}
+        skipped: dict[str, int | None] = {}
         for version, (run, artifacts) in selected.items():
             if version not in retained:
                 if version not in existing:
-                    # This workflow version was never published. Report the size of
-                    # the saved results that are being left out.
-                    size = 0
-                    for artifact in artifacts:
-                        data = gh.download(int(artifact["id"]))
-                        try:
-                            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                                size += sum(
-                                    info.file_size
-                                    for info in archive.infolist()
-                                    if not info.is_dir()
-                                )
-                        except zipfile.BadZipFile as exc:
-                            raise VersionedReportError(
-                                f"Could not measure pruned workflow version {version}: "
-                                "invalid results archive."
-                            ) from exc
+                    # Use already available API metadata; do not download excluded
+                    # workflow results merely to report their size.
+                    sizes = [artifact.get("size_in_bytes") for artifact in artifacts]
+                    size: int | None = None
+                    if all(
+                        isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                        for value in sizes
+                    ):
+                        size = sum(sizes)
                     skipped[version] = size
                 continue
             run_number = int(run["id"])
@@ -478,11 +470,23 @@ def build_workflow_versioned(
         )
         for version in sorted(skipped, key=_version_key, reverse=True):
             size = skipped[version]
+            if size is None:
+                described = "size unknown"
+                explanation = (
+                    "size is unknown because the artifact metadata has no size; "
+                    "saved workflow results were not downloaded or published; "
+                )
+            else:
+                described = _format_size(size)
+                explanation = (
+                    "size is the compressed archive size of saved workflow results, "
+                    "which were not downloaded or published; "
+                )
             message = (
-                f"Pruned version {version} ({_format_size(size)}): reason: --keep {keep} "
+                f"Pruned version {version} ({described}): reason: --keep {keep} "
                 f"retains only the newest {keep} unprotected versions; "
-                "size is the uncompressed saved workflow results, which were not published; "
-                f"published reports: {_format_size(_tree_size(Path(output)))}."
+                + explanation
+                + f"published reports: {_format_size(_tree_size(Path(output)))}."
             )
             print(message, file=sys.stderr)
             result["pruned"] = sorted(

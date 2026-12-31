@@ -8,7 +8,6 @@ import os
 import shutil
 import sys
 import tempfile
-from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -18,7 +17,6 @@ from .versioned import (
     DEFAULT_MAX_SITE_SIZE_MB,
     FORMAT,
     VersionedReportError,
-    _files,
     _format_size,
     _remove_staged,
     _tree_size,
@@ -150,8 +148,8 @@ def enforce_combined_size(
                         if preview.is_dir() and not preview.is_symlink():
                             for overlay in overlays:
                                 candidates += _overlay_viewers(preview / overlay)
-                # Preserve carried-forward reports unless compressing overlays is insufficient.
-                candidates += [reports / name for name in reversed(initial)]
+                # Only overlays are compressed here. Published versions, including
+                # protected ones, must remain byte-for-byte unchanged if retained.
                 for number, viewer in enumerate(candidates):
                     if _tree_size(site) <= limit:
                         break
@@ -167,19 +165,6 @@ def enforce_combined_size(
                     backups.append((viewer, backup))
                     old = _tree_size(viewer)
                     compress_viewer(viewer, compress_trial_data=True)
-                    if viewer.parent == reports and viewer.name in versions:
-                        manifest = {
-                            p.relative_to(viewer).as_posix(): sha256(p.read_bytes()).hexdigest()
-                            for p in _files(viewer)
-                            if p != viewer / "files.json"
-                        }
-                        (viewer / "files.json").write_text(
-                            json.dumps({"files": manifest}, separators=(",", ":"), sort_keys=True)
-                            + "\n",
-                            encoding="utf-8",
-                        )
-                        if isinstance(versions[viewer.name], dict):
-                            versions[viewer.name]["size_bytes"] = _tree_size(viewer)
                     new = _tree_size(viewer)
                     compression_logs.append(
                         f"Compressed {viewer.relative_to(site).as_posix()}/ for the overlay "

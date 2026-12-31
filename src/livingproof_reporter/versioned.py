@@ -663,7 +663,18 @@ def build_versioned(
             pruned_size = recorded
         else:
             assert previous is not None
-            pruned_size = previous.version_size(name)
+            try:
+                pruned_size = previous.version_size(name)
+            except (VersionedReportError, OSError) as exc:
+                pruned_size = None
+                keep_pruned.append(
+                    {
+                        "version": name,
+                        "size_bytes": None,
+                        "unknown_size_reason": str(exc),
+                    }
+                )
+                continue
         keep_pruned.append({"version": name, "size_bytes": pruned_size})
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -886,12 +897,18 @@ def build_versioned(
     limit = int(max_site_size_mb * BYTES_PER_MB)
     details: list[dict[str, Any]] = []
     for item in keep_pruned:
+        if item["size_bytes"] is None:
+            reason = " ".join(item["unknown_size_reason"].split())
+            described = f"size unknown: {reason}"
+        else:
+            described = _format_size(item["size_bytes"])
         details.append(
             {
-                **item,
+                "version": item["version"],
+                "size_bytes": item["size_bytes"],
                 "reason": "keep",
                 "message": (
-                    f"Pruned version {item['version']} ({_format_size(item['size_bytes'])}): "
+                    f"Pruned version {item['version']} ({described}): "
                     f"reason: --keep {keep} retains only the newest {keep} unprotected "
                     f"versions; site with restored versions: {_format_size(size_before)}; "
                     f"published site: {_format_size(final_size)}."
