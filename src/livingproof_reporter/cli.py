@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Thin Click CLI for the livingproof report plugin."""
 
+import os
 from pathlib import Path
 
 import click
@@ -144,7 +145,7 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     type=click.IntRange(min=1),
     default=10,
     show_default=True,
-    help="Number of newest versions to retain. Older versions are pruned.",
+    help="Maximum number of newest versions to retain. The site size limit may retain fewer.",
 )
 @click.option(
     "--previous-site",
@@ -312,3 +313,35 @@ def versioned_command(
     click.echo("Retained versions: " + ", ".join(result["retained"]))
     if result["pruned"]:
         click.echo("Pruned versions: " + ", ".join(result["pruned"]))
+    for item in result.get("pruned_for_size", []):
+        click.echo(
+            f"Pruned for size: {item['version']} ({item['size_bytes'] / 1_000_000:.2f} MB, "
+            f"{item['size_bytes']} bytes)"
+        )
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        lines = [
+            "### Versioned report publishing",
+            "",
+            "Retained versions: " + (", ".join(result["retained"]) or "none"),
+            "",
+        ]
+        sized = result.get("pruned_for_size", [])
+        if sized:
+            lines += [
+                f"Pruned to fit within the {max_site_size_mb:g} MB site limit:",
+                "",
+                *[
+                    f"- {item['version']}: {item['size_bytes'] / 1_000_000:.2f} MB"
+                    for item in sized
+                ],
+                "",
+            ]
+        else:
+            lines += ["Pruned for size: none", ""]
+        size_names = {item["version"] for item in sized}
+        other = [name for name in result["pruned"] if name not in size_names]
+        if other:
+            lines += ["Pruned by --keep: " + ", ".join(other), ""]
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")

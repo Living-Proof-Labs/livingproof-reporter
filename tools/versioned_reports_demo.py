@@ -107,6 +107,7 @@ def build(output: Path) -> None:
             keep: int,
             protect: list[str],
             compress_trial_data: bool = False,
+            budget: float | None = None,
         ) -> None:
             case = output / name
             case.mkdir()
@@ -143,6 +144,8 @@ def build(output: Path) -> None:
                 ]
                 if compress_trial_data:
                     args.append("--compress-trial-data")
+                if budget is not None and step == count - 1:
+                    args += ["--max-site-size-mb", str(budget)]
                 if previous is not None:
                     args += ["--previous-dir", previous / "reports"]
                 for protected in protect:
@@ -196,6 +199,8 @@ def build(output: Path) -> None:
                     "case": name,
                     "published": [v for v, _ in VERSIONS[:count]],
                     "keep": keep,
+                    "size_budget_mb": budget,
+                    "pruned_for_size": catalog.get("pruned_for_size", []),
                     "compress_trial_data": compress_trial_data,
                     "protect": protect,
                     "retained": retained,
@@ -212,12 +217,25 @@ def build(output: Path) -> None:
         sequence("pruned", 4, 2, [])
         sequence("protected", 4, 2, ["1.0.0"])
         sequence("compressed-trials", 2, 10, [], compress_trial_data=True)
+        reference = output / "protected"
+        reference_size = sum(f.stat().st_size for f in reference.rglob("*") if f.is_file())
+        older_size = sum(
+            f.stat().st_size for f in (reference / "reports/1.2.0").rglob("*") if f.is_file()
+        )
+        sequence(
+            "size-budget",
+            4,
+            4,
+            ["1.0.0"],
+            budget=(reference_size - older_size // 2) / 1_000_000,
+        )
 
     expected = {
         "two-versions": ["1.0.0", "1.1.0"],
         "pruned": ["1.2.0", "1.3.0"],
         "protected": ["1.0.0", "1.2.0", "1.3.0"],
         "compressed-trials": ["1.0.0", "1.1.0"],
+        "size-budget": ["1.0.0", "1.3.0"],
     }
     assert {r["case"]: r["retained"] for r in records} == expected
     commit = subprocess.run(
@@ -231,6 +249,7 @@ def build(output: Path) -> None:
         "pruned": "Pruning with --keep 2",
         "protected": "Protecting an older version with --protect 1.0.0",
         "compressed-trials": "Optional compressed trial data with --compress-trial-data",
+        "size-budget": "Pruning older versions to fit the site size limit",
     }
     sections = []
     for record in records:
@@ -242,6 +261,8 @@ def build(output: Path) -> None:
         )
         if record["compress_trial_data"]:
             command += " --compress-trial-data"
+        if record["size_budget_mb"] is not None:
+            command += f" --max-site-size-mb {record['size_budget_mb']:g}"
         for protected in record["protect"]:
             command += f" --protect {protected}"
         rows = []
@@ -267,7 +288,9 @@ def build(output: Path) -> None:
                     f' · <a href="{base}/evidence-manifest.json">evidence-manifest.json</a></td></tr>'
                 )
             else:
-                rows.append(f"<tr><td>/reports/{version}/</td><td>Pruned</td><td>—</td></tr>")
+                sized = {item["version"] for item in record["pruned_for_size"]}
+                status = "Pruned for size" if version in sized else "Pruned"
+                rows.append(f"<tr><td>/reports/{version}/</td><td>{status}</td><td>—</td></tr>")
         sections.append(
             f'<section id="{name}"><h2>{titles[name]}</h2>'
             f"<pre><code>{html.escape(command)}</code></pre>"

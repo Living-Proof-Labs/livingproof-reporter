@@ -115,8 +115,10 @@ its earlier versions are copied without rerunning verification. Alternatively,
 `--previous-dir` reads a local directory of previously published versioned
 reports. Publishing the same version again replaces that version.
 
-The single retention setting is `--keep`, which defaults to **10**. Each
-publication retains the newest versions in version order and prunes older ones.
+The single retention setting is `--keep`, which defaults to **10**. It is the
+maximum number of unprotected versions to retain. Each publication starts with
+the newest versions in version order and prunes older ones; the site size limit
+can prune additional older versions.
 The command writes a separate reports directory and does not change the rolling
 viewer. If a retained earlier file cannot be restored, the command fails.
 
@@ -134,10 +136,22 @@ so do not rely on them to recover earlier published versions.
 check counts its parent directory, including the rolling viewer and other site
 files. Use `--site-dir` to name the site root explicitly. With another output
 name and no `--site-dir`, it checks the versioned reports directory. The check
-runs after compression. If the site exceeds the limit, including because of
-protected versions, the command fails with an error stating the actual size and
-the limit, does not write the versioned output, and leaves the rolling viewer
-unchanged. The calling deployment must stop when this command fails.
+runs after compression. If the site exceeds the limit, the command always
+keeps every protected version and the newest version. It then adds the remaining
+unprotected versions from newest to oldest while the whole site fits, and prunes
+the older versions that do not fit. Each version pruned this way is written to
+the log, listed in the command summary and in the GitHub Actions job summary,
+and recorded in `reports/index.json` under `pruned_for_size`. A pruned version
+is not carried into later publications.
+
+If the protected versions and the newest version alone exceed the limit, the
+command fails with an error stating the actual size and the limit, does not
+write the versioned output, and leaves the rolling viewer unchanged. The command
+never drops a protected version or raises the limit. The calling deployment must
+stop when this command fails.
+
+The page `reports/index.html` lists the retained versions, newest first, using
+the same stylesheet as the report viewer.
 
 Use a viewer's own subfolder as the output to place versioned reports beside a
 rolling viewer published at the site root: if the rolling viewer is `site/`,
