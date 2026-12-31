@@ -173,14 +173,11 @@ def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp
     (folder / "index.json").unlink()
     assert server_module._listed_run_ids(folder) == []
 
-    for bad in ("not json", "[]", '{"runs": null}', '{"runs": "oops"}'):
-        (folder / "index.json").write_text(bad, encoding="utf-8")
-        if bad == "not json":
-            with pytest.raises(ValueError):
-                server_module._listed_run_ids(folder)
-        else:
-            assert server_module._listed_run_ids(folder) == []
+    for bad in (b"not json", b"\xff\xfe", b"[]", b'{"runs": null}', b'{"runs": "oops"}'):
+        (folder / "index.json").write_bytes(bad)
+        assert server_module._listed_run_ids(folder) == []
 
+    (folder / "runs" / "stray-file").write_text("not a dir", encoding="utf-8")
     (folder / "index.json").write_text(
         json.dumps(
             {
@@ -188,6 +185,9 @@ def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp
                     "bad-entry",
                     {"id": 123},
                     {"id": "../outside"},
+                    {"id": "nested/id"},
+                    {"id": "back\\slash"},
+                    {"id": "stray-file"},
                     {"id": "missing-run"},
                     {"id": newer_id},
                     {"id": newer_id},
@@ -198,15 +198,47 @@ def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp
     )
     assert server_module._listed_run_ids(folder) == [newer_id]
 
-    # Symlinked index.json pointing outside results_dir is ignored.
+    # Symlinked run.json pointing at an unlisted run inside results_dir is ignored.
+    alias_id = "0193a8f0-0000-7000-8000-000000000021"
+    alias_dir = folder / "runs" / alias_id
+    alias_dir.mkdir()
+    (alias_dir / "run.json").symlink_to(folder / "runs" / GOLDEN_RUN_ID / "run.json")
+    # Symlinked run directory pointing at an unlisted run inside results_dir is ignored.
+    dir_alias_id = "0193a8f0-0000-7000-8000-000000000022"
+    (folder / "runs" / dir_alias_id).symlink_to(folder / "runs" / GOLDEN_RUN_ID)
+    (folder / "index.json").write_text(
+        json.dumps({"runs": [{"id": alias_id}, {"id": dir_alias_id}, {"id": newer_id}]}),
+        encoding="utf-8",
+    )
+    assert server_module._listed_run_ids(folder) == [newer_id]
+
+    # Symlinked index.json (outside or inside results_dir) is ignored.
     outside = tmp_path / "outside-index.json"
     outside.write_text(json.dumps({"runs": [{"id": GOLDEN_RUN_ID}]}), encoding="utf-8")
     (folder / "index.json").unlink()
     (folder / "index.json").symlink_to(outside)
     assert server_module._listed_run_ids(folder) == []
 
+    inside_index = folder / "other-index.json"
+    inside_index.write_text(json.dumps({"runs": [{"id": GOLDEN_RUN_ID}]}), encoding="utf-8")
+    (folder / "index.json").unlink()
+    (folder / "index.json").symlink_to(inside_index)
+    assert server_module._listed_run_ids(folder) == []
 
-def test_serve_skips_malformed_index_and_missing_listed_run_json(tmp_path, monkeypatch):
+    # Symlinked or missing runs/ returns [] without enumerating the symlink target.
+    (folder / "index.json").unlink()
+    (folder / "index.json").write_text(
+        json.dumps({"runs": [{"id": GOLDEN_RUN_ID}]}), encoding="utf-8"
+    )
+    real_runs = tmp_path / "moved-runs"
+    shutil.move(str(folder / "runs"), str(real_runs))
+    assert server_module._listed_run_ids(folder) == []
+
+    (folder / "runs").symlink_to(real_runs)
+    assert server_module._listed_run_ids(folder) == []
+
+
+def test_serve_skips_malformed_index_and_bad_listed_run_json(tmp_path, monkeypatch):
     _fake_lantern_view(tmp_path, monkeypatch)
     folder, newer_id = _capped_results_with_older_view(tmp_path)
     # Remove run.json from a listed run while keeping another valid listed run.
@@ -227,6 +259,26 @@ def test_serve_skips_malformed_index_and_missing_listed_run_json(tmp_path, monke
     finally:
         server.shutdown()
         server.server_close()
+
+    # Non-object run.json and non-list evaluators do not crash create_server().
+    for payload in ("[]", '{"evaluators": 123}'):
+        (folder / "runs" / newer_id / "run.json").write_text(payload, encoding="utf-8")
+        (folder / "index.json").write_text(
+            json.dumps({"runs": [{"id": newer_id}, {"id": GOLDEN_RUN_ID}]}),
+            encoding="utf-8",
+        )
+        shape_server = create_server(folder, host="127.0.0.1", port=0)
+        thread = threading.Thread(target=shape_server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = shape_server.server_address[1]
+            listing = json.loads(
+                urlopen(f"http://127.0.0.1:{port}/evaluators/views.json").read().decode("utf-8")
+            )
+            assert "example-lantern-check" in listing["views"]
+        finally:
+            shape_server.shutdown()
+            shape_server.server_close()
 
     # Corrupt index.json falls back cleanly to serving no views.
     (folder / "index.json").write_text("{corrupt", encoding="utf-8")

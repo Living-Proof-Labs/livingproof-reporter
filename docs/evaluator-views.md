@@ -75,8 +75,12 @@ and answers `evaluators/views.json` and `evaluators/<id>/view/*` from the
 installed packages, from memory. The results folder is not copied into and not
 read for those paths: a `views.json` or view files placed in a results folder
 are answered with 404, so results data can never supply a view. Every other
-file is served from the results folder as before. A view that fails the checks
-above stops `serve` at start, as it stops assembly.
+file is served from the results folder as before (including direct requests to
+files under `runs/` if an unlisted run remains on disk). On non-conforming
+folders, `serve` ignores invalid or symlinked `index.json` / `runs/` entries
+and falls back to no views if `index.json` cannot be read, whereas `assemble`
+refuses non-conforming folders. A view that fails the checks above stops
+`serve` at start, as it stops assembly.
 
 ## Sandbox
 

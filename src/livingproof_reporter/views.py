@@ -182,7 +182,12 @@ def stored_evaluator_ids(results_dir: Path, run_ids: Iterable[str]) -> set[str]:
     ids: set[str] = set()
     for run_id in run_ids:
         run = json.loads((results_dir / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
-        for evaluator in run.get("evaluators") or []:
+        if not isinstance(run, dict):
+            continue
+        evaluators = run.get("evaluators")
+        if not isinstance(evaluators, list):
+            continue
+        for evaluator in evaluators:
             if isinstance(evaluator, dict) and isinstance(evaluator.get("id"), str):
                 ids.add(evaluator["id"])
     return ids
