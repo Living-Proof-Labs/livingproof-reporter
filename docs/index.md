@@ -100,3 +100,157 @@ reporter reads and writes is on [Contracts](../contracts.md).
 - [Repository overview](../README.md)
 - [Contribute](contribute.md)
 - [Help](../help.md)
+
+## Versioned reports
+
+Publish a version with its own viewer and index at `reports/<version>/`:
+
+```sh
+livingproof report versioned --version 1.2.3 --results-dir results --output site/reports --previous-site https://example.com/project/ --keep 10
+```
+
+Use `--viewer-dir` instead of `--results-dir` to copy an already assembled
+viewer. `--previous-site` is the root URL of the previously published site;
+its earlier versions are copied without rerunning verification. Alternatively,
+`--previous-dir` reads a local directory of previously published versioned
+reports. Publishing the same version again replaces that version.
+
+The single retention setting is `--keep`, which defaults to **10**. Each
+publication retains the newest versions in version order and prunes older ones.
+The command writes a separate reports directory and does not change the rolling
+viewer. If a retained earlier file cannot be restored, the command fails.
+
+Repeat `--protect <version>` for each version that must never be pruned, for
+example `--protect 1.0.0 --protect 1.1.0`. Protected versions are carried forward
+and do not count toward `--keep`. Pass the complete list on every publication;
+a version that is no longer protected is subject to normal pruning on the next
+publication. Protection preserves an existing report; it cannot recreate a
+version that was never published or was already pruned. If a protected version
+is unavailable, the command prints a warning. GitHub workflow artifacts expire,
+so do not rely on them to recover earlier published versions.
+
+`--max-site-size-mb` limits the assembled site and defaults to **950** MB
+(1 MB = 1,000,000 bytes). When the output is a directory named `reports`, the
+check counts its parent directory, including the rolling viewer and other site
+files. Use `--site-dir` to name the site root explicitly. With another output
+name and no `--site-dir`, it checks the versioned reports directory. The check
+runs after compression. If the site exceeds the limit, including because of
+protected versions, the command fails with an error stating the actual size and
+the limit, does not write the versioned output, and leaves the rolling viewer
+unchanged. The calling deployment must stop when this command fails.
+
+Use a viewer's own subfolder as the output to place versioned reports beside a
+rolling viewer published at the site root: if the rolling viewer is `site/`,
+`--viewer-dir site --output site/reports` writes `site/reports/<version>/`.
+
+To publish complete saved results from completed default-branch workflow runs,
+omit `--version` and the local input:
+
+```sh
+livingproof report versioned --github-repository owner/repo --github-workflow qualify.yml --output site/reports --previous-site https://example.com/project/ --rolling-viewer site/docs/reports --compress
+```
+
+The version comes from each run's recorded livingproof results. The first
+publication includes the two most recent versions; later publications load only
+newer workflow runs. Pull request runs are excluded.
+
+`--compress` stores large JSON evidence with gzip compression, which the viewer
+decompresses in the browser. In workflow mode, combining it with
+`--rolling-viewer` also compresses that rolling viewer's large JSON evidence.
+With a local input, `--compress-rolling DIRECTORY` does the same for another
+rolling viewer. The rolling viewer's `index.json`, links, and run list stay
+unchanged.
+
+The compression threshold is `--compress-above-bytes`, default **1,000,000**
+bytes (1 MB). Only JSON files larger than this threshold are compressed, and only
+when compression reduces their size. `run.json`, result files, trial and trial
+summary files, and files directly linked by the index or static HTML pages,
+including review pages, keep their original names and remain uncompressed. This
+lets a plain HTTP client request files such as `trial.json` directly.
+
+### Compressing trial data
+
+By default, trial data remains uncompressed. Add **`--compress-trial-data`** to
+enable compression and also store trial-data JSON as gzip. This applies to files
+named `trial.json`, JSON files under `runs/<run>/evidence-manifest/trials/`, and
+artifacts whose role is `trial`, when they are larger than
+`--compress-above-bytes` and compression reduces their size. It applies to newly
+published versions and to a rolling viewer being compressed by the same command.
+Earlier versions carried forward keep their existing storage.
+
+```sh
+livingproof report versioned --version 1.2.3 --viewer-dir site/docs/reports --output site/reports --compress-trial-data --compress-rolling site/docs/reports
+```
+
+Even with this option, `run.json`, result files, summary files, and files directly
+linked by the index or static HTML pages remain uncompressed. The viewer can
+still open compressed trial data; plain HTTP clients must use the manifest.
+
+### Reading compressed evidence without a browser
+
+Each compressed viewer, including a compressed rolling viewer, contains an
+uncompressed `evidence-manifest.json` at its root. Its `files` object maps each
+original logical path to an entry with these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | Original logical path of the file, relative to the viewer root. |
+| `stored` | Exact URL-relative path of the stored file, relative to the manifest URL. It is already percent-encoded; do not encode it again. |
+| `encoding` | Storage encoding, `gzip`. |
+| `content_type` | Media type of the decoded file, for example `application/json`. |
+| `stored_sha256` | SHA-256 of the stored (compressed) bytes. |
+| `stored_size_bytes` | Number of stored bytes. |
+| `sha256` | SHA-256 of the decoded bytes. |
+| `size_bytes` | Number of decoded bytes. |
+
+A file not listed in the manifest remains under its original name.
+
+1. Read `<viewer>/evidence-manifest.json` and select the original logical path.
+2. GET the entry's `stored` URL, resolved against the manifest URL.
+3. Check the stored bytes' length against `stored_size_bytes` and their SHA-256
+   against `stored_sha256`.
+4. Gunzip the stored bytes.
+5. Check the decoded bytes' length against `size_bytes` and their SHA-256 against
+   `sha256`, then use the decoded file as `content_type`.
+
+```python
+import gzip
+import hashlib
+import json
+from urllib.parse import quote, urljoin
+from urllib.request import urlopen
+
+
+manifest_url = "https://example.com/project/reports/1.2.3/evidence-manifest.json"
+with urlopen(manifest_url) as response:
+    files = json.load(response)["files"]
+
+
+def read_evidence(path):
+    entry = files.get(path)
+    if entry is None:
+        with urlopen(urljoin(manifest_url, quote(path, safe="/"))) as response:
+            return response.read()
+    if entry["encoding"] != "gzip":
+        raise ValueError("Unsupported evidence encoding")
+    with urlopen(urljoin(manifest_url, entry["stored"])) as response:
+        stored = response.read()
+    if (
+        len(stored) != entry["stored_size_bytes"]
+        or hashlib.sha256(stored).hexdigest() != entry["stored_sha256"]
+    ):
+        raise ValueError("Stored evidence failed verification")
+    decoded = gzip.decompress(stored)
+    if (
+        len(decoded) != entry["size_bytes"]
+        or hashlib.sha256(decoded).hexdigest() != entry["sha256"]
+    ):
+        raise ValueError("Decoded evidence failed verification")
+    return decoded
+```
+
+Publishing the same version again replaces that version's directory with the
+newer run, even when the version is protected. A link to a specific run in the
+replaced version then no longer opens that earlier run.
+
+The [versioned report publishing example](versioned-reports/index.html) renders fixture runs through consecutive publications, retention, and protected versions.
