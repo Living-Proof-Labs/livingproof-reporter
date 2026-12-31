@@ -44,10 +44,23 @@ tasks:
       - |
         set -eu
         if [ -n "${MANUAL_VERSION:-}" ]; then
-          (cd dist && sha256sum --strict -c SHA256SUMS)
-          uv pip install --python .venv/bin/python --no-deps --reinstall dist/livingproof_reporter-*.whl
+          if [ -f dist/SHA256SUMS ]; then
+            (cd dist && sha256sum --strict -c SHA256SUMS)
+            WHEEL_PATH=$(ls dist/livingproof_reporter-*.whl)
+          else
+            RELEASE_DL=$(mktemp -d)
+            trap 'rm -rf "$RELEASE_DL"' EXIT
+            gh release download "v${MANUAL_VERSION}" \
+              --repo "${GITHUB_REPOSITORY:-Living-Proof-Labs/livingproof-reporter}" \
+              --pattern "livingproof_reporter-${MANUAL_VERSION}-py3-none-any.whl" \
+              --pattern SHA256SUMS \
+              --dir "$RELEASE_DL"
+            (cd "$RELEASE_DL" && sha256sum --strict --ignore-missing -c SHA256SUMS)
+            WHEEL_PATH="${RELEASE_DL}/livingproof_reporter-${MANUAL_VERSION}-py3-none-any.whl"
+          fi
+          uv pip install --python .venv/bin/python --no-deps --reinstall "$WHEEL_PATH"
           test "$(.venv/bin/livingproof-reporter --version)" = "livingproof-reporter, version $MANUAL_VERSION"
-          uv pip install --python .venv-gallery/bin/python --no-deps --reinstall dist/livingproof_reporter-*.whl
+          uv pip install --python .venv-gallery/bin/python --no-deps --reinstall "$WHEEL_PATH"
           test "$(.venv-gallery/bin/livingproof-reporter --version)" = "livingproof-reporter, version $MANUAL_VERSION"
         fi
         for example in pass fail advisory; do
