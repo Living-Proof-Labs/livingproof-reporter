@@ -163,7 +163,11 @@ Every pruned version is named in the log with its reason, its size, the site
 sizes and the applicable limit. This includes pruning by `--keep`, pruning by
 `--max-site-size-mb`, workflow versions excluded by retention, and the overlay
 size guard. The catalog records each version's `size_bytes`; for older catalogs
-without that field, the reporter measures the previous files.
+without that field, the reporter measures the previous files. If those excluded
+files cannot be measured, publication continues and the log says that the size
+is unknown and why. Excluded workflow versions use the compressed archive sizes
+from the GitHub API metadata, without downloading those archives; if the
+metadata has no size, the log says the size is unknown.
 
 The initial size check cannot count overlays that are added afterwards. After
 adding overlays and pull request previews, check the combined site:
@@ -176,8 +180,9 @@ This command keeps the newest and protected versions and prunes older versions
 when the combined site exceeds 950 MB. Change the limit with
 `--max-site-size-mb`. With `--compress-trial-data`, an oversized site is first
 compressed without changing the decoded report content: overlays are compressed
-first, then carried versions if necessary, before any version is pruned. If the
-required content still does not fit, the command fails and restores the site.
+before any version is pruned. Retained versioned reports remain byte-for-byte
+unchanged. If the required content still does not fit, the command fails and
+restores the site.
 
 If the protected versions and the newest version alone exceed the limit, the
 command fails with an error stating the actual size and the limit, does not

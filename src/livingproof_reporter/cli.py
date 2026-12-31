@@ -424,8 +424,8 @@ def versioned_command(
     "--compress-trial-data",
     is_flag=True,
     default=False,
-    help="If the combined site is too large, compress overlays and then carried reports "
-    "before pruning versions.",
+    help="If the combined site is too large, compress overlays before pruning versions. "
+    "Carried reports are not recompressed.",
 )
 def enforce_site_size_command(
     site_dir: Path,
