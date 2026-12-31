@@ -82,8 +82,8 @@ def test_a_run_with_no_trial_record_writes_its_trial_name_once(seen):
     view, trial, _ = seen
     for text in _states(view):
         assert text.count(trial) == 1, text.count(trial)
-    # In the same place as every other run: Run details, right after Summary.
-    assert view["cards"][:2] == ["Summary", "Run details"]
+    # In the same place as every other run: Run details, after Summary and "How to review this run".
+    assert view["cards"][:3] == ["Summary", "How to review this run", "Run details"]
     assert view["cards"][-1] == "Provenance"
     assert view["titleTip"] == trial
 

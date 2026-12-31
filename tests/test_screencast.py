@@ -103,7 +103,7 @@ def test_the_screencast_is_the_first_thing_in_run_details(shown):
     video = shown["video"]
     assert video["cardHeading"] == "Run details"
     assert video["afterHeading"] == "screencast"
-    assert video["cardIndex"] == 1
+    assert video["cardIndex"] == 2
     assert video["count"] == 1
 
 

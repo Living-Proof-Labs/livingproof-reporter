@@ -18,11 +18,14 @@ and saved without its scripts. The viewer's own code and `style.css` define
 the layout, so the printable page and the interactive page stay in step.
 
 - **Order:** Summary first, then every evaluator open with its checks,
-  settings, findings and evidence files, then What this run does (when the run
-  stores a description or scenario reference), then any stored files marked with
-  the `review-instructions` role (when present, linked using each file's own
-  title and description), Run details, Similar runs, Files and the Full lossless report.
+  settings, findings and evidence files, then How to review this run, Run details, Similar runs, Files and the Full lossless report.
   Provenance comes last, with full digests.
+- **How to review this run:** one section right after Summary with the stored
+  scenario, the stored world, the stored review instructions (linked by the
+  file's own title and description, with the full text opened for reading) and a
+  short checklist that links to the video, the evaluator findings and Files. A
+  part the run did not record says so in one line. The page's "For AI readers"
+  link points at this section.
 - **Light only:** the page is light even on a dark system. On paper it fits A4
   and US Letter.
 - **Paths and links:** each file shows its stored path under its label. Links

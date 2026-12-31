@@ -3581,3 +3581,70 @@ a.sim-tile:focus-visible {
     background: #ffffff;
   }
 }
+
+/* "How to review this run": scenario, world, review instructions and a
+   checklist, in one card right after Summary. */
+.how-to-review .review-guide-part + .review-guide-part,
+.how-to-review .review-guide-part + .evaluator-error,
+.how-to-review .evaluator-error + .review-guide-part {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+.how-to-review .description-world {
+  margin-top: 1rem;
+}
+.how-to-review .review-guide-label {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.how-to-review .review-guide-missing {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.how-to-review .review-guide-file {
+  margin: 0.6rem 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.how-to-review .review-instructions-item {
+  margin-top: 0.4rem;
+}
+.how-to-review .review-instructions-full {
+  margin-top: 0.6rem;
+}
+.how-to-review .review-instructions-full > summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 550;
+  width: fit-content;
+}
+.how-to-review .review-instructions-full > summary:hover {
+  color: var(--link-hover);
+}
+.how-to-review .review-instructions-full > summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+.how-to-review .review-instructions-body {
+  margin-top: 0.6rem;
+  padding: 0.2rem 0 0.2rem 0.9rem;
+  border-left: 3px solid var(--border);
+}
+.how-to-review .review-checklist-list {
+  margin: 0;
+  padding-left: 1.4rem;
+  line-height: 1.55;
+}
+.how-to-review .review-checklist-list li + li {
+  margin-top: 0.35rem;
+}
+.how-to-review .review-checklist-detail {
+  color: var(--muted);
+}

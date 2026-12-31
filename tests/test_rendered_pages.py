@@ -296,7 +296,8 @@ def test_run_details_card_sits_right_after_summary(rendered):
     card = rendered["run"]["card"]
     assert card["found"], card["order"]
     order = card["order"]
-    assert order[order.index("Summary") + 1] == "Run details"
+    assert order[order.index("Summary") + 1] == "How to review this run"
+    assert order[order.index("Summary") + 2] == "Run details"
     assert order.index("Run details") < order.index("Provenance")
     assert order[-1] == "Provenance"
     assert list(card["rows"]) == ["Trial name", "Outcome", "Trial setup"]
@@ -363,6 +364,7 @@ def test_run_page_sections_come_in_the_planned_order(rendered):
     ]
     assert order == [
         "Summary",
+        "How to review this run",
         "Run details",
         "Similar runs",
         "Files",

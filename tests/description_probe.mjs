@@ -149,16 +149,16 @@ const READ_DOM = `(() => {
       heading: card.querySelector("h2")?.textContent ?? null,
       headingLevels: Array.from(card.querySelectorAll("h2, h3, h4, h5, h6")).map((h) => Number(h.tagName.slice(1))),
       title: card.querySelector(".description-title")?.textContent ?? null,
-      meta: Array.from(card.querySelectorAll(":scope > .description-meta .stored-id")).map((el) => el.textContent),
-      metaTable: Array.from(card.querySelectorAll(":scope > .meta-table tr")).map((tr) => [
+      meta: Array.from(card.querySelectorAll("#review-scenario > .description-meta .stored-id")).map((el) => el.textContent),
+      metaTable: Array.from(card.querySelectorAll("#review-scenario > .meta-table tr")).map((tr) => [
         tr.querySelector("th")?.textContent ?? null,
         tr.querySelector("td")?.textContent ?? null,
       ]),
-      description: card.querySelector(":scope > .description-text")?.textContent ?? null,
-      criteriaLabel: card.querySelector(":scope > .description-label")?.textContent ?? null,
+      description: card.querySelector("#review-scenario > .description-text")?.textContent ?? null,
+      criteriaLabel: card.querySelector("#review-scenario > .description-label")?.textContent ?? null,
       criteria: Array.from(card.querySelectorAll(".criteria-list li")).map((li) => li.textContent),
-      world: world ? {
-        label: world.querySelector(".description-label")?.textContent ?? null,
+      world: world && !world.querySelector(".review-guide-missing") ? {
+        label: world.querySelector(".review-guide-label")?.textContent ?? null,
         title: world.querySelector(".description-world-title")?.textContent ?? null,
         meta: Array.from(world.querySelectorAll(".description-meta .stored-id")).map((el) => el.textContent),
         description: world.querySelector(".description-text")?.textContent ?? null,

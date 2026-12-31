@@ -22,6 +22,8 @@ const ITEMS = {
   run: (runId) => [
     { text: "All printable runs", href: "print/" },
     { text: "Interactive version of this run", href: "index.html#run=" + encodeURIComponent(runId) },
+    // Points at the "How to review this run" section of this same page.
+    { text: "For AI readers", href: "#how-to-review", samePage: true },
   ],
 };
 
@@ -53,7 +55,7 @@ const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;
 export function readerLinks(kind, runId = "") {
   const dir = pageDir(kind, runId);
   const items = [...ITEMS[kind](runId), ...SHARED];
-  const links = items.map((item) => `<li><a href="${escape(relativeTo(dir, item.href))}">${escape(item.text)}</a></li>`).join("");
+  const links = items.map((item) => `<li><a href="${escape((item.samePage ? item.href : relativeTo(dir, item.href)))}">${escape(item.text)}</a></li>`).join("");
   return `<nav class="reader-links" aria-label="Reading this report" data-printable-step><ul>${links}</ul></nav>`;
 }
 

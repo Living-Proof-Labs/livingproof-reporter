@@ -35,6 +35,14 @@ import { observationRows } from "./evidence";
 import { runDescription, type RunDescription, type StoredRef } from "./description";
 import { reviewInstructions } from "./review-instructions";
 import {
+  HOW_TO_REVIEW_HEADING,
+  NO_INSTRUCTIONS_TEXT,
+  NO_SCENARIO_TEXT,
+  NO_WORLD_TEXT,
+  reviewChecklist,
+  stripLeadingComments,
+} from "./review-guide";
+import {
   EXT_SCENARIO_DESCRIPTION,
   EXT_WORLD,
   ROLE_EVALUATOR_OUTPUT,
@@ -2401,71 +2409,272 @@ function renderRefTable(ref: StoredRef, primaryLabel: string): HTMLTableElement 
   return table;
 }
 
-// "What this run does": stored mission title, description, criteria, and
-// optional world details from stored files. No wording or verdict is added.
-function renderDescriptionCard(desc: RunDescription | null, problems: string[]): HTMLElement | null {
-  if (desc === null && problems.length === 0) {
-    return null;
-  }
-  const section = sectionCard("What this run does");
-  section.classList.add("what-this-run-does");
-  section.setAttribute("aria-labelledby", "description-heading");
-  section.querySelector("h2")!.id = "description-heading";
 
-  if (desc !== null) {
-    const hasScenarioProse =
-      desc.scenarioTitle !== null ||
-      desc.scenarioDescription !== null ||
-      desc.successCriteria.length > 0;
-    if (desc.scenarioTitle !== null) {
-      const title = document.createElement("h3");
-      title.className = "description-title";
-      title.textContent = desc.scenarioTitle;
-      section.appendChild(title);
+// "How to review this run" (reporter #120). The section sits right after
+// Summary and holds, in order: the stored scenario, the stored world, the
+// stored review instructions, and a checklist that links to the evidence on
+// this page. It replaces the separate "What this run does" and
+// review-instructions cards, and keeps their classes and ids so existing
+// links and print rules still apply. Every sentence of stored content is the
+// producer's own text; the reporter only adds the headings, the checklist
+// pointers and one line for each part that was not recorded.
+
+interface LoadedInstructions {
+  item: ReturnType<typeof reviewInstructions>[number];
+  text: string | null;
+  problem: string | null;
+}
+
+function guideHeading(tag: "h3" | "h4", text: string, id: string | null): HTMLElement {
+  const h = document.createElement(tag);
+  h.className = "review-guide-label";
+  h.textContent = text;
+  if (id !== null) {
+    h.id = id;
+  }
+  return h;
+}
+
+function guideFileRow(entry: any, artifact: any, fallback: string, lead: string): HTMLElement {
+  const link = artifactLink(entry, artifact);
+  const title = typeof artifact.title === "string" && artifact.title.trim() !== "" ? artifact.title : fallback;
+  link.textContent = title;
+  link.title = artifact.path;
+  const p = document.createElement("p");
+  p.className = "review-guide-file";
+  p.appendChild(document.createTextNode(lead + " "));
+  p.appendChild(link);
+  return p;
+}
+
+async function loadInstructionText(entry: any, artifact: any): Promise<{ text: string | null; problem: string | null }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), MARKDOWN_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(files.artifactUrl(entry, artifact), { cache: "no-store", signal: controller.signal });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("HTTP " + response.status);
     }
-    if (desc.scenarioRef !== null) {
-      if (hasScenarioProse) {
-        appendRefRow(section, desc.scenarioRef);
-      } else {
-        section.appendChild(renderRefTable(desc.scenarioRef, "Scenario"));
-      }
+    const text = await readBoundedText(response, MAX_MARKDOWN_BYTES);
+    if (text === null) {
+      return { text: null, problem: "the file is too large to show here" };
     }
-    if (desc.scenarioDescription !== null) {
-      addText(section, "description-text", desc.scenarioDescription);
-    }
-    if (desc.successCriteria.length > 0) {
-      addText(section, "description-label", "Success criteria");
-      const list = document.createElement("ul");
-      list.className = "criteria-list";
-      for (const criterion of desc.successCriteria) {
-        const li = document.createElement("li");
-        li.textContent = criterion;
-        list.appendChild(li);
-      }
-      section.appendChild(list);
-    }
-    if (desc.world !== null) {
-      const worldEl = document.createElement("div");
-      worldEl.className = "description-world";
-      addText(worldEl, "description-label", "World");
-      if (desc.world.title !== null) {
-        const worldTitle = document.createElement("h3");
-        worldTitle.className = "description-world-title";
-        worldTitle.textContent = desc.world.title;
-        worldEl.appendChild(worldTitle);
-      }
-      if (desc.world.ref !== null) {
-        appendRefRow(worldEl, desc.world.ref);
-      }
-      if (desc.world.description !== null) {
-        addText(worldEl, "description-text", desc.world.description);
-      }
-      section.appendChild(worldEl);
+    return { text: text, problem: null };
+  } catch (err) {
+    return { text: null, problem: controller.signal.aborted ? "the request timed out" : (err as Error).message || "unexpected error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function goToReviewTarget(event: Event, href: string): void {
+  const id = href.startsWith("#") ? href.slice(1) : "";
+  if (id === "evidence") {
+    const files = openFiles();
+    goToCardInPlace(event, files, files === null ? null : files.querySelector("summary"));
+    return;
+  }
+  const target = id === "" ? null : document.getElementById(id);
+  if (target === null) {
+    return;
+  }
+  if (target instanceof HTMLDetailsElement) {
+    target.open = true;
+  }
+  const focusable =
+    target.matches("summary, h2, h3, h4, figure, [tabindex]")
+      ? target
+      : (target.querySelector("summary, h2, h3, h4") ?? target);
+  goToCardInPlace(event, target, focusable as HTMLElement);
+}
+
+function renderReviewGuide(
+  entry: any,
+  run: any,
+  desc: RunDescription | null,
+  problems: string[],
+  scenarioArtifact: any,
+  worldArtifact: any,
+  instructions: LoadedInstructions[],
+): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "card how-to-review what-this-run-does";
+  section.id = "how-to-review";
+  section.setAttribute("aria-labelledby", "how-to-review-heading");
+  const heading = document.createElement("h2");
+  heading.id = "how-to-review-heading";
+  heading.textContent = HOW_TO_REVIEW_HEADING;
+  section.appendChild(heading);
+
+  // Scenario
+  const scenario = document.createElement("div");
+  scenario.className = "review-guide-part";
+  scenario.id = "review-scenario";
+  scenario.appendChild(guideHeading("h3", "Scenario", "description-heading"));
+  const hasScenarioProse =
+    desc !== null &&
+    (desc.scenarioTitle !== null || desc.scenarioDescription !== null || desc.successCriteria.length > 0);
+  if (desc !== null && desc.scenarioTitle !== null) {
+    const title = document.createElement("h4");
+    title.className = "description-title";
+    title.textContent = desc.scenarioTitle;
+    scenario.appendChild(title);
+  }
+  if (desc !== null && desc.scenarioRef !== null) {
+    if (hasScenarioProse) {
+      appendRefRow(scenario, desc.scenarioRef);
+    } else {
+      scenario.appendChild(renderRefTable(desc.scenarioRef, "Scenario"));
     }
   }
+  if (desc !== null && desc.scenarioDescription !== null) {
+    addText(scenario, "description-text", desc.scenarioDescription);
+  }
+  if (desc !== null && desc.successCriteria.length > 0) {
+    addText(scenario, "description-label", "Success criteria");
+    const list = document.createElement("ul");
+    list.className = "criteria-list";
+    for (const criterion of desc.successCriteria) {
+      const li = document.createElement("li");
+      li.textContent = criterion;
+      list.appendChild(li);
+    }
+    scenario.appendChild(list);
+  }
+  if (!hasScenarioProse) {
+    addText(scenario, "review-guide-missing", NO_SCENARIO_TEXT);
+  }
+  if (scenarioArtifact !== null) {
+    scenario.appendChild(guideFileRow(entry, scenarioArtifact, "Scenario description", "Stored scenario description:"));
+  }
+  section.appendChild(scenario);
+
+  // World
+  const world = document.createElement("div");
+  world.className = "review-guide-part description-world";
+  world.appendChild(guideHeading("h3", "World", null));
+  const worldDesc = desc === null ? null : desc.world;
+  if (worldDesc !== null) {
+    if (worldDesc.title !== null) {
+      const worldTitle = document.createElement("h4");
+      worldTitle.className = "description-world-title";
+      worldTitle.textContent = worldDesc.title;
+      world.appendChild(worldTitle);
+    }
+    if (worldDesc.ref !== null) {
+      appendRefRow(world, worldDesc.ref);
+    }
+    if (worldDesc.description !== null) {
+      addText(world, "description-text", worldDesc.description);
+    }
+  }
+  if (worldDesc === null || (worldDesc.title === null && worldDesc.description === null)) {
+    addText(world, "review-guide-missing", NO_WORLD_TEXT);
+  }
+  if (worldArtifact !== null) {
+    world.appendChild(guideFileRow(entry, worldArtifact, "World document", "Stored world file:"));
+  }
+  section.appendChild(world);
+
   for (const problem of problems) {
     addText(section, "evaluator-error", problem);
   }
+
+  // Review instructions
+  const guide = document.createElement("div");
+  guide.className = "review-guide-part review-instructions";
+  guide.appendChild(guideHeading("h3", "Review instructions", null));
+  if (instructions.length === 0) {
+    addText(guide, "review-guide-missing", NO_INSTRUCTIONS_TEXT);
+  }
+  instructions.forEach(function (loaded, idx) {
+    const item = loaded.item;
+    const block = document.createElement("div");
+    block.className = "review-instructions-item";
+    const title = document.createElement("h4");
+    title.className = "review-instructions-title";
+    title.id = idx === 0 ? "review-instructions" : "review-instructions-" + String(idx + 1);
+    const link = artifactLink(entry, item.artifact);
+    link.textContent = item.title;
+    link.title = item.path;
+    title.appendChild(link);
+    block.appendChild(title);
+    if (item.description !== null) {
+      const text = document.createElement("p");
+      text.className = "review-instructions-description";
+      text.textContent = item.description;
+      block.appendChild(text);
+    }
+    if (loaded.text !== null) {
+      const full = document.createElement("details");
+      full.className = "review-instructions-full";
+      const summary = document.createElement("summary");
+      summary.textContent = "Full text of " + item.title;
+      full.appendChild(summary);
+      const body = document.createElement("div");
+      body.className = "review-instructions-body evaluator-markdown-body";
+      const own = new Map<string, any>();
+      appendMarkdownBlocks(body, parseMarkdown(stripLeadingComments(loaded.text)), item.path, entry, own, new Set<string>());
+      full.appendChild(body);
+      block.appendChild(full);
+    } else if (loaded.problem !== null) {
+      addText(block, "evaluator-error", "Could not show the review instructions here: " + loaded.problem + ". Open the file instead.");
+    }
+    guide.appendChild(block);
+  });
+  section.appendChild(guide);
+
+  // Checklist
+  const check = document.createElement("div");
+  check.className = "review-guide-part review-checklist";
+  check.appendChild(guideHeading("h3", "What to look at", null));
+  const video = screencast(files.findArtifacts(run));
+  const evaluators = Array.isArray(run.evaluators) ? run.evaluators : [];
+  const steps = reviewChecklist({
+    hasScenario: hasScenarioProse || (desc !== null && desc.scenarioRef !== null),
+    hasWorld: worldDesc !== null,
+    hasVideo: video !== null,
+    videoTitle: video === null ? null : video.title,
+    evaluators: evaluators.map(function (_e: unknown, idx: number) {
+        return { anchor: "#evaluator-" + String(idx), name: "" };
+      }),
+    fileCount: files.findArtifacts(run).length,
+    instructions: instructions.map(function (loaded, idx) {
+      return {
+        anchor: idx === 0 ? "#review-instructions" : "#review-instructions-" + String(idx + 1),
+        title: loaded.item.title,
+      };
+    }),
+  });
+  const ol = document.createElement("ol");
+  ol.className = "review-checklist-list";
+  for (const step of steps) {
+    const li = document.createElement("li");
+    if (step.href !== null) {
+      const a = document.createElement("a");
+      a.href = step.href;
+      a.textContent = step.text;
+      // The viewer routes on the hash, so a plain "#..." link would leave the
+      // open run in a multi-run report. Scroll and focus in place instead.
+      // Without JavaScript (printable page) the link is an ordinary anchor.
+      a.addEventListener("click", function (event) {
+        goToReviewTarget(event, step.href as string);
+      });
+      li.appendChild(a);
+    } else {
+      li.textContent = step.text;
+    }
+    if (step.detail !== null && step.detail !== step.text) {
+      const detail = document.createElement("span");
+      detail.className = "review-checklist-detail";
+      detail.textContent = " (" + step.detail + ")";
+      li.appendChild(detail);
+    }
+    ol.appendChild(li);
+  }
+  check.appendChild(ol);
+  section.appendChild(check);
   return section;
 }
 
@@ -2482,6 +2691,7 @@ function screencastFigure(entry: any, run: any): HTMLElement | null {
   const title = found.title ?? artifactLabel(run, found.artifact);
   const figure = document.createElement("figure");
   figure.className = "screencast";
+  figure.id = "screencast";
   const caption = document.createElement("figcaption");
   caption.className = "screencast-title";
   caption.id = "screencast-title";
@@ -2828,40 +3038,51 @@ async function renderRunDetail(
 
   const scenarioArtifact = files.findArtifacts(run, { role: EXT_SCENARIO_DESCRIPTION })[0] ?? null;
   const worldArtifact = files.findArtifacts(run, { role: EXT_WORLD })[0] ?? null;
-  let descriptionCard: HTMLElement | null = null;
-  if (scenarioArtifact !== null || worldArtifact !== null) {
-    descriptionCard = loadingSlot("Loading scenario description…", "description-loading");
-    pending.push(
-      fillSlot(
-        descriptionCard,
-        async function () {
-          const [scenarioLoaded, worldLoaded] = await Promise.all([
-            scenarioArtifact === null
-              ? Promise.resolve({ doc: null, problem: null })
-              : loadDescriptionJson(entry, scenarioArtifact),
-            worldArtifact === null
-              ? Promise.resolve({ doc: null, problem: null })
-              : loadDescriptionJson(entry, worldArtifact),
-          ]);
-          const problems: string[] = [];
-          if (scenarioLoaded.problem !== null) {
-            problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
-          }
-          if (worldLoaded.problem !== null) {
-            problems.push("Could not load the world document: " + worldLoaded.problem);
-          }
-          const card = renderDescriptionCard(
+  const reviewInstructionLinks = reviewInstructions(
+    files.findArtifacts(run, { role: ROLE_REVIEW_INSTRUCTIONS }),
+  );
+  // Always drawn: when a part was not recorded, the section says so.
+  const descriptionCard: HTMLElement = loadingSlot("Loading how to review this run…", "description-loading");
+  pending.push(
+    fillSlot(
+      descriptionCard,
+      async function () {
+        const [scenarioLoaded, worldLoaded, instructionTexts] = await Promise.all([
+          scenarioArtifact === null
+            ? Promise.resolve({ doc: null, problem: null })
+            : loadDescriptionJson(entry, scenarioArtifact),
+          worldArtifact === null
+            ? Promise.resolve({ doc: null, problem: null })
+            : loadDescriptionJson(entry, worldArtifact),
+          Promise.all(
+            reviewInstructionLinks.map(async function (item) {
+              const loaded = await loadInstructionText(entry, item.artifact);
+              return { item: item, text: loaded.text, problem: loaded.problem };
+            }),
+          ),
+        ]);
+        const problems: string[] = [];
+        if (scenarioLoaded.problem !== null) {
+          problems.push("Could not load the scenario description: " + scenarioLoaded.problem);
+        }
+        if (worldLoaded.problem !== null) {
+          problems.push("Could not load the world document: " + worldLoaded.problem);
+        }
+        return [
+          renderReviewGuide(
+            entry,
+            run,
             runDescription(run, scenarioLoaded.doc, worldLoaded.doc),
             problems,
-          );
-          return card === null ? [] : [card];
-        },
-        "Could not load scenario description",
-      ),
-    );
-  } else {
-    descriptionCard = renderDescriptionCard(runDescription(run, null, null), []);
-  }
+            scenarioArtifact,
+            worldArtifact,
+            instructionTexts,
+          ),
+        ];
+      },
+      "Could not load how to review this run",
+    ),
+  );
 
   const detailsSlot = loadingSlot("Loading run details…", "run-details-loading");
   pending.push(
@@ -2927,39 +3148,10 @@ async function renderRunDetail(
   filesDetails.body.appendChild(list);
   const manifestPath = typeof entry.manifest === "string" ? entry.manifest : "";
 
-  const reviewInstructionLinks = reviewInstructions(
-    files.findArtifacts(run, { role: ROLE_REVIEW_INSTRUCTIONS }),
-  );
-  let reviewInstructionsCard: HTMLElement | null = null;
-  if (reviewInstructionLinks.length > 0) {
-    const section = document.createElement("section");
-    section.className = "card review-instructions";
-    reviewInstructionLinks.forEach(function (item, idx) {
-      const block = document.createElement("div");
-      block.className = "review-instructions-item";
-      const heading = document.createElement("h2");
-      heading.className = "review-instructions-title";
-      heading.id = idx === 0 ? "review-instructions" : "review-instructions-" + String(idx + 1);
-      const link = artifactLink(entry, item.artifact);
-      link.textContent = item.title;
-      link.title = item.path;
-      heading.appendChild(link);
-      block.appendChild(heading);
-      if (item.description !== null) {
-        const text = document.createElement("p");
-        text.className = "review-instructions-description";
-        text.textContent = item.description;
-        block.appendChild(text);
-      }
-      section.appendChild(block);
-    });
-    reviewInstructionsCard = section;
-  }
-
   const cards: Record<RunPageCard, HTMLElement[]> = {
     summary: [summary],
-    "what-this-run-does": descriptionCard === null ? [] : [descriptionCard],
-    "review-instructions": reviewInstructionsCard === null ? [] : [reviewInstructionsCard],
+    "what-this-run-does": [descriptionCard],
+    "review-instructions": [],
     "run-details": [detailsSlot],
     trials: [],
     similar: similarSlot === null ? [] : [similarSlot],

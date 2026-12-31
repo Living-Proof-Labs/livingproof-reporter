@@ -29,7 +29,8 @@ const INSPECT_EXPR = `(() => {
     if (card.classList.contains("lossless")) return "lossless";
     return card.querySelector(":scope > h2, :scope > summary")?.textContent?.trim() ?? "";
   });
-  const card = detail?.querySelector(":scope > .card.review-instructions") ?? null;
+  // Since #120 the review instructions sit inside "How to review this run".
+  const card = detail?.querySelector(":scope > .card.how-to-review .review-instructions") ?? null;
   const items = card ? [...card.querySelectorAll(".review-instructions-item")].map((item) => {
     const heading = item.querySelector(".review-instructions-title");
     const link = heading?.querySelector("a");
@@ -50,6 +51,7 @@ const INSPECT_EXPR = `(() => {
     cardKinds,
     hasCard: card !== null,
     cardLabelCount: card ? card.querySelectorAll(":scope > h2").length : 0,
+    guideHeading: detail?.querySelector(":scope > .card.how-to-review > h2")?.textContent ?? null,
     items,
   };
 })()`;
