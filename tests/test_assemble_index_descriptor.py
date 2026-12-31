@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Assemble keeps the results index descriptor: limit and source survive, more_available is re-derived."""
+"""Assemble keeps the results index descriptor and omits unlisted runs past the limit."""
 
 import json
 import shutil
 
+import livingproof_results
 import pytest
 from livingproof_results import GOLDEN_RUN_ID, copy_golden, rebuild_index
 
@@ -38,7 +39,9 @@ def _index(root):
     ("extra_runs", "limit", "more_available"),
     [(3, 2, True), (3, 3, True), (2, 3, False), (3, 20, False)],
 )
-def test_a_capped_index_survives_assemble(tmp_path, extra_runs, limit, more_available):
+def test_a_capped_index_survives_assemble_without_unlisted_runs(
+    tmp_path, extra_runs, limit, more_available
+):
     folder = _results(tmp_path, extra_runs)
     rebuild_index(folder, limit=limit, source=SOURCE)
     incoming = _index(folder)
@@ -55,8 +58,9 @@ def test_a_capped_index_survives_assemble(tmp_path, extra_runs, limit, more_avai
         SOURCE,
     )
     assert sorted(p.name for p in (out / "runs").iterdir()) == sorted(
-        p.name for p in (folder / "runs").iterdir()
+        entry["id"] for entry in incoming["runs"]
     )
+    assert livingproof_results.conformance_problems(out) == []
 
 
 def test_an_index_without_a_descriptor_assembles_with_no_limit(tmp_path):
@@ -68,14 +72,59 @@ def test_an_index_without_a_descriptor_assembles_with_no_limit(tmp_path):
     assert index["runs"] == _index(folder)["runs"]
 
 
-def test_more_available_is_derived_again_not_copied(tmp_path):
+def test_unlisted_older_run_is_omitted_while_more_available_is_preserved(tmp_path):
     folder = _results(tmp_path, 1)
     rebuild_index(folder, limit=1, source=SOURCE)
     assert _index(folder)["more_available"] is True
     out = assemble(folder, tmp_path / "out")
-    # The copy holds the unlisted older run, so the claim still holds after assemble.
-    assert (out / "runs" / GOLDEN_RUN_ID / "run.json").is_file()
+    assert not (out / "runs" / GOLDEN_RUN_ID).exists()
     assert _index(out)["more_available"] is True
+    assert _index(out)["count"] == 1
+    assert livingproof_results.conformance_problems(out) == []
+
+
+def test_capped_index_without_extra_run_preserves_more_available(tmp_path):
+    folder = _results(tmp_path, 1)
+    rebuild_index(folder, limit=2, source=SOURCE, more_available=True)
+    assert len(list((folder / "runs").iterdir())) == 2
+    out = assemble(folder, tmp_path / "out")
+    assert (_index(out)["limit"], _index(out)["count"], _index(out)["more_available"]) == (
+        2,
+        2,
+        True,
+    )
+    assert livingproof_results.conformance_problems(out) == []
+
+
+def test_partial_capped_index_without_more_available_preserves_flag(tmp_path):
+    folder = _results(tmp_path, 1)
+    rebuild_index(folder, limit=1, source=SOURCE)
+    index = _index(folder)
+    del index["more_available"]
+    (folder / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    out = assemble(folder, tmp_path / "out")
+    assert not (out / "runs" / GOLDEN_RUN_ID).exists()
+    assert (_index(out)["limit"], _index(out)["count"], _index(out)["more_available"]) == (
+        1,
+        1,
+        True,
+    )
+    assert livingproof_results.conformance_problems(out) == []
+
+
+def test_views_are_collected_only_from_listed_runs(tmp_path, monkeypatch):
+    folder = _results(tmp_path, 1)
+    rebuild_index(folder, limit=1, source=SOURCE)
+    seen: list[list[str]] = []
+
+    def fake_stored(results_dir, run_ids):
+        seen.append(list(run_ids))
+        return set()
+
+    monkeypatch.setattr("livingproof_reporter.assemble.stored_evaluator_ids", fake_stored)
+    out = assemble(folder, tmp_path / "out")
+    assert seen == [[entry["id"] for entry in _index(out)["runs"]]]
+    assert GOLDEN_RUN_ID not in seen[0]
 
 
 def test_a_whole_number_float_limit_is_read_as_an_integer(tmp_path):
@@ -86,3 +135,5 @@ def test_a_whole_number_float_limit_is_read_as_an_integer(tmp_path):
     (folder / "index.json").write_text(json.dumps(index), encoding="utf-8")
     out = assemble(folder, tmp_path / "out")
     assert _index(out)["limit"] == 2
+    assert _index(out)["more_available"] is True
+    assert not (out / "runs" / GOLDEN_RUN_ID).exists()

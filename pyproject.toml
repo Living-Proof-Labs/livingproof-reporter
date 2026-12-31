@@ -15,7 +15,9 @@ dependencies = [
     # 4.7.0 adds ROLE_REVIEW_INSTRUCTIONS in run.schema.json and run.py.
     # 4.8.0 adds optional evaluators[].participation, automated_verdict and
     # predecessor_sha256, and makes evaluators[].verdict optional.
-    "livingproof-results>=4.8.0",
+    # 4.11.0 adds rebuild_index(..., more_available=...) and allows capped
+    # indexes with more_available: true without keeping an extra unlisted run.
+    "livingproof-results>=4.11.0",
 ]
 
 [project.scripts]
