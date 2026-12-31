@@ -81,8 +81,12 @@ def _encode(relative: str) -> str:
     return "/".join(urllib.parse.quote(part, safe="") for part in relative.split("/"))
 
 
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+
+
 def _sanitize_log_text(value: Any, *, limit: int = 120) -> str:
-    text = " ".join(str(value).split())
+    cleaned = _CONTROL_CHARS.sub(" ", str(value))
+    text = " ".join(cleaned.split())
     if len(text) > limit:
         return text[: limit - 3] + "..."
     return text
@@ -302,7 +306,10 @@ class _Previous:
                         )
                     raise VersionedReportError(f"Could not read {url}: HTTP {code}") from exc
             except urllib.error.URLError as exc:
-                reason = _sanitize_log_text(exc.reason)
+                reason = (
+                    _sanitize_log_text(exc.reason)
+                    or type(exc.reason if isinstance(exc.reason, BaseException) else exc).__name__
+                )
                 if attempt >= _READ_MAX_ATTEMPTS:
                     self._log(
                         f"Failed {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
@@ -315,7 +322,7 @@ class _Previous:
                     f"{reason}; waiting {delay:.2f}s."
                 )
             except (http.client.HTTPException, OSError) as exc:
-                reason = _sanitize_log_text(exc)
+                reason = _sanitize_log_text(exc) or type(exc).__name__
                 if attempt >= _READ_MAX_ATTEMPTS:
                     self._log(
                         f"Failed {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
