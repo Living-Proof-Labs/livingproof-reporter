@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -33,6 +34,10 @@ _TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 _READ_MAX_ATTEMPTS = 5
 _READ_BASE_DELAY_SECONDS = 0.5
 _READ_MAX_RETRY_AFTER_SECONDS = 60.0
+_RATE_LIMIT_MAX_ATTEMPTS = 6
+_RATE_LIMIT_BASE_DELAY_SECONDS = 2.0
+_RESTORE_WORKERS = 8
+_RATE_LIMITED_WORKERS = 2
 VERSION = re.compile(
     r"v?(?P<numbers>[0-9]+(?:\.[0-9]+)*)(?:-(?P<pre>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
     r"(?:\+(?P<build>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
@@ -108,8 +113,15 @@ def _retry_delay(attempt: int, retry_after: float | None = None) -> float:
     base = _READ_BASE_DELAY_SECONDS * (2 ** (attempt - 1))
     jittered = base * (0.5 + 0.5 * random.random())
     if retry_after is not None:
-        return max(retry_after, jittered)
+        return min(_READ_MAX_RETRY_AFTER_SECONDS, max(retry_after, jittered))
     return jittered
+
+
+def _rate_limit_delay(attempt: int, retry_after: float | None = None) -> float:
+    if retry_after is not None:
+        return min(_READ_MAX_RETRY_AFTER_SECONDS, retry_after)
+    base = min(_READ_MAX_RETRY_AFTER_SECONDS, _RATE_LIMIT_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
+    return base * (0.5 + 0.5 * random.random())
 
 
 class _Previous:
@@ -119,6 +131,10 @@ class _Previous:
         self.source = source
         self.local_directory = local_directory
         self.nonce = str(time.time_ns())
+        self._condition = threading.Condition()
+        self._active = 0
+        self._limit = _RESTORE_WORKERS
+        self._cooldown_until = 0.0
         parsed = urllib.parse.urlsplit(source)
         if not local_directory and parsed.scheme not in ("http", "https"):
             raise VersionedReportError(
@@ -128,6 +144,29 @@ class _Previous:
             root = Path(source)
             if root.is_symlink() or not root.is_dir():
                 raise VersionedReportError(f"Previous reports directory does not exist: {source}")
+
+    def _begin_request(self) -> None:
+        # All workers reading this site share the concurrency limit and any
+        # cooldown requested by a rate-limit response.
+        while True:
+            with self._condition:
+                while self._active >= self._limit:
+                    self._condition.wait()
+                remaining = self._cooldown_until - time.monotonic()
+                if remaining <= 0:
+                    self._active += 1
+                    return
+            time.sleep(remaining)
+
+    def _end_request(self) -> None:
+        with self._condition:
+            self._active -= 1
+            self._condition.notify_all()
+
+    def _rate_limited(self, delay: float) -> None:
+        with self._condition:
+            self._limit = _RATE_LIMITED_WORKERS
+            self._cooldown_until = max(self._cooldown_until, time.monotonic() + delay)
 
     def read(self, relative: str) -> bytes | None:
         relative = _safe(relative)
@@ -149,10 +188,14 @@ class _Previous:
         url = (
             f"{self.source.rstrip('/')}/reports/{_encode(relative)}?versioned-reports={self.nonce}"
         )
-        for attempt in range(1, _READ_MAX_ATTEMPTS + 1):
+        attempt = 0
+        while True:
+            attempt += 1
             request = urllib.request.Request(
                 url, headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"}
             )
+            delay = 0.0
+            self._begin_request()
             try:
                 with urllib.request.urlopen(request, timeout=60) as response:
                     return response.read()
@@ -162,21 +205,29 @@ class _Previous:
                 exc.close()
                 if code == 404:
                     return None
-                if code in _TRANSIENT_HTTP_STATUSES and attempt < _READ_MAX_ATTEMPTS:
-                    time.sleep(_retry_delay(attempt, _parse_retry_after(headers)))
-                    continue
-                raise VersionedReportError(f"Could not read {url}: HTTP {code}") from exc
+                if code == 429:
+                    if attempt >= _RATE_LIMIT_MAX_ATTEMPTS:
+                        raise VersionedReportError(
+                            f"Could not read {url}: HTTP 429 (rate limited; "
+                            f"gave up after {attempt} attempts)"
+                        ) from exc
+                    delay = _rate_limit_delay(attempt, _parse_retry_after(headers))
+                    self._rate_limited(delay)
+                elif code in _TRANSIENT_HTTP_STATUSES and attempt < _READ_MAX_ATTEMPTS:
+                    delay = _retry_delay(attempt, _parse_retry_after(headers))
+                else:
+                    raise VersionedReportError(f"Could not read {url}: HTTP {code}") from exc
             except urllib.error.URLError as exc:
-                if attempt < _READ_MAX_ATTEMPTS:
-                    time.sleep(_retry_delay(attempt))
-                    continue
-                raise VersionedReportError(f"Could not read {url}: {exc.reason}") from exc
+                if attempt >= _READ_MAX_ATTEMPTS:
+                    raise VersionedReportError(f"Could not read {url}: {exc.reason}") from exc
+                delay = _retry_delay(attempt)
             except (http.client.HTTPException, OSError) as exc:
-                if attempt < _READ_MAX_ATTEMPTS:
-                    time.sleep(_retry_delay(attempt))
-                    continue
-                raise VersionedReportError(f"Could not read {url}: {exc}") from exc
-        raise AssertionError("unreachable")
+                if attempt >= _READ_MAX_ATTEMPTS:
+                    raise VersionedReportError(f"Could not read {url}: {exc}") from exc
+                delay = _retry_delay(attempt)
+            finally:
+                self._end_request()
+            time.sleep(delay)
 
     def required(self, relative: str) -> bytes:
         data = self.read(relative)
@@ -239,7 +290,18 @@ def _restore(previous: _Previous, version: str, target: Path) -> None:
     if not isinstance(entries, dict) or "index.html" not in entries or "index.json" not in entries:
         raise VersionedReportError(f"Version {version} has an invalid file list.")
 
+    stopped = threading.Event()
+
     def one(item: tuple[str, str]) -> None:
+        if stopped.is_set():
+            return
+        try:
+            restore(item)
+        except BaseException:
+            stopped.set()
+            raise
+
+    def restore(item: tuple[str, str]) -> None:
         relative, digest = item
         data = previous.required(f"{version}/{_safe(relative)}")
         if sha256(data).hexdigest() != digest:
@@ -250,7 +312,7 @@ def _restore(previous: _Previous, version: str, target: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ThreadPoolExecutor(max_workers=_RESTORE_WORKERS) as pool:
         list(pool.map(one, entries.items()))
     (target / "files.json").write_bytes(raw)
 
