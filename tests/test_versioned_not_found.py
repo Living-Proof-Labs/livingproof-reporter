@@ -331,7 +331,7 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
     def serve(root: Path, mount: str = ""):
         mount_prefix = f"/{mount.strip('/')}" if mount.strip("/") else ""
         published = root / "published"
-        published.mkdir(exist_ok=True)
+        published.mkdir(parents=True, exist_ok=True)
         site = published / mount.strip("/") if mount.strip("/") else published
         site.mkdir(parents=True, exist_ok=True)
 
