@@ -2,18 +2,61 @@
 """Loopback server tests for static viewer and local results directory."""
 
 import json
+import shutil
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import pytest
-from livingproof_results import schema_text
+from livingproof_results import GOLDEN_RUN_ID, copy_golden, rebuild_index, schema_text
 
 from livingproof_reporter import server as server_module
+from livingproof_reporter import views as views_module
 from livingproof_reporter.server import ReporterConfigError, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = {
+    "kind": "github-actions-artifacts",
+    "location": "Living-Proof-Labs/verification-report-template",
+    "ref": "main",
+}
+
+
+def _fake_lantern_view(tmp_path: Path, monkeypatch) -> None:
+    package = tmp_path / "pkgs" / f"lantern_srv_{tmp_path.name.replace('-', '_')}"
+    (package / "view").mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "view" / "index.html").write_text(
+        f"<!doctype html><html><head>{views_module.CSP_META}</head><body>ok</body></html>",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path / "pkgs"))
+    module = package.name
+    point = SimpleNamespace(
+        name="example-lantern-check",
+        load=lambda: __import__(module),
+        dist=SimpleNamespace(name="example-lantern-check", version="0.0.1"),
+    )
+    monkeypatch.setattr(views_module, "_entry_points", lambda: [point])
+
+
+def _capped_results_with_older_view(tmp_path: Path) -> tuple[Path, str]:
+    folder = copy_golden(tmp_path / "results")
+    older_manifest_path = folder / "runs" / GOLDEN_RUN_ID / "run.json"
+    older = json.loads(older_manifest_path.read_text(encoding="utf-8"))
+    older["evaluators"].append({**older["evaluators"][0], "id": "example-lantern-check"})
+    older_manifest_path.write_text(json.dumps(older, indent=2) + "\n", encoding="utf-8")
+
+    newer_id = "0193a8f0-0000-7000-8000-000000000020"
+    newer_dir = folder / "runs" / newer_id
+    shutil.copytree(folder / "runs" / GOLDEN_RUN_ID, newer_dir)
+    newer = json.loads((newer_dir / "run.json").read_text(encoding="utf-8"))
+    newer["id"] = newer_id
+    newer["evaluators"] = [ev for ev in newer["evaluators"] if ev["id"] != "example-lantern-check"]
+    (newer_dir / "run.json").write_text(json.dumps(newer, indent=2) + "\n", encoding="utf-8")
+    return folder, newer_id
 
 
 def test_serves_static_viewer_and_results_without_embedding_json():
@@ -76,6 +119,128 @@ def test_schema_comes_from_the_results_api_not_its_file_layout(monkeypatch):
         server.shutdown()
         server.server_close()
     assert served == sentinel.encode("utf-8")
+
+
+def test_serve_collects_views_only_from_runs_listed_in_index(tmp_path, monkeypatch):
+    _fake_lantern_view(tmp_path, monkeypatch)
+    folder, newer_id = _capped_results_with_older_view(tmp_path)
+
+    # Positive control: when the older run is listed, its registered view is served.
+    rebuild_index(folder, limit=None, source=SOURCE)
+    full_server = create_server(folder, host="127.0.0.1", port=0)
+    thread = threading.Thread(target=full_server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = full_server.server_address[1]
+        listing = json.loads(
+            urlopen(f"http://127.0.0.1:{port}/evaluators/views.json").read().decode("utf-8")
+        )
+        assert "example-lantern-check" in listing["views"]
+    finally:
+        full_server.shutdown()
+        full_server.server_close()
+
+    # Capped index: only newer_id is listed, so the unlisted older run's view is not served.
+    rebuild_index(folder, limit=1, source=SOURCE)
+    seen: list[list[str]] = []
+    real_stored = server_module.stored_evaluator_ids
+
+    def spy_stored(results_dir, run_ids):
+        ids = list(run_ids)
+        seen.append(ids)
+        return real_stored(results_dir, ids)
+
+    monkeypatch.setattr(server_module, "stored_evaluator_ids", spy_stored)
+    capped_server = create_server(folder, host="127.0.0.1", port=0)
+    thread = threading.Thread(target=capped_server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert seen == [[newer_id]]
+        port = capped_server.server_address[1]
+        with pytest.raises(HTTPError) as exc_info:
+            urlopen(f"http://127.0.0.1:{port}/evaluators/views.json")
+        assert exc_info.value.code == 404
+        with pytest.raises(HTTPError) as view_exc:
+            urlopen(f"http://127.0.0.1:{port}/evaluators/example-lantern-check/view/index.html")
+        assert view_exc.value.code == 404
+    finally:
+        capped_server.shutdown()
+        capped_server.server_close()
+
+
+def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp_path):
+    folder, newer_id = _capped_results_with_older_view(tmp_path)
+    (folder / "index.json").unlink()
+    assert server_module._listed_run_ids(folder) == []
+
+    for bad in ("not json", "[]", '{"runs": null}', '{"runs": "oops"}'):
+        (folder / "index.json").write_text(bad, encoding="utf-8")
+        if bad == "not json":
+            with pytest.raises(ValueError):
+                server_module._listed_run_ids(folder)
+        else:
+            assert server_module._listed_run_ids(folder) == []
+
+    (folder / "index.json").write_text(
+        json.dumps(
+            {
+                "runs": [
+                    "bad-entry",
+                    {"id": 123},
+                    {"id": "../outside"},
+                    {"id": "missing-run"},
+                    {"id": newer_id},
+                    {"id": newer_id},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert server_module._listed_run_ids(folder) == [newer_id]
+
+    # Symlinked index.json pointing outside results_dir is ignored.
+    outside = tmp_path / "outside-index.json"
+    outside.write_text(json.dumps({"runs": [{"id": GOLDEN_RUN_ID}]}), encoding="utf-8")
+    (folder / "index.json").unlink()
+    (folder / "index.json").symlink_to(outside)
+    assert server_module._listed_run_ids(folder) == []
+
+
+def test_serve_skips_malformed_index_and_missing_listed_run_json(tmp_path, monkeypatch):
+    _fake_lantern_view(tmp_path, monkeypatch)
+    folder, newer_id = _capped_results_with_older_view(tmp_path)
+    # Remove run.json from a listed run while keeping another valid listed run.
+    (folder / "runs" / newer_id / "run.json").unlink()
+    (folder / "index.json").write_text(
+        json.dumps({"runs": [{"id": newer_id}, {"id": GOLDEN_RUN_ID}]}),
+        encoding="utf-8",
+    )
+    server = create_server(folder, host="127.0.0.1", port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        listing = json.loads(
+            urlopen(f"http://127.0.0.1:{port}/evaluators/views.json").read().decode("utf-8")
+        )
+        assert "example-lantern-check" in listing["views"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # Corrupt index.json falls back cleanly to serving no views.
+    (folder / "index.json").write_text("{corrupt", encoding="utf-8")
+    corrupt_server = create_server(folder, host="127.0.0.1", port=0)
+    thread = threading.Thread(target=corrupt_server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = corrupt_server.server_address[1]
+        with pytest.raises(HTTPError) as exc_info:
+            urlopen(f"http://127.0.0.1:{port}/evaluators/views.json")
+        assert exc_info.value.code == 404
+    finally:
+        corrupt_server.shutdown()
+        corrupt_server.server_close()
 
 
 def test_refuses_non_loopback_host(tmp_path):

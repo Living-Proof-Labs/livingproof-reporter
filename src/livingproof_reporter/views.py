@@ -178,7 +178,7 @@ def is_view_path(parts: list[str]) -> bool:
 
 
 def stored_evaluator_ids(results_dir: Path, run_ids: Iterable[str]) -> set[str]:
-    """Evaluator ids the runs store. Used only to choose among installed views."""
+    """Evaluator ids the given runs store. Used only to choose among installed views."""
     ids: set[str] = set()
     for run_id in run_ids:
         run = json.loads((results_dir / "runs" / run_id / "run.json").read_text(encoding="utf-8"))
