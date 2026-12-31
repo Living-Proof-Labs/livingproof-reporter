@@ -122,7 +122,8 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     "--version",
     "version",
     default=None,
-    help="Version directory to publish, for example 1.2.3. Omit with --github-workflow.",
+    help="Version directory to publish, for example 1.2.3. "
+    "Omit with --github-workflow or --preserve-previous.",
 )
 @click.option(
     "--output",
@@ -250,11 +251,12 @@ def versioned_command(
     compress_trial_data: bool,
     preserve_previous: bool,
 ) -> None:
-    """Publish one version beside earlier versions, keeping the newest --keep versions.
+    """Publish versioned reports, keeping the newest --keep unprotected versions.
 
     Earlier versions are copied from the previous site; no verification is rerun.
-    Publishing the same version again replaces that version. The rolling viewer's
-    index.json is not changed.
+    Publishing the same version again replaces that version. Pass
+    --preserve-previous to carry earlier versions forward without adding a new
+    one. The rolling viewer's index.json is not changed.
     """
     from .versioned import VersionedReportError, build_versioned
 
@@ -263,6 +265,8 @@ def versioned_command(
 
     try:
         if preserve_previous:
+            if version is not None:
+                raise VersionedReportError("--preserve-previous cannot be combined with --version.")
             if github_repository is not None or github_workflow is not None:
                 raise VersionedReportError(
                     "--preserve-previous cannot be combined with "
@@ -270,8 +274,17 @@ def versioned_command(
                 )
             if rolling_viewer is not None:
                 raise VersionedReportError("--rolling-viewer applies only to workflow mode.")
+            ctx = click.get_current_context(silent=True)
+            if (
+                ctx is not None
+                and ctx.get_parameter_source("compress_above_bytes")
+                is not click.core.ParameterSource.DEFAULT
+            ):
+                raise VersionedReportError(
+                    "--preserve-previous cannot be combined with compression options."
+                )
             result = build_versioned(
-                version="" if version is None else version,
+                version="",
                 output=output,
                 results_dir=results_dir,
                 viewer_dir=viewer_dir,

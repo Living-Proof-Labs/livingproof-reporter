@@ -500,7 +500,9 @@ def test_preserve_previous_carries_forward_and_prunes(pages, tmp_path):
     assert "Manual not found" in (site / "404.html").read_text()
 
 
-def test_preserve_previous_empty_site_succeeds(pages, tmp_path):
+def test_preserve_previous_empty_site_succeeds(pages, tmp_path, monkeypatch):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     site = tmp_path / "empty-site"
     site.mkdir()
     result = CliRunner().invoke(
@@ -512,14 +514,54 @@ def test_preserve_previous_empty_site_succeeds(pages, tmp_path):
             str(site / "reports"),
             "--previous-site",
             pages.url,
+            "--protect",
+            "0.1.0",
         ],
     )
     ok(result)
     assert "Retained versions: none" in result.output
+    assert "protected versions are not published" in result.output
     catalog = json.loads((site / "reports/index.json").read_text())
-    assert catalog == {"format": versioned.FORMAT, "keep": 10, "versions": {}}
+    assert catalog == {"format": versioned.FORMAT, "keep": 10, "protected": [], "versions": {}}
     assert "No report versions have been published." in (site / "reports/index.html").read_text()
     assert (site / "404.html").is_file()
+    assert "Retained versions: none" in summary.read_text()
+
+
+def test_preserve_previous_keeps_protected_and_workflow_state(pages, tmp_path):
+    ok(pages.deploy("1.0.0", "--keep", "2"))
+    ok(pages.deploy("1.1.0", "--keep", "2"))
+    catalog_path = pages.published / "project/reports/index.json"
+    catalog = json.loads(catalog_path.read_text())
+    catalog["workflow"] = "Living-Proof-Labs/example:qualify.yml"
+    catalog["through_run"] = 42
+    catalog["pending_runs"] = []
+    catalog_path.write_text(json.dumps(catalog))
+
+    site = tmp_path / "site"
+    site.mkdir()
+    result = CliRunner().invoke(
+        report,
+        [
+            "versioned",
+            "--preserve-previous",
+            "--output",
+            str(site / "reports"),
+            "--previous-site",
+            pages.url,
+            "--keep",
+            "1",
+            "--protect",
+            "1.0.0",
+        ],
+    )
+    ok(result)
+    updated = json.loads((site / "reports/index.json").read_text())
+    assert set(updated["versions"]) == {"1.0.0", "1.1.0"}
+    assert updated["protected"] == ["1.0.0"]
+    assert updated["workflow"] == "Living-Proof-Labs/example:qualify.yml"
+    assert updated["through_run"] == 42
+    assert updated["pending_runs"] == []
 
 
 def test_preserve_previous_rejects_unversioned_and_missing_files(pages, tmp_path):
@@ -563,20 +605,28 @@ def test_preserve_previous_rejects_unversioned_and_missing_files(pages, tmp_path
 
 
 @pytest.mark.parametrize(
-    "extra",
+    ("extra", "expected"),
     [
-        [],
-        ["--previous-dir", "{prev}", "--version", "1.0.0"],
-        ["--previous-dir", "{prev}", "--results-dir", "{prev}"],
-        ["--previous-dir", "{prev}", "--viewer-dir", "{prev}"],
-        ["--previous-dir", "{prev}", "--compress"],
-        ["--previous-dir", "{prev}", "--compress-trial-data"],
-        ["--previous-dir", "{prev}", "--github-repository", "owner/repo"],
-        ["--previous-dir", "{prev}", "--github-workflow", "verify.yml"],
-        ["--previous-dir", "{prev}", "--rolling-viewer", "{prev}"],
+        ([], "requires --previous-site or --previous-dir"),
+        (
+            ["--previous-site", "http://127.0.0.1:9/", "--previous-dir", "{prev}"],
+            "only one of --previous-site or --previous-dir",
+        ),
+        (["--previous-dir", "{prev}", "--version", "1.0.0"], "cannot be combined with --version"),
+        (["--previous-dir", "{prev}", "--version", ""], "cannot be combined with --version"),
+        (["--previous-dir", "{prev}", "--version", "   "], "cannot be combined with --version"),
+        (["--previous-dir", "{prev}", "--results-dir", "{prev}"], "--results-dir"),
+        (["--previous-dir", "{prev}", "--viewer-dir", "{prev}"], "--viewer-dir"),
+        (["--previous-dir", "{prev}", "--compress"], "compression options"),
+        (["--previous-dir", "{prev}", "--compress-trial-data"], "compression options"),
+        (["--previous-dir", "{prev}", "--compress-rolling", "{prev}"], "compression options"),
+        (["--previous-dir", "{prev}", "--compress-above-bytes", "500000"], "compression options"),
+        (["--previous-dir", "{prev}", "--github-repository", "owner/repo"], "--github-repository"),
+        (["--previous-dir", "{prev}", "--github-workflow", "verify.yml"], "--github-workflow"),
+        (["--previous-dir", "{prev}", "--rolling-viewer", "{prev}"], "--rolling-viewer"),
     ],
 )
-def test_preserve_previous_rejects_conflicting_flags(tmp_path, extra):
+def test_preserve_previous_rejects_conflicting_flags(tmp_path, extra, expected):
     prev = tmp_path / "prev"
     prev.mkdir()
     output = tmp_path / "out"
@@ -585,4 +635,24 @@ def test_preserve_previous_rejects_conflicting_flags(tmp_path, extra):
         report, ["versioned", "--preserve-previous", "--output", str(output), *args]
     )
     assert result.exit_code != 0
+    assert expected in result.output
     assert not output.exists()
+
+
+def test_preserve_previous_direct_rejects_whitespace_version_and_workflow_state(tmp_path):
+    prev = tmp_path / "prev"
+    prev.mkdir()
+    with pytest.raises(versioned.VersionedReportError, match="--version"):
+        versioned.build_versioned(
+            output=tmp_path / "out-ws",
+            version="   ",
+            previous_dir=prev,
+            preserve_previous=True,
+        )
+    with pytest.raises(versioned.VersionedReportError, match="workflow state"):
+        versioned.build_versioned(
+            output=tmp_path / "out-wf",
+            previous_dir=prev,
+            workflow_state={"workflow": "owner/repo:wf.yml"},
+            preserve_previous=True,
+        )

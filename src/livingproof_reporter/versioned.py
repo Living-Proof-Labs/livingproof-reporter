@@ -466,6 +466,7 @@ def build_versioned(
     The output contains only versioned reports, so a caller's rolling viewer is
     left unchanged. Pruned versions are not downloaded.
     """
+    raw_version = version
     version = version.strip()
     output = Path(output).absolute()
     from .report_storage import validate_threshold
@@ -488,12 +489,17 @@ def build_versioned(
     else:
         site_root = None
     if preserve_previous:
-        if version:
+        if raw_version:
             raise VersionedReportError("--preserve-previous cannot be combined with --version.")
-        if prepared is not None or results_dir is not None or viewer_dir is not None:
+        if (
+            prepared is not None
+            or results_dir is not None
+            or viewer_dir is not None
+            or workflow_state is not None
+        ):
             raise VersionedReportError(
                 "--preserve-previous cannot be combined with --results-dir, "
-                "--viewer-dir, or workflow mode."
+                "--viewer-dir, workflow mode, or workflow state."
             )
         if compress or compress_trial_data or compress_rolling is not None:
             raise VersionedReportError(
