@@ -133,22 +133,50 @@ def test_clean_wheel_install_pulls_every_dependency_at_its_floor_and_serves_the_
     ep_check = _run(
         [
             python,
+            "-I",
             "-c",
             (
-                "from importlib.metadata import entry_points; "
+                "import json; from importlib.metadata import entry_points; "
                 "import click; "
                 "eps = [e for e in entry_points(group='livingproof.commands') if e.name == 'report']; "
                 "assert len(eps) == 1, eps; "
                 "assert not list(entry_points(group='livingproof.capability.commands')); "
                 "cmd = eps[0].load(); "
                 "assert isinstance(cmd, click.Group), type(cmd); "
-                "assert sorted(cmd.commands) == ['assemble', 'serve'], sorted(cmd.commands); "
-                "print('ENTRY_POINT_OK')"
+                "print('ENTRY_POINT_OK ' + json.dumps(sorted(cmd.commands)))"
             ),
         ],
         tmp_path,
     )
-    assert "ENTRY_POINT_OK" in ep_check
+    from livingproof_reporter.cli import report as source_report
+
+    marker = next(line for line in ep_check.splitlines() if line.startswith("ENTRY_POINT_OK "))
+    installed_commands = json.loads(marker.removeprefix("ENTRY_POINT_OK "))
+    assert installed_commands == sorted(source_report.commands)
+    assert {"assemble", "serve", "versioned"} <= set(installed_commands)
+
+    installed_cli = bin_dir / "livingproof-reporter"
+    root_help = _run([installed_cli, "--help"], tmp_path)
+    for command_name in installed_commands:
+        assert command_name in root_help
+        assert "Usage:" in _run([installed_cli, command_name, "--help"], tmp_path)
+
+    versioned_site = tmp_path / "installed-versioned"
+    _run(
+        [
+            installed_cli,
+            "versioned",
+            "--version",
+            "1.0.0",
+            "--viewer-dir",
+            with_image_out,
+            "--output",
+            versioned_site / "reports",
+        ],
+        tmp_path,
+    )
+    versioned_manifest = versioned_site / "reports" / "1.0.0" / "runs" / GOLDEN_RUN_ID / "run.json"
+    assert json.loads(versioned_manifest.read_text(encoding="utf-8")) == data
 
     cli = bin_dir / "livingproof-reporter"
     assert "serve" in _run([cli, "--help"], tmp_path)
