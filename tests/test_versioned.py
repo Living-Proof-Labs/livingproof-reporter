@@ -300,13 +300,18 @@ def test_parse_retry_after_supports_seconds_and_http_date():
     future = email.utils.format_datetime(now + timedelta(seconds=12), usegmt=True)
     past = email.utils.format_datetime(now - timedelta(seconds=5), usegmt=True)
     assert versioned._parse_retry_after({"Retry-After": "4"}) == 4.0
+    assert versioned._parse_retry_after({"Retry-After": "-5"}) == 0.0
     assert versioned._parse_retry_after({"Retry-After": "999"}) == (
         versioned._READ_MAX_RETRY_AFTER_SECONDS
     )
+    assert versioned._parse_retry_after({"Retry-After": "nan"}) is None
+    assert versioned._parse_retry_after({"Retry-After": "inf"}) is None
+    assert versioned._parse_retry_after({"Retry-After": ""}) is None
     assert versioned._parse_retry_after({"Retry-After": future}, now=now) == 12.0
     assert versioned._parse_retry_after({"Retry-After": past}, now=now) == 0.0
     assert versioned._parse_retry_after({"Retry-After": "not-a-date"}) is None
     assert versioned._parse_retry_after({}) is None
+    assert versioned._parse_retry_after(None) is None
 
 
 def test_transient_network_errors_retry_and_non_retryable_fails_immediately(monkeypatch):
@@ -360,6 +365,17 @@ def test_transient_network_errors_retry_and_non_retryable_fails_immediately(monk
 
     monkeypatch.setattr(urllib.request, "urlopen", incomplete_once)
     assert previous.read("index.json") == b"recovered"
+    assert len(delays) == 1
+
+    delays.clear()
+
+    def timeout_once(request, timeout=60):
+        if not delays:
+            raise TimeoutError("timed out")
+        return _FakeResponse(b"after-timeout")
+
+    monkeypatch.setattr(urllib.request, "urlopen", timeout_once)
+    assert previous.read("index.json") == b"after-timeout"
     assert len(delays) == 1
 
     delays.clear()
