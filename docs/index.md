@@ -126,6 +126,11 @@ connection fails, the reporter tries each request up to five times with
 exponential backoff. It stops if all attempts fail, without publishing partial
 output. A 404 is not retried: it means the file is absent, and a missing retained
 file still fails the publication.
+HTTP 429 rate limiting allows up to six attempts. The reporter waits for
+Retry-After when the server provides it, capped at 60 seconds; otherwise it uses
+exponential backoff with jitter. Downloads start with up to eight concurrent
+requests, reduced from the previous sixteen. A 429 pauses all downloads from that
+site for the same cooldown and reduces their concurrency to two.
 
 Repeat `--protect <version>` for each version that must never be pruned, for
 example `--protect 1.0.0 --protect 1.1.0`. Protected versions are carried forward

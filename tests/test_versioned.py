@@ -270,7 +270,14 @@ def test_other_transient_http_statuses_retry_and_honor_retry_after(pages, monkey
     ok(pages.deploy("1.0.0"))
 
     delays: list[float] = []
-    monkeypatch.setattr(versioned.time, "sleep", delays.append)
+    if status == 429:
+        from test_versioned_rate_limit import Clock, ClockInstance
+
+        clock = Clock()
+        delays = clock.sleeps
+        monkeypatch.setattr(versioned, "time", ClockInstance(clock))
+    else:
+        monkeypatch.setattr(versioned.time, "sleep", delays.append)
 
     lock = threading.Lock()
     failed_once = {"done": False}

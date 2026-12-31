@@ -102,11 +102,18 @@ def retry_demo(output: Path, work: Path) -> list[dict]:
     before = tree(source / "reports/1.0.0")
     target = "/reports/1.0.0/index.json"
     results = []
-    for name, persistent in [("temporary", False), ("persistent", True)]:
+    cases = [
+        ("temporary", False, 503),
+        ("persistent", True, 503),
+        ("rate-limit-temporary", False, 429),
+        ("rate-limit-persistent", True, 429),
+    ]
+    for name, persistent, status in cases:
         statuses: list[int] = []
 
         class Handler(SimpleHTTPRequestHandler):
             persistent = False
+            status = 503
             statuses: ClassVar[list[int]] = []
 
             def log_message(self, format, *args):
@@ -115,19 +122,30 @@ def retry_demo(output: Path, work: Path) -> list[dict]:
             def do_GET(self):
                 path = urlsplit(self.path).path
                 if path == target and (self.persistent or not self.statuses):
-                    self.statuses.append(503)
-                    self.send_error(503)
+                    self.statuses.append(self.status)
+                    if self.status == 429:
+                        self.send_response(429)
+                        self.send_header("Retry-After", "1")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    else:
+                        self.send_error(self.status)
                     return
                 if path == target:
                     self.statuses.append(200)
                 super().do_GET()
 
         Handler.persistent = persistent  # type: ignore[attr-defined]
+        Handler.status = status  # type: ignore[attr-defined]
         Handler.statuses = statuses  # type: ignore[attr-defined]
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(source)))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        destination = output / "retry" / "reports" if not persistent else work / "failed/reports"
+        destination = (
+            output / ("retry" if name == "temporary" else name) / "reports"
+            if not persistent
+            else work / name / "reports"
+        )
         command = [
             str(Path(sys.executable).parent / "livingproof-reporter"),
             "versioned",
@@ -153,16 +171,16 @@ def retry_demo(output: Path, work: Path) -> list[dict]:
         elapsed = time.monotonic() - started
         if persistent:
             assert completed.returncode != 0
-            assert "HTTP 503" in completed.stderr and "Could not read" in completed.stderr
+            assert f"HTTP {status}" in completed.stderr and "Could not read" in completed.stderr
             assert not destination.exists()
-            assert statuses == [503] * 5
+            assert statuses == [status] * (6 if status == 429 else 5)
             error = completed.stderr.strip().replace(
                 f"http://127.0.0.1:{server.server_address[1]}", "http://previous-site"
             )
         else:
             if completed.returncode:
                 raise RuntimeError(completed.stdout + "\n" + completed.stderr)
-            assert statuses == [503, 200]
+            assert statuses == [status, 200]
             assert tree(destination / "1.0.0") == before
             # Only the carried-forward reports are part of this example.
             (destination.parent / "404.html").unlink(missing_ok=True)
@@ -456,16 +474,26 @@ def build(output: Path) -> None:
             f"(SHA-256 <code>{record['rolling_index_sha256_after']}</code>).</p></section>"
         )
     retry_rows = []
+    labels = {
+        "temporary": "Temporary 503",
+        "persistent": "Persistent 503",
+        "rate-limit-temporary": "Temporary 429 (Retry-After: 1)",
+        "rate-limit-persistent": "Persistent 429 (Retry-After: 1)",
+    }
     for retry in retries:
-        temporary_failure = retry["case"] == "temporary"
-        outcome = (
-            '<a href="retry/reports/1.0.0/index.html">/reports/1.0.0/</a> carried forward; '
-            "every file matches the previous publication."
-            if temporary_failure
-            else "Publication failed and no output was created. Previous reports are unchanged."
-        )
+        name = retry["case"]
+        if retry["exit_code"] == 0:
+            folder = "retry" if name == "temporary" else name
+            outcome = (
+                f'<a href="{folder}/reports/1.0.0/index.html">/reports/1.0.0/</a> carried forward; '
+                "every file matches the previous publication."
+            )
+        else:
+            outcome = (
+                "Publication failed and no output was created. Previous reports are unchanged."
+            )
         retry_rows.append(
-            f"<tr><td>{'Temporary failure' if temporary_failure else 'Persistent failure'}</td>"
+            f"<tr><td>{labels[name]}</td>"
             f"<td>{' → '.join(str(code) for code in retry['responses'])}</td>"
             f"<td>{retry['exit_code']}</td><td>{retry['seconds']}</td><td>{outcome}</td></tr>"
         )
@@ -474,12 +502,16 @@ def build(output: Path) -> None:
         '<section id="carry-forward-retries"><h2>Retrying when the previous site is unavailable</h2>'
         "<p>A local server provided the previous site and returned errors for "
         "<code>/reports/1.0.0/index.json</code>. The reporter makes up to five attempts "
-        "with exponential backoff.</p>"
+        "for server errors and up to six for rate limiting. It honors Retry-After, "
+        "up to 60 seconds, and otherwise uses exponential backoff with jitter.</p>"
+        "<p>Carry-forward downloads use up to eight concurrent requests. After a 429, "
+        "all downloads from that site wait for the same cooldown and continue with at most "
+        "two concurrent requests.</p>"
         "<table><thead><tr><th>Case</th><th>HTTP responses</th><th>Exit code</th>"
         "<th>Seconds</th><th>Result</th></tr></thead><tbody>"
         + "".join(retry_rows)
         + "</tbody></table><pre><code>"
-        + html.escape(retries[1]["error"])
+        + html.escape("\n".join(r["error"] for r in retries if r["error"]))
         + "</code></pre></section>",
     )
     page = (
