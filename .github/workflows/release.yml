@@ -167,6 +167,54 @@ jobs:
           version: ${{ needs.release.outputs.version }}
           release-tag: ${{ needs.release.outputs.git-tag }}
           source-commit: ${{ needs.release.outputs.commit }}
+  store-manual:
+    needs: [release, build-manual]
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      github.repository == 'Living-Proof-Labs/livingproof-reporter' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      needs.release.outputs.commit == github.sha &&
+      needs.build-manual.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Require exact accepted artifact receipt
+        env:
+          ARTIFACT_ID: ${{ needs.build-manual.outputs.artifact-id }}
+          TAR_SHA256: ${{ needs.build-manual.outputs.tar-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TAR_SHA256" =~ ^[0-9a-f]{64}$ ]]
+      - name: Download only the accepted release manual
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.build-manual.outputs.artifact-id }}
+          path: ${{ runner.temp }}/accepted-manual
+          merge-multiple: true
+      - name: Check exact accepted Pages tar bytes
+        env:
+          ROOT: ${{ runner.temp }}/accepted-manual
+          TAR_SHA256: ${{ needs.build-manual.outputs.tar-sha256 }}
+        run: |
+          set -euo pipefail
+          test -f "$ROOT/artifact.tar" && test ! -L "$ROOT/artifact.tar"
+          test "$(find "$ROOT" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1
+          printf '%s  %s\n' "$TAR_SHA256" "$ROOT/artifact.tar" | sha256sum --strict -c -
+      - name: Publish the exact accepted release manual to the package registry
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/manual-registry@9134867a005009d3e222af7819d2f437d55e8757 # v2.13.0
+        with:
+          mode: publish
+          release-tag: ${{ needs.release.outputs.git-tag }}
+          release-commit: ${{ needs.release.outputs.commit }}
+          archive: ${{ runner.temp }}/accepted-manual/artifact.tar
+          tar-sha256: ${{ needs.build-manual.outputs.tar-sha256 }}
   deploy-docs:
     needs: [release, build-manual]
     if: needs.build-manual.result == 'success'

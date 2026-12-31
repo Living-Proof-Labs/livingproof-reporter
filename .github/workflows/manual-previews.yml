@@ -21,6 +21,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: read
+      attestations: read
       pages: write
       id-token: write
     concurrency:
@@ -34,8 +36,27 @@ jobs:
         id: release
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@37c3ee136592e4c90a84a5059c25f2008efd2008 # v2.9.7
 
-      - name: Assemble open PR previews over latest release
+      - name: Restore attested released manual or identify explicit historical release
+        id: registry
         if: steps.release.outputs.has-release == 'true'
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/manual-registry@9134867a005009d3e222af7819d2f437d55e8757 # v2.13.0
+        with:
+          mode: restore
+          release-tag: ${{ steps.release.outputs.tag }}
+          release-commit: ${{ steps.release.outputs.commit }}
+          legacy-through: v5.18.0
+          wait-seconds: '300'
+          main-dir: ${{ runner.temp }}/release-manual
+      - name: Assemble open PR previews over registry-backed release
+        if: steps.release.outputs.has-release == 'true' && steps.registry.outputs.restored == 'true'
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@37c3ee136592e4c90a84a5059c25f2008efd2008 # v2.9.7
+        with:
+          preview-workflow: verify.yml
+          main-dir: ${{ runner.temp }}/release-manual
+          output-dir: ${{ runner.temp }}/combined-site
+          artifact-name: github-pages-${{ github.run_attempt }}
+      - name: Assemble open PR previews over explicitly pre-cutover release
+        if: steps.release.outputs.has-release == 'true' && steps.registry.outputs.restored == 'false'
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@37c3ee136592e4c90a84a5059c25f2008efd2008 # v2.9.7
         with:
           preview-workflow: verify.yml
