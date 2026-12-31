@@ -131,6 +131,11 @@ Retry-After when the server provides it, capped at 60 seconds; otherwise it uses
 exponential backoff with jitter. Downloads start with up to eight concurrent
 requests, reduced from the previous sixteen. A 429 pauses all downloads from that
 site for the same cooldown and reduces their concurrency to two.
+Each retry attempt and final retry exhaustion is logged to standard error with
+the request method, report path, attempt count, HTTP status or connection error,
+any `Retry-After` header (noting values capped at 60 seconds or unrecognized),
+wait duration, and (for HTTP 429) shared concurrency reduction. Requests that
+succeed after retrying log the method, report path, and attempt count.
 
 Repeat `--protect <version>` for each version that must never be pruned, for
 example `--protect 1.0.0 --protect 1.1.0`. Protected versions are carried forward

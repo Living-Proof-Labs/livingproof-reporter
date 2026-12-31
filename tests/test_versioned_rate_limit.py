@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Rate limiting while carrying reports forward from a published site."""
 
+import io
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from email.utils import format_datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -170,6 +174,17 @@ def test_429_with_retry_after_then_200(site, publisher, clock, header_kind):
     assert clock.sleeps
     assert expected - 1.5 <= max(clock.sleeps) <= min(60.0, expected + 0.5)
     assert site.peak <= 8
+    assert "Retrying GET reports/1.0.0/index.json (attempt 1/6): HTTP 429" in result.stderr
+    assert "concurrency reduced from 8 to 2" in result.stderr
+    assert "Recovered GET reports/1.0.0/index.json on attempt 2." in result.stderr
+    if header_kind == "excessive":
+        assert "Retry-After: 3600, capped at 60s" in result.stderr
+    elif header_kind == "seconds":
+        assert "Retry-After: 12" in result.stderr
+        assert "capped at 60s" not in result.stderr
+    else:
+        assert f"Retry-After: {site.retry_after}" in result.stderr
+        assert "capped at 60s" not in result.stderr
 
 
 @pytest.mark.parametrize("retry_after", [None, "4", "3600"])
@@ -188,14 +203,25 @@ def test_persistent_429_fails_after_bounded_attempts(site, publisher, clock, ret
     assert not output.exists()
     assert tree(site.root) == original
     assert all(0 <= delay <= 60 for delay in clock.sleeps)
+    for attempt in range(1, 6):
+        assert f"Retrying GET reports/1.0.0/index.json (attempt {attempt}/6): HTTP 429" in (
+            result.stderr
+        )
+    assert "Failed GET reports/1.0.0/index.json (attempt 6/6): HTTP 429" in result.stderr
+    assert result.stderr.count("concurrency reduced from 8 to 2") == 1
+    assert "concurrency 2" in result.stderr
     if retry_after is None:
         # Longer backoff than for other server errors: at least 31 seconds in total.
         assert sum(clock.sleeps) >= 31
         assert clock.sleeps[0] >= 1
+        assert "no Retry-After" in result.stderr
     elif retry_after == "4":
         assert max(clock.sleeps) == 4
+        assert "Retry-After: 4" in result.stderr
+        assert "capped at 60s" not in result.stderr
     else:
         assert max(clock.sleeps) == 60
+        assert "Retry-After: 3600, capped at 60s" in result.stderr
 
 
 def test_rate_limit_reduces_shared_concurrency_and_pauses_other_workers(site, clock):
@@ -214,3 +240,175 @@ def test_rate_limit_reduces_shared_concurrency_and_pauses_other_workers(site, cl
     clock.sleeps.clear()
     assert previous.read("other.json") == b"other"
     assert clock.sleeps == [7]
+
+
+def test_retry_after_details_and_sanitization():
+    now = datetime(2026, 12, 31, 9, 0, 0, tzinfo=UTC)
+    far_future = format_datetime(now + timedelta(seconds=120), usegmt=True)
+    near_future = format_datetime(now + timedelta(seconds=12), usegmt=True)
+    assert versioned._parse_retry_after_details({"Retry-After": "999"}) == ("999", 60.0, True)
+    assert versioned._parse_retry_after_details({"Retry-After": "12"}) == ("12", 12.0, False)
+    assert versioned._parse_retry_after_details({"Retry-After": far_future}, now=now) == (
+        far_future,
+        60.0,
+        True,
+    )
+    assert versioned._parse_retry_after_details({"Retry-After": near_future}, now=now) == (
+        near_future,
+        12.0,
+        False,
+    )
+    assert versioned._parse_retry_after_details(
+        {"Retry-After": "bad\x1b[2J\x00\x07\x7f\nline"}
+    ) == (
+        "bad [2J line",
+        None,
+        False,
+    )
+    assert versioned._sanitize_log_text("a\x9b31mb") == "a 31mb"
+    assert versioned._parse_retry_after_details({"Retry-After": ""}) == (None, None, False)
+    assert versioned._parse_retry_after_details(None) == (None, None, False)
+    assert versioned._format_retry_after("bad line", None, False) == (
+        "Retry-After: bad line, unrecognized"
+    )
+    assert versioned._format_retry_after("999", 60.0, True) == "Retry-After: 999, capped at 60s"
+
+
+def test_retry_logging_for_5xx_head_and_transport_errors(monkeypatch, capsys, clock):
+    def headers(**values: str) -> Message:
+        message = Message()
+        for key, value in values.items():
+            message[key] = value
+        return message
+
+    class _FakeResponse:
+        def __init__(self, body: bytes, response_headers: dict[str, str] | None = None) -> None:
+            self.body = body
+            self.headers = response_headers or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return self.body
+
+    previous = versioned._Previous("https://user:secret@example.test", local_directory=False)
+    calls = 0
+
+    def flaky_503_head(request, timeout=60):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise urllib.error.HTTPError(
+                request.full_url,
+                503,
+                "Service Unavailable",
+                headers(**{"Retry-After": "2"}),
+                io.BytesIO(),
+            )
+        return _FakeResponse(b"", {"Content-Length": "42"})
+
+    monkeypatch.setattr(urllib.request, "urlopen", flaky_503_head)
+    assert previous.read("1.0.0/index.json", head=True) == b"42"
+    err = capsys.readouterr().err
+    assert "Retrying HEAD reports/1.0.0/index.json (attempt 1/5): HTTP 503 (Retry-After: 2);" in (
+        err
+    )
+    assert "Recovered HEAD reports/1.0.0/index.json on attempt 2." in err
+    assert "user" not in err and "secret" not in err and "versioned-reports=" not in err
+
+    calls = 0
+
+    def flaky_urlerror(request, timeout=60):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise urllib.error.URLError("reset\x1b[31m\nby peer")
+        return _FakeResponse(b"ok")
+
+    monkeypatch.setattr(urllib.request, "urlopen", flaky_urlerror)
+    assert previous.read("1.0.0/index.json") == b"ok"
+    err = capsys.readouterr().err
+    assert "Retrying GET reports/1.0.0/index.json (attempt 1/5): reset [31m by peer;" in err
+    assert "Recovered GET reports/1.0.0/index.json on attempt 2." in err
+
+    calls = 0
+
+    def empty_errors(request, timeout=60):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise urllib.error.URLError("")
+        if calls == 2:
+            raise TimeoutError()
+        return _FakeResponse(b"ok")
+
+    monkeypatch.setattr(urllib.request, "urlopen", empty_errors)
+    assert previous.read("1.0.0/index.json") == b"ok"
+    err = capsys.readouterr().err
+    assert "Retrying GET reports/1.0.0/index.json (attempt 1/5): URLError;" in err
+    assert "Retrying GET reports/1.0.0/index.json (attempt 2/5): TimeoutError;" in err
+    assert "Recovered GET reports/1.0.0/index.json on attempt 3." in err
+
+    calls = 0
+
+    def mixed_429_503(request, timeout=60):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise urllib.error.HTTPError(
+                request.full_url, 429, "Too Many Requests", headers(), io.BytesIO()
+            )
+        if calls == 2:
+            raise urllib.error.HTTPError(
+                request.full_url, 503, "Service Unavailable", headers(), io.BytesIO()
+            )
+        return _FakeResponse(b"mixed")
+
+    monkeypatch.setattr(urllib.request, "urlopen", mixed_429_503)
+    assert previous.read("1.0.0/index.json") == b"mixed"
+    err = capsys.readouterr().err
+    assert "attempt 1/6): HTTP 429 (no Retry-After);" in err
+    assert "attempt 2/5): HTTP 503 (no Retry-After);" in err
+    assert "Recovered GET reports/1.0.0/index.json on attempt 3." in err
+    assert "user" not in err and "secret" not in err and "versioned-reports=" not in err
+
+    def persistent_503(request, timeout=60):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            503,
+            "Service Unavailable",
+            headers(),
+            io.BytesIO(),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", persistent_503)
+    with pytest.raises(versioned.VersionedReportError, match="HTTP 503"):
+        previous.read("1.0.0/index.json")
+    err = capsys.readouterr().err
+    assert "Retrying GET reports/1.0.0/index.json (attempt 4/5): HTTP 503 (no Retry-After);" in err
+    assert "Failed GET reports/1.0.0/index.json (attempt 5/5): HTTP 503 (no Retry-After);" in err
+
+    def not_found(request, timeout=60):
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", headers(), io.BytesIO())
+
+    monkeypatch.setattr(urllib.request, "urlopen", not_found)
+    assert previous.read("1.0.0/index.json") is None
+    assert capsys.readouterr().err == ""
+
+    def forbidden(request, timeout=60):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            403,
+            "Forbidden",
+            headers(),
+            io.BytesIO(),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", forbidden)
+    with pytest.raises(versioned.VersionedReportError, match="HTTP 403"):
+        previous.read("1.0.0/index.json")
+    assert capsys.readouterr().err == ""

@@ -81,32 +81,62 @@ def _encode(relative: str) -> str:
     return "/".join(urllib.parse.quote(part, safe="") for part in relative.split("/"))
 
 
-def _parse_retry_after(headers: Any, *, now: datetime | None = None) -> float | None:
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+
+
+def _sanitize_log_text(value: Any, *, limit: int = 120) -> str:
+    cleaned = _CONTROL_CHARS.sub(" ", str(value))
+    text = " ".join(cleaned.split())
+    if len(text) > limit:
+        return text[: limit - 3] + "..."
+    return text
+
+
+def _parse_retry_after_details(
+    headers: Any, *, now: datetime | None = None
+) -> tuple[str | None, float | None, bool]:
     if headers is None:
-        return None
+        return None, None, False
     raw = headers.get("Retry-After")
     if raw is None:
-        return None
+        return None, None, False
     value = str(raw).strip()
     if not value:
-        return None
+        return None, None, False
+    display = _sanitize_log_text(value, limit=80)
     try:
         seconds = float(value)
     except ValueError:
         seconds = None
     if seconds is not None:
         if not math.isfinite(seconds):
-            return None
-        return max(0.0, min(seconds, _READ_MAX_RETRY_AFTER_SECONDS))
+            return display, None, False
+        capped = seconds > _READ_MAX_RETRY_AFTER_SECONDS
+        return display, max(0.0, min(seconds, _READ_MAX_RETRY_AFTER_SECONDS)), capped
     try:
         target = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError, IndexError, OverflowError):
-        return None
+        return display, None, False
     if target.tzinfo is None:
         target = target.replace(tzinfo=UTC)
     current = datetime.now(UTC) if now is None else now
     delta = (target - current).total_seconds()
-    return max(0.0, min(delta, _READ_MAX_RETRY_AFTER_SECONDS))
+    capped = delta > _READ_MAX_RETRY_AFTER_SECONDS
+    return display, max(0.0, min(delta, _READ_MAX_RETRY_AFTER_SECONDS)), capped
+
+
+def _parse_retry_after(headers: Any, *, now: datetime | None = None) -> float | None:
+    return _parse_retry_after_details(headers, now=now)[1]
+
+
+def _format_retry_after(raw: str | None, parsed: float | None, capped: bool) -> str:
+    if raw is None:
+        return "no Retry-After"
+    if parsed is None:
+        return f"Retry-After: {raw}, unrecognized"
+    if capped:
+        return f"Retry-After: {raw}, capped at {_READ_MAX_RETRY_AFTER_SECONDS:g}s"
+    return f"Retry-After: {raw}"
 
 
 def _retry_delay(attempt: int, retry_after: float | None = None) -> float:
@@ -136,6 +166,7 @@ class _Previous:
         self.local_directory = local_directory
         self.nonce = str(time.time_ns())
         self._condition = threading.Condition()
+        self._log_lock = threading.Lock()
         self._active = 0
         self._limit = _RESTORE_WORKERS
         self._cooldown_until = 0.0
@@ -148,6 +179,10 @@ class _Previous:
             root = Path(source)
             if root.is_symlink() or not root.is_dir():
                 raise VersionedReportError(f"Previous reports directory does not exist: {source}")
+
+    def _log(self, message: str) -> None:
+        with self._log_lock:
+            print(message, file=sys.stderr, flush=True)
 
     def _begin_request(self) -> None:
         # All workers reading this site share the concurrency limit and any
@@ -167,10 +202,12 @@ class _Previous:
             self._active -= 1
             self._condition.notify_all()
 
-    def _rate_limited(self, delay: float) -> None:
+    def _rate_limited(self, delay: float) -> bool:
         with self._condition:
+            reduced = self._limit > _RATE_LIMITED_WORKERS
             self._limit = _RATE_LIMITED_WORKERS
             self._cooldown_until = max(self._cooldown_until, time.monotonic() + delay)
+            return reduced
 
     def read(self, relative: str, *, head: bool = False) -> bytes | None:
         relative = _safe(relative)
@@ -192,15 +229,18 @@ class _Previous:
         url = (
             f"{self.source.rstrip('/')}/reports/{_encode(relative)}?versioned-reports={self.nonce}"
         )
+        method = "HEAD" if head else "GET"
+        label = f"{method} reports/{_sanitize_log_text(relative, limit=240)}"
         attempt = 0
         while True:
             attempt += 1
             request = urllib.request.Request(
                 url,
                 headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"},
-                method="HEAD" if head else "GET",
+                method=method,
             )
             delay = 0.0
+            pending_log: str | None = None
             self._begin_request()
             try:
                 with urllib.request.urlopen(request, timeout=60) as response:
@@ -208,9 +248,14 @@ class _Previous:
                         length = response.headers.get("Content-Length", "")
                         encoding = response.headers.get("Content-Encoding", "").lower()
                         if length.isdigit() and encoding in ("", "identity"):
+                            if attempt > 1:
+                                self._log(f"Recovered {label} on attempt {attempt}.")
                             return length.encode()
                         raise _HeadUnavailable
-                    return response.read()
+                    body = response.read()
+                    if attempt > 1:
+                        self._log(f"Recovered {label} on attempt {attempt}.")
+                    return body
             except urllib.error.HTTPError as exc:
                 headers = exc.headers
                 code = exc.code
@@ -220,27 +265,79 @@ class _Previous:
                 if head and code in (405, 501):
                     raise _HeadUnavailable from exc
                 if code == 429:
+                    raw_retry, retry_after, capped = _parse_retry_after_details(headers)
+                    retry_note = _format_retry_after(raw_retry, retry_after, capped)
                     if attempt >= _RATE_LIMIT_MAX_ATTEMPTS:
+                        self._log(
+                            f"Failed {label} (attempt {attempt}/{_RATE_LIMIT_MAX_ATTEMPTS}): "
+                            f"HTTP 429 ({retry_note}); giving up."
+                        )
                         raise VersionedReportError(
                             f"Could not read {url}: HTTP 429 (rate limited; "
                             f"gave up after {attempt} attempts)"
                         ) from exc
-                    delay = _rate_limit_delay(attempt, _parse_retry_after(headers))
-                    self._rate_limited(delay)
+                    delay = _rate_limit_delay(attempt, retry_after)
+                    reduced = self._rate_limited(delay)
+                    concurrency_note = (
+                        f"shared cooldown; concurrency reduced from {_RESTORE_WORKERS} "
+                        f"to {_RATE_LIMITED_WORKERS}"
+                        if reduced
+                        else f"shared cooldown; concurrency {_RATE_LIMITED_WORKERS}"
+                    )
+                    pending_log = (
+                        f"Retrying {label} (attempt {attempt}/{_RATE_LIMIT_MAX_ATTEMPTS}): "
+                        f"HTTP 429 ({retry_note}); waiting {delay:.2f}s ({concurrency_note})."
+                    )
                 elif code in _TRANSIENT_HTTP_STATUSES and attempt < _READ_MAX_ATTEMPTS:
-                    delay = _retry_delay(attempt, _parse_retry_after(headers))
+                    raw_retry, retry_after, capped = _parse_retry_after_details(headers)
+                    retry_note = _format_retry_after(raw_retry, retry_after, capped)
+                    delay = _retry_delay(attempt, retry_after)
+                    pending_log = (
+                        f"Retrying {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                        f"HTTP {code} ({retry_note}); waiting {delay:.2f}s."
+                    )
                 else:
+                    if code in _TRANSIENT_HTTP_STATUSES:
+                        raw_retry, retry_after, capped = _parse_retry_after_details(headers)
+                        retry_note = _format_retry_after(raw_retry, retry_after, capped)
+                        self._log(
+                            f"Failed {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                            f"HTTP {code} ({retry_note}); giving up."
+                        )
                     raise VersionedReportError(f"Could not read {url}: HTTP {code}") from exc
             except urllib.error.URLError as exc:
+                reason = (
+                    _sanitize_log_text(exc.reason)
+                    or type(exc.reason if isinstance(exc.reason, BaseException) else exc).__name__
+                )
                 if attempt >= _READ_MAX_ATTEMPTS:
+                    self._log(
+                        f"Failed {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                        f"{reason}; giving up."
+                    )
                     raise VersionedReportError(f"Could not read {url}: {exc.reason}") from exc
                 delay = _retry_delay(attempt)
+                pending_log = (
+                    f"Retrying {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                    f"{reason}; waiting {delay:.2f}s."
+                )
             except (http.client.HTTPException, OSError) as exc:
+                reason = _sanitize_log_text(exc) or type(exc).__name__
                 if attempt >= _READ_MAX_ATTEMPTS:
+                    self._log(
+                        f"Failed {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                        f"{reason}; giving up."
+                    )
                     raise VersionedReportError(f"Could not read {url}: {exc}") from exc
                 delay = _retry_delay(attempt)
+                pending_log = (
+                    f"Retrying {label} (attempt {attempt}/{_READ_MAX_ATTEMPTS}): "
+                    f"{reason}; waiting {delay:.2f}s."
+                )
             finally:
                 self._end_request()
+            if pending_log is not None:
+                self._log(pending_log)
             time.sleep(delay)
 
     def file_size(self, relative: str) -> int:
