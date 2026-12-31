@@ -153,7 +153,7 @@ def retry_demo(output: Path, work: Path) -> list[dict]:
         elapsed = time.monotonic() - started
         if persistent:
             assert completed.returncode != 0
-            assert "HTTP 503" in completed.stderr and "after 5 attempts" in completed.stderr
+            assert "HTTP 503" in completed.stderr and "Could not read" in completed.stderr
             assert not destination.exists()
             assert statuses == [503] * 5
             error = completed.stderr.strip().replace(
