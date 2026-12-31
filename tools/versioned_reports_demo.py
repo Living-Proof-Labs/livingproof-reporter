@@ -11,9 +11,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from functools import partial
 from hashlib import sha256
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from typing import ClassVar
+from urllib.parse import unquote, urlsplit
 
 from livingproof_results import rebuild_index
 
@@ -89,6 +94,90 @@ def cli(*args: object, cwd: Path) -> str:
     if completed.returncode:
         raise RuntimeError(f"{shlex.join(command)} failed:\n{completed.stdout}\n{completed.stderr}")
     return completed.stdout
+
+
+def retry_demo(output: Path, work: Path) -> list[dict]:
+    """Republish over HTTP while a local server injects carry-forward failures."""
+    source = output / "two-versions"
+    before = tree(source / "reports/1.0.0")
+    target = "/reports/1.0.0/index.json"
+    results = []
+    for name, persistent in [("temporary", False), ("persistent", True)]:
+        statuses: list[int] = []
+
+        class Handler(SimpleHTTPRequestHandler):
+            persistent = False
+            statuses: ClassVar[list[int]] = []
+
+            def log_message(self, format, *args):
+                pass
+
+            def do_GET(self):
+                path = urlsplit(self.path).path
+                if path == target and (self.persistent or not self.statuses):
+                    self.statuses.append(503)
+                    self.send_error(503)
+                    return
+                if path == target:
+                    self.statuses.append(200)
+                super().do_GET()
+
+        Handler.persistent = persistent  # type: ignore[attr-defined]
+        Handler.statuses = statuses  # type: ignore[attr-defined]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(source)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        destination = output / "retry" / "reports" if not persistent else work / "failed/reports"
+        command = [
+            str(Path(sys.executable).parent / "livingproof-reporter"),
+            "versioned",
+            "--version",
+            "1.2.0",
+            "--results-dir",
+            str(ROOT / "fixtures/system-test/pass"),
+            "--output",
+            str(destination),
+            "--previous-site",
+            f"http://127.0.0.1:{server.server_address[1]}/",
+            "--compress",
+        ]
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(
+                command, cwd=work, text=True, capture_output=True, check=False
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        elapsed = time.monotonic() - started
+        if persistent:
+            assert completed.returncode != 0
+            assert "HTTP 503" in completed.stderr and "after 5 attempts" in completed.stderr
+            assert not destination.exists()
+            assert statuses == [503] * 5
+            error = completed.stderr.strip().replace(
+                f"http://127.0.0.1:{server.server_address[1]}", "http://previous-site"
+            )
+        else:
+            if completed.returncode:
+                raise RuntimeError(completed.stdout + "\n" + completed.stderr)
+            assert statuses == [503, 200]
+            assert tree(destination / "1.0.0") == before
+            error = ""
+        assert tree(source / "reports/1.0.0") == before
+        results.append(
+            {
+                "case": name,
+                "file": target,
+                "responses": statuses,
+                "exit_code": completed.returncode,
+                "seconds": round(elapsed, 2),
+                "output_created": destination.exists(),
+                "error": error,
+            }
+        )
+    return results
 
 
 def build(output: Path) -> None:
@@ -277,10 +366,12 @@ def build(output: Path) -> None:
         )
         (case / "pruned-page-preview.html").write_text(text, encoding="utf-8")
 
+    with tempfile.TemporaryDirectory(prefix="versioned-report-retry-demo-") as temporary:
+        retries = retry_demo(output, Path(temporary))
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True
     ).stdout.strip()
-    data = {"checked_out_commit": commit, "cases": records}
+    data = {"checked_out_commit": commit, "cases": records, "carry_forward_retries": retries}
     (output / "proof.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     titles = {
@@ -362,6 +453,33 @@ def build(output: Path) -> None:
             "The rolling index is unchanged before and after publishing "
             f"(SHA-256 <code>{record['rolling_index_sha256_after']}</code>).</p></section>"
         )
+    retry_rows = []
+    for retry in retries:
+        temporary_failure = retry["case"] == "temporary"
+        outcome = (
+            '<a href="retry/reports/1.0.0/index.html">/reports/1.0.0/</a> carried forward; '
+            "every file matches the previous publication."
+            if temporary_failure
+            else "Publication failed and no output was created. Previous reports are unchanged."
+        )
+        retry_rows.append(
+            f"<tr><td>{'Temporary failure' if temporary_failure else 'Persistent failure'}</td>"
+            f"<td>{' → '.join(str(code) for code in retry['responses'])}</td>"
+            f"<td>{retry['exit_code']}</td><td>{retry['seconds']}</td><td>{outcome}</td></tr>"
+        )
+    sections.insert(
+        0,
+        '<section id="carry-forward-retries"><h2>Retrying when the previous site is unavailable</h2>'
+        "<p>A local server provided the previous site and returned errors for "
+        "<code>/reports/1.0.0/index.json</code>. The reporter makes up to five attempts "
+        "with exponential backoff.</p>"
+        "<table><thead><tr><th>Case</th><th>HTTP responses</th><th>Exit code</th>"
+        "<th>Seconds</th><th>Result</th></tr></thead><tbody>"
+        + "".join(retry_rows)
+        + "</tbody></table><pre><code>"
+        + html.escape(retries[1]["error"])
+        + "</code></pre></section>",
+    )
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'

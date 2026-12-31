@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import email.utils
 import html
+import http.client
 import json
 import math
 import os
+import random
 import re
 import shutil
+import ssl
 import sys
 import tempfile
 import time
@@ -17,6 +21,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -25,6 +30,11 @@ FORMAT = "livingproof-versioned-reports/2"
 DEFAULT_KEEP = 10
 DEFAULT_MAX_SITE_SIZE_MB = 950
 BYTES_PER_MB = 1_000_000
+READ_ATTEMPTS = 5
+RETRY_BASE_SECONDS = 0.5
+RETRY_MAX_SECONDS = 60.0
+# 501 (Not Implemented) and 505 (HTTP Version Not Supported) do not recover by retrying.
+TRANSIENT_HTTP_STATUSES = frozenset({429}) | (frozenset(range(500, 600)) - {501, 505})
 VERSION = re.compile(
     r"v?(?P<numbers>[0-9]+(?:\.[0-9]+)*)(?:-(?P<pre>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
     r"(?:\+(?P<build>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
@@ -68,6 +78,32 @@ def _encode(relative: str) -> str:
     return "/".join(urllib.parse.quote(part, safe="") for part in relative.split("/"))
 
 
+def _retry_after(headers: Any) -> float | None:
+    raw = headers.get("Retry-After") if headers is not None else None
+    if raw is None:
+        return None
+    value = str(raw).strip()
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            target = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError, IndexError, OverflowError):
+            return None
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=UTC)
+        seconds = (target - datetime.now(UTC)).total_seconds()
+    if not math.isfinite(seconds):
+        return None
+    return max(0.0, seconds)
+
+
+def _retry_delay(attempt: int, retry_after: float | None) -> float:
+    base = RETRY_BASE_SECONDS * (2 ** (attempt - 1))
+    delay = base + random.uniform(0, base / 2)
+    return delay if retry_after is None else max(delay, retry_after)
+
+
 class _Previous:
     """Read reports from a previously published site URL or a local previous reports directory."""
 
@@ -105,18 +141,46 @@ class _Previous:
         url = (
             f"{self.source.rstrip('/')}/reports/{_encode(relative)}?versioned-reports={self.nonce}"
         )
-        request = urllib.request.Request(
-            url, headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                return response.read()
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise VersionedReportError(f"Could not read {url}: HTTP {exc.code}") from exc
-        except urllib.error.URLError as exc:
-            raise VersionedReportError(f"Could not read {url}: {exc.reason}") from exc
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            request = urllib.request.Request(
+                url, headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"}
+            )
+            retry_after = None
+            error: Exception
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    return response.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                if exc.code not in TRANSIENT_HTTP_STATUSES:
+                    raise VersionedReportError(f"Could not read {url}: HTTP {exc.code}") from exc
+                reason = f"HTTP {exc.code}"
+                retry_after = _retry_after(exc.headers)
+                exc.close()
+                error = exc
+            except urllib.error.URLError as exc:
+                reason = str(exc.reason)
+                error = exc
+                if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                    raise VersionedReportError(f"Could not read {url}: {reason}") from exc
+            except (ConnectionError, TimeoutError, ssl.SSLError, http.client.HTTPException) as exc:
+                if isinstance(exc, ssl.SSLCertVerificationError):
+                    raise VersionedReportError(f"Could not read {url}: {exc}") from exc
+                reason = str(exc) or type(exc).__name__
+                error = exc
+            if attempt == READ_ATTEMPTS:
+                raise VersionedReportError(
+                    f"Could not read {url}: {reason} (after {READ_ATTEMPTS} attempts)"
+                ) from error
+            if retry_after is not None and retry_after > RETRY_MAX_SECONDS:
+                raise VersionedReportError(
+                    f"Could not read {url}: {reason} "
+                    f"(server requested Retry-After of {retry_after:g} seconds, "
+                    f"exceeding the {RETRY_MAX_SECONDS:g}-second limit)"
+                ) from error
+            time.sleep(_retry_delay(attempt, retry_after))
+        raise AssertionError("unreachable")
 
     def required(self, relative: str) -> bytes:
         data = self.read(relative)

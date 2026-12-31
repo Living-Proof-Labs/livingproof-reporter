@@ -121,6 +121,11 @@ the newest versions in version order and prunes older ones; the site size limit
 can prune additional older versions.
 The command writes a separate reports directory and does not change the rolling
 viewer. If a retained earlier file cannot be restored, the command fails.
+When the previous site returns a transient HTTP 5xx or 429 response, or the
+connection fails, the reporter tries each request up to five times with
+exponential backoff. It stops if all attempts fail, without publishing partial
+output. A 404 is not retried: it means the file is absent, and a missing retained
+file still fails the publication.
 
 Repeat `--protect <version>` for each version that must never be pruned, for
 example `--protect 1.0.0 --protect 1.1.0`. Protected versions are carried forward
