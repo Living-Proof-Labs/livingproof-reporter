@@ -164,6 +164,8 @@ def retry_demo(output: Path, work: Path) -> list[dict]:
                 raise RuntimeError(completed.stdout + "\n" + completed.stderr)
             assert statuses == [503, 200]
             assert tree(destination / "1.0.0") == before
+            # Only the carried-forward reports are part of this example.
+            (destination.parent / "404.html").unlink(missing_ok=True)
             error = ""
         assert tree(source / "reports/1.0.0") == before
         results.append(
