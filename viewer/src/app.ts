@@ -2985,6 +2985,12 @@ async function renderRunDetail(
   for (const row of provenanceRows(run && run.provenance)) {
     if (row.label === "Config Digest" && typeof row.value === "string" && row.value !== "") {
       addRow(provenanceTable, row.label, shortIdNode(row.value, "config digest"));
+    } else if (
+      /^Installed Wheel(?: \d+)? Digest$/.test(row.label) &&
+      typeof row.value === "string" &&
+      row.value !== ""
+    ) {
+      addRow(provenanceTable, row.label, shortIdNode(row.value, row.label.toLowerCase()));
     } else {
       addRow(provenanceTable, row.label, displayValue(row.label, row.value));
     }

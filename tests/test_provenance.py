@@ -217,3 +217,219 @@ def test_a_stored_robot_name_shows_before_the_simulator_and_an_absent_one_does_n
     for stored in ({}, {"robot": {}}, {"robot": {"name": 7}}, {"robot": "g1"}):
         assert "Robot" not in json.dumps(_rows(stored))
     assert _rows({"robot": None})[-1] == {"label": "Robot", "value": None}
+
+
+def test_installed_packages_show_name_version_wheel_and_sha256_after_simulator():
+    burger_sha = "ef91451a0b48687941801578f4d3ee0c1f269e63d88b387f88af5dd5e9c710a5"
+    rows = _rows(
+        {
+            "verifier_version": "20.22.9",
+            "commit": "7e9ff620ebbc665b2e153b2fde9d010ff7023e8d",
+            "completed_at": "2026-12-31T06:00:00Z",
+            "robot": {"name": "robotis-burger"},
+            "simulator": {"name": "mujoco"},
+            "installed_packages": [
+                {
+                    "name": "robotis-burger",
+                    "version": "0.1.0",
+                    "wheel": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+                    "sha256": burger_sha,
+                }
+            ],
+        }
+    )
+    assert rows == [
+        {"label": "Verifier Version", "value": "20.22.9"},
+        {"label": "Commit", "value": "7e9ff620ebbc665b2e153b2fde9d010ff7023e8d"},
+        {"label": "Completed At", "value": "2026-12-31T06:00:00Z"},
+        {"label": "Robot", "value": "robotis-burger"},
+        {"label": "Simulator", "value": "mujoco"},
+        {"label": "Installed Package", "value": "robotis-burger 0.1.0"},
+        {
+            "label": "Installed Wheel",
+            "value": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+        },
+        {"label": "Installed Wheel Digest", "value": burger_sha},
+    ]
+
+
+def test_multiple_installed_packages_are_numbered_and_malformed_entries_are_ignored():
+    sha_a = "1111111111111111111111111111111111111111111111111111111111111111"
+    sha_b = "2222222222222222222222222222222222222222222222222222222222222222"
+    rows = _rows(
+        {
+            "installed_packages": [
+                {
+                    "name": "robotis-burger",
+                    "version": "0.1.0",
+                    "wheel": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+                    "sha256": sha_a,
+                },
+                "ignored",
+                {},
+                {
+                    "name": "extra-robot",
+                    "version": "2.0.0",
+                    "wheel": "extra_robot-2.0.0-py3-none-any.whl",
+                    "sha256": sha_b,
+                },
+            ]
+        }
+    )
+    assert rows[3:] == [
+        {"label": "Installed Package 1", "value": "robotis-burger 0.1.0"},
+        {
+            "label": "Installed Wheel 1",
+            "value": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+        },
+        {"label": "Installed Wheel 1 Digest", "value": sha_a},
+        {"label": "Installed Package 2", "value": "extra-robot 2.0.0"},
+        {"label": "Installed Wheel 2", "value": "extra_robot-2.0.0-py3-none-any.whl"},
+        {"label": "Installed Wheel 2 Digest", "value": sha_b},
+    ]
+
+    # A stray non-object alongside one valid entry does not number that entry.
+    lone = _rows(
+        {
+            "installed_packages": [
+                "ignored",
+                {
+                    "name": "robotis-burger",
+                    "version": "0.1.0",
+                    "wheel": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+                    "sha256": sha_a,
+                },
+            ]
+        }
+    )
+    assert lone[3:] == [
+        {"label": "Installed Package", "value": "robotis-burger 0.1.0"},
+        {
+            "label": "Installed Wheel",
+            "value": "livingproof_robotis_burger-0.1.0-py3-none-any.whl",
+        },
+        {"label": "Installed Wheel Digest", "value": sha_a},
+    ]
+
+    for bad in (
+        {"installed_packages": None},
+        {"installed_packages": []},
+        {"installed_packages": "not-a-list"},
+        {"installed_packages": [{"other": "value"}]},
+        {"installed_packages": [{"name": 7, "version": 8, "wheel": 9, "sha256": 10}]},
+    ):
+        assert "Installed" not in json.dumps(_rows(bad))
+
+    partial = _rows(
+        {
+            "installed_packages": [
+                {"name": "only-name"},
+                {"version": "1.2.3"},
+                {"name": "with-null-version", "version": None},
+                {"name": None, "version": None},
+            ]
+        }
+    )
+    assert partial[3:] == [
+        {"label": "Installed Package 1", "value": "only-name"},
+        {"label": "Installed Package 2", "value": "1.2.3"},
+        {"label": "Installed Package 3", "value": "with-null-version"},
+        {"label": "Installed Package 4", "value": None},
+    ]
+
+
+def test_shipped_page_renders_installed_wheel_and_digest_copy_button(tmp_path):
+    import os
+    import re
+    import shutil
+    import tempfile
+    import threading
+
+    from livingproof_reporter.server import create_server
+
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    source = (ROOT / "viewer" / "src" / "app.ts").read_text(encoding="utf-8")
+    assert "Installed Wheel" in app
+    assert "Installed Wheel" in source
+    assert "Installed Package" in app
+
+    chrome = next(
+        (
+            found
+            for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+            if (found := shutil.which(name))
+        ),
+        None,
+    )
+    if chrome is None:
+        if os.environ.get("CI") == "true":
+            pytest.fail("Chrome or Chromium is needed to render the viewer")
+        pytest.skip("Chrome or Chromium is needed to render the viewer")
+
+    burger_wheel = "livingproof_robotis_burger-0.1.0-py3-none-any.whl"
+    burger_sha = "ef91451a0b48687941801578f4d3ee0c1f269e63d88b387f88af5dd5e9c710a5"
+    extra_wheel = "extra_pkg-2.0.0-py3-none-any.whl"
+    extra_sha = "2222222222222222222222222222222222222222222222222222222222222222"
+    results = tmp_path / "results"
+    shutil.copytree(ROOT / "fixtures" / "local", results)
+    run_path = next(results.glob("runs/*/run.json"))
+    run = json.loads(run_path.read_text(encoding="utf-8"))
+    run["provenance"]["installed_packages"] = [
+        {
+            "name": "robotis-burger",
+            "version": "0.1.0",
+            "wheel": burger_wheel,
+            "sha256": burger_sha,
+        },
+        {
+            "name": "extra-pkg",
+            "version": "2.0.0",
+            "wheel": extra_wheel,
+            "sha256": extra_sha,
+        },
+    ]
+    run_path.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+
+    server = create_server(results, host="127.0.0.1", port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    profile = tempfile.mkdtemp(prefix="reporter-chrome-")
+    try:
+        done = subprocess.run(
+            ["node", str(ROOT / "tests" / "visible_probe.mjs")],
+            input=json.dumps(
+                {
+                    "chrome": chrome,
+                    "profile": profile,
+                    "base": f"http://127.0.0.1:{server.server_address[1]}/",
+                }
+            ),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        shutil.rmtree(profile, ignore_errors=True)
+
+    assert done.returncode == 0, done.stderr
+    view = json.loads(done.stdout)
+    assert "Installed Package 1" in view["provenanceRows"]
+    assert "Installed Wheel 1" in view["provenanceRows"]
+    assert "Installed Wheel 1 Digest" in view["provenanceRows"]
+    assert "Installed Package 2" in view["provenanceRows"]
+    assert "Installed Wheel 2" in view["provenanceRows"]
+    assert "Installed Wheel 2 Digest" in view["provenanceRows"]
+    assert "robotis-burger 0.1.0" in view["withProvenance"]
+    assert burger_wheel in view["withProvenance"]
+    assert burger_sha[:8] in view["withProvenance"]
+    assert extra_wheel in view["withProvenance"]
+    assert extra_sha[:8] in view["withProvenance"]
+    for text in (view["rest"], *view["evaluators"]):
+        assert not re.search(r"[0-9a-fA-F]{64}", text)
+    copy_labels = [item["label"] for item in view["copy"]]
+    assert "Copy installed wheel 1 digest" in copy_labels
+    assert "Copy installed wheel 2 digest" in copy_labels
+    assert len(copy_labels) == len(set(copy_labels))
+    assert all(item["siblings"] == 1 for item in view["copy"])
