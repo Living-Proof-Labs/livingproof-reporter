@@ -185,6 +185,28 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     default=None,
     help="Also compress large JSON evidence in this rolling viewer, keeping its index.json unchanged.",
 )
+@click.option(
+    "--protect",
+    multiple=True,
+    metavar="VERSION",
+    help="Keep this version regardless of age. Repeat for each version. "
+    "Protected versions do not count toward --keep.",
+)
+@click.option(
+    "--max-site-size-mb",
+    type=click.FloatRange(min=0, min_open=True),
+    default=950,
+    show_default=True,
+    help="Fail without publishing if the assembled site exceeds this size in MB "
+    "(1 MB = 1,000,000 bytes).",
+)
+@click.option(
+    "--site-dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Site root whose total size is checked. Defaults to the parent of an output "
+    "directory named reports; otherwise the output directory.",
+)
 def versioned_command(
     version: str | None,
     output: Path,
@@ -198,6 +220,9 @@ def versioned_command(
     rolling_viewer: Path | None,
     compress: bool,
     compress_rolling: Path | None,
+    protect: tuple[str, ...],
+    max_site_size_mb: float,
+    site_dir: Path | None,
 ) -> None:
     """Publish one version beside earlier versions, keeping the newest --keep versions.
 
@@ -235,6 +260,9 @@ def versioned_command(
                 rolling_viewer=rolling_viewer,
                 compress=compress,
                 compress_rolling=compress and rolling_viewer is not None,
+                protect=list(protect),
+                max_site_size_mb=max_site_size_mb,
+                site_dir=site_dir,
             )
         else:
             if not version:
@@ -251,6 +279,9 @@ def versioned_command(
                 previous_dir=previous_dir,
                 compress=compress,
                 compress_rolling=compress_rolling,
+                protect=list(protect),
+                max_site_size_mb=max_site_size_mb,
+                site_dir=site_dir,
             )
     except (VersionedReportError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc

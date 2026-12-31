@@ -7,6 +7,7 @@ import gzip
 import html
 import json
 import posixpath
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files as package_files
 from pathlib import Path
@@ -25,7 +26,9 @@ def compression_pages(viewer: Path) -> list[Path]:
     return pages
 
 
-def compress_viewer(viewer: Path) -> None:
+def compress_viewer(
+    viewer: Path, before_apply: Callable[[dict[Path, int]], None] | None = None
+) -> None:
     """Compress large JSON evidence in place. The viewer's index.json is unchanged."""
     viewer = Path(viewer)
     pages = compression_pages(viewer)
@@ -40,6 +43,8 @@ def compress_viewer(viewer: Path) -> None:
 
     runs = viewer / "runs"
     if not runs.is_dir():
+        if before_apply is not None:
+            before_apply({})
         return
     candidates = []
     for path in _files(runs):
@@ -69,6 +74,8 @@ def compress_viewer(viewer: Path) -> None:
     with ThreadPoolExecutor(max_workers=8) as pool:
         config = dict(item for item in pool.map(pack, candidates) if item is not None)
     if not config:
+        if before_apply is not None:
+            before_apply({})
         return
 
     script = (
@@ -77,6 +84,7 @@ def compress_viewer(viewer: Path) -> None:
         .read_text(encoding="utf-8")
     )
     payload = json.dumps(config, separators=(",", ":"), sort_keys=True).replace("<", "\\u003c")
+    updated: dict[Path, str] = {}
     for page, text in texts.items():
         parent = page.parent.relative_to(viewer).as_posix()
         relative = posixpath.relpath(".", parent)
@@ -91,6 +99,24 @@ def compress_viewer(viewer: Path) -> None:
             + "\n</script>\n"
         )
         marker = '<meta charset="utf-8">' if '<meta charset="utf-8">' in text else "<head>"
-        page.write_text(text.replace(marker, marker + "\n" + block, 1), encoding="utf-8")
+        updated[page] = text.replace(marker, marker + "\n" + block, 1)
+    if before_apply is not None:
+        changes: dict[Path, int] = {}
+        for page, text_after in updated.items():
+            changes[page.resolve()] = len(text_after.encode("utf-8"))
+        for relative_name in config:
+            path = viewer / relative_name
+            stored = path.with_name(path.name + SUFFIX)
+            changes[path.resolve()] = 0
+            changes[stored.resolve()] = stored.stat().st_size
+        try:
+            before_apply(changes)
+        except BaseException:
+            for relative_name in config:
+                path = viewer / relative_name
+                path.with_name(path.name + SUFFIX).unlink(missing_ok=True)
+            raise
+    for page, text_after in updated.items():
+        page.write_text(text_after, encoding="utf-8")
     for relative_name in config:
         (viewer / relative_name).unlink()

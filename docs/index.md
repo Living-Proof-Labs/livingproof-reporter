@@ -120,6 +120,25 @@ publication retains the newest versions in version order and prunes older ones.
 The command writes a separate reports directory and does not change the rolling
 viewer. If a retained earlier file cannot be restored, the command fails.
 
+Repeat `--protect <version>` for each version that must never be pruned, for
+example `--protect 1.0.0 --protect 1.1.0`. Protected versions are carried forward
+and do not count toward `--keep`. Pass the complete list on every publication;
+a version that is no longer protected is subject to normal pruning on the next
+publication. Protection preserves an existing report; it cannot recreate a
+version that was never published or was already pruned. If a protected version
+is unavailable, the command prints a warning. GitHub workflow artifacts expire,
+so do not rely on them to recover earlier published versions.
+
+`--max-site-size-mb` limits the assembled site and defaults to **950** MB
+(1 MB = 1,000,000 bytes). When the output is a directory named `reports`, the
+check counts its parent directory, including the rolling viewer and other site
+files. Use `--site-dir` to name the site root explicitly. With another output
+name and no `--site-dir`, it checks the versioned reports directory. The check
+runs after compression. If the site exceeds the limit, including because of
+protected versions, the command fails with an error stating the actual size and
+the limit, does not write the versioned output, and leaves the rolling viewer
+unchanged. The calling deployment must stop when this command fails.
+
 Use a viewer's own subfolder as the output to place versioned reports beside a
 rolling viewer published at the site root: if the rolling viewer is `site/`,
 `--viewer-dir site --output site/reports` writes `site/reports/<version>/`.

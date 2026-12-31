@@ -22,6 +22,7 @@ from typing import Any
 
 from .versioned import (
     DEFAULT_KEEP,
+    DEFAULT_MAX_SITE_SIZE_MB,
     VersionedReportError,
     _catalog,
     _encode,
@@ -29,6 +30,9 @@ from .versioned import (
     _Previous,
     _version_key,
     build_versioned,
+    protected_versions,
+    retain_versions,
+    validate_size_limit,
 )
 
 RUN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -183,12 +187,17 @@ def build_workflow_versioned(
     compress: bool = False,
     compress_rolling: bool = False,
     gh: GitHub | None = None,
+    protect: tuple[str, ...] | list[str] = (),
+    max_site_size_mb: float = DEFAULT_MAX_SITE_SIZE_MB,
+    site_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Build workflow versions, carrying earlier published versions forward."""
     import livingproof_results
 
     from .assemble import AssembleError, assemble
 
+    protected = protected_versions(protect)
+    validate_size_limit(max_site_size_mb)
     if not workflow or "/" in workflow or workflow in (".", ".."):
         raise VersionedReportError("--github-workflow must be a workflow filename or ID.")
     if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
@@ -335,7 +344,7 @@ def build_workflow_versioned(
                 break
             page += 1
 
-        retained = set(sorted(set(existing) | set(selected), key=_version_key, reverse=True)[:keep])
+        retained = set(retain_versions(set(existing) | set(selected), keep, protected))
         if previous is None and not selected:
             raise VersionedReportError(
                 f"No completed default-branch run of {workflow_id} has saved results."
@@ -432,5 +441,8 @@ def build_workflow_versioned(
             compress_rolling=rolling if compress_rolling else None,
             prepared=prepared,
             workflow_state=state,
+            protect=sorted(protected),
+            max_site_size_mb=max_site_size_mb,
+            site_dir=site_dir,
         )
         return result

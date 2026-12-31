@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import html
 import json
+import math
+import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
@@ -19,6 +23,8 @@ from typing import Any
 
 FORMAT = "livingproof-versioned-reports/2"
 DEFAULT_KEEP = 10
+DEFAULT_MAX_SITE_SIZE_MB = 950
+BYTES_PER_MB = 1_000_000
 VERSION = re.compile(
     r"v?(?P<numbers>[0-9]+(?:\.[0-9]+)*)(?:-(?P<pre>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
     r"(?:\+(?P<build>[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?"
@@ -194,6 +200,49 @@ def _overlaps(a: Path, b: Path) -> bool:
     return a == b or a.is_relative_to(b) or b.is_relative_to(a)
 
 
+def protected_versions(values: Collection[str]) -> set[str]:
+    if isinstance(values, str):
+        raise VersionedReportError("--protect must be repeated once per version.")
+    result = set()
+    for value in values:
+        version = value.strip()
+        _version_key(version)
+        result.add(version)
+    return result
+
+
+def retain_versions(candidates: Collection[str], keep: int, protect: Collection[str]) -> list[str]:
+    """Keep protected versions plus the newest keep unprotected versions."""
+    ordered = sorted(set(candidates), key=_version_key, reverse=True)
+    unprotected = [name for name in ordered if name not in protect]
+    kept = set(unprotected[:keep]) | (set(ordered) & set(protect))
+    return [name for name in ordered if name in kept]
+
+
+def validate_size_limit(value: float) -> None:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0
+    ):
+        raise VersionedReportError("--max-site-size-mb must be a positive number of megabytes.")
+
+
+def _tree_size(root: Path, exclude: set[Path] | None = None) -> int:
+    exclude = exclude or set()
+    total = 0
+    for directory, dirs, files in os.walk(root):
+        base = Path(directory)
+        dirs[:] = [name for name in dirs if (base / name).resolve() not in exclude]
+        for name in files:
+            total += (base / name).lstat().st_size
+        for name in dirs:
+            if (base / name).is_symlink():
+                total += (base / name).lstat().st_size
+    return total
+
+
 def build_versioned(
     *,
     version: str,
@@ -207,6 +256,9 @@ def build_versioned(
     compress_rolling: Path | None = None,
     prepared: dict[str, tuple[Path, dict[str, Any]]] | None = None,
     workflow_state: dict[str, Any] | None = None,
+    protect: Collection[str] = (),
+    max_site_size_mb: float = DEFAULT_MAX_SITE_SIZE_MB,
+    site_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Write OUTPUT/<version>/ and carry forward the newest earlier versions.
 
@@ -215,6 +267,22 @@ def build_versioned(
     """
     version = version.strip()
     output = Path(output).absolute()
+    protected = protected_versions(protect)
+    validate_size_limit(max_site_size_mb)
+    if site_dir is not None:
+        site_root = Path(site_dir).absolute()
+        if not site_root.is_dir():
+            raise VersionedReportError(f"Site directory does not exist: {site_root}")
+        if output.resolve() == site_root.resolve() or not output.resolve().is_relative_to(
+            site_root.resolve()
+        ):
+            raise VersionedReportError(
+                f"Output {output} must be inside the site directory {site_root}."
+            )
+    elif output.name == "reports":
+        site_root = output.parent
+    else:
+        site_root = None
     if prepared is None and (results_dir is None) == (viewer_dir is None):
         raise VersionedReportError("Provide exactly one of --results-dir or --viewer-dir.")
     if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
@@ -295,7 +363,14 @@ def build_versioned(
                 for k in ("workflow", "through_run", "pending_runs")
                 if k in old_catalog
             }
-    retained = sorted(candidates, key=_version_key, reverse=True)[:keep]
+    retained = retain_versions(candidates, keep, protected)
+    missing_protected = sorted(protected - candidates, key=_version_key)
+    if missing_protected:
+        print(
+            "Warning: protected versions are not published and were not restored: "
+            + ", ".join(missing_protected),
+            file=sys.stderr,
+        )
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -369,7 +444,9 @@ def build_versioned(
                 _restore(previous, name, target)
                 versions[name] = existing[name]
 
-        catalog = {"format": FORMAT, "keep": keep, "versions": versions}
+        catalog: dict[str, Any] = {"format": FORMAT, "keep": keep, "versions": versions}
+        if protected:
+            catalog["protected"] = sorted(protected & set(retained), key=_version_key, reverse=True)
         if workflow_state:
             catalog.update(workflow_state)
         _write_catalog(staged, catalog)
@@ -385,10 +462,39 @@ def build_versioned(
             f"<h1>Reports by version</h1><ul>{links}</ul></body></html>\n",
             encoding="utf-8",
         )
+
+        def check_size(changes: dict[Path, int] | None = None) -> None:
+            size = _tree_size(staged)
+            measured = output
+            if site_root is not None:
+                excluded = {Path(tmp).resolve(), output.resolve()}
+                for directory, dirs, files in os.walk(site_root):
+                    base = Path(directory)
+                    dirs[:] = [d for d in dirs if (base / d).resolve() not in excluded]
+                    for name in [*files, *dirs]:
+                        path = base / name
+                        if name in dirs and not path.is_symlink():
+                            continue
+                        length = path.lstat().st_size
+                        if changes and path.resolve() in changes:
+                            length = changes[path.resolve()]
+                        size += length
+                measured = site_root
+            limit = int(max_site_size_mb * BYTES_PER_MB)
+            if size > limit:
+                raise VersionedReportError(
+                    f"The assembled site {measured} would be {size / BYTES_PER_MB:.2f} MB "
+                    f"({size} bytes), exceeding the limit of {max_site_size_mb:g} MB "
+                    f"({limit} bytes) set by --max-site-size-mb. Nothing was published. "
+                    "Reduce --keep, review protected versions, or compress evidence."
+                )
+
         if compress_rolling is not None:
             from .report_storage import compress_viewer
 
-            compress_viewer(Path(compress_rolling))
+            compress_viewer(Path(compress_rolling), before_apply=check_size)
+        else:
+            check_size()
         if output.exists():
             output.rmdir()
         staged.rename(output)
