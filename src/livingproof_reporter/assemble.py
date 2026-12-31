@@ -118,11 +118,9 @@ def _populate(staging: Path, results_dir: Path) -> None:
     # Written here, not through ``additional_root_files`` or
     # ``_is_viewer_filename``: both reject dotfiles on purpose.
     (staging / NOJEKYLL_FILE).write_bytes(b"")
-    _copy_runs(staging, results_dir)
+    listed_ids = _copy_runs(staging, results_dir)
     try:
-        collect_views(
-            staging, stored_evaluator_ids(results_dir, livingproof_results.run_ids(results_dir))
-        )
+        collect_views(staging, stored_evaluator_ids(staging, listed_ids))
     except ViewError as exc:
         raise AssembleError("Refusing an evaluator view.", [str(exc)]) from exc
 
@@ -138,32 +136,48 @@ def _is_viewer_filename(name: str) -> bool:
     )
 
 
-def _copy_runs(staging: Path, results_dir: Path) -> None:
-    """Copy each run with the Results writer, then rebuild ``index.json``.
+def _copy_runs(staging: Path, results_dir: Path) -> list[str]:
+    """Copy only runs listed in incoming ``index.json``, then rebuild ``index.json``.
 
-    Every run folder is copied, including runs the incoming index leaves out past its
-    limit, and the index is rebuilt with the incoming ``limit`` and ``source``. So a
-    capped history stays capped, and ``more_available`` is derived again from the runs
-    that really exist rather than copied.
+    Unlisted older runs kept beyond ``limit`` are not copied into the assembled output.
+    The index is rebuilt with the incoming ``limit``, ``source``, and ``more_available``
+    so a capped history stays capped without publishing an unlisted run.
     """
-    limit, source = _incoming_descriptor(results_dir)
-    run_ids = livingproof_results.run_ids(results_dir)
-    if not run_ids:
+    listed_ids, limit, source, more_available = _incoming_descriptor(results_dir)
+    if not listed_ids:
         (staging / RUNS_DIR).mkdir()
-    for run_id in run_ids:
+    for run_id in listed_ids:
         livingproof_results.save_run(staging, results_dir / RUNS_DIR / run_id)
-    livingproof_results.rebuild_index(staging, limit=limit, source=source)
+    livingproof_results.rebuild_index(
+        staging, limit=limit, source=source, more_available=more_available
+    )
+    return listed_ids
 
 
-def _incoming_descriptor(results_dir: Path) -> tuple[int | None, dict[str, str] | None]:
-    """Return the ``limit`` and ``source`` of a conforming results folder's ``index.json``.
+def _incoming_descriptor(
+    results_dir: Path,
+) -> tuple[list[str], int | None, dict[str, str] | None, bool | None]:
+    """Return listed run ids, ``limit``, ``source``, and ``more_available`` from ``index.json``.
 
-    An index written before the descriptor existed has neither, so both are ``None``.
+    An index written before the descriptor existed has none of the descriptor keys, so
+    ``limit``, ``source``, and ``more_available`` are ``None``. If a partial descriptor
+    sets ``limit`` without ``more_available`` and ``runs/`` contains extra unlisted runs,
+    ``more_available`` is returned as ``True`` so dropping those unlisted runs preserves
+    the cap notice.
     """
     index = json.loads((results_dir / INDEX_FILE).read_text(encoding="utf-8"))
+    listed_ids = [entry["id"] for entry in index["runs"]]
     limit = index.get("limit")
     # JSON Schema's integer type also admits 3.0.
-    return (None if limit is None else int(limit)), index.get("source")
+    parsed_limit = None if limit is None else int(limit)
+    more_available = index.get("more_available")
+    if (
+        more_available is None
+        and parsed_limit is not None
+        and len(livingproof_results.run_ids(results_dir)) > len(listed_ids)
+    ):
+        more_available = True
+    return listed_ids, parsed_limit, index.get("source"), more_available
 
 
 def _refuse_symlinks(results_dir: Path, output: Path) -> None:
