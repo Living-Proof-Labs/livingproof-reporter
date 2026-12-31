@@ -75,11 +75,21 @@ def test_help_page_links_the_issue_tracker() -> None:
 def test_every_local_link_resolves() -> None:
     pages = sorted(HTML.rglob("*.html"))
     assert len(pages) >= len(COMMON_PAGES) - 2
+    proof = json.loads((HTML / "versioned-reports/proof.json").read_text())
+    pruned_demo_links = {
+        f"{case['case']}/reports/{version}/"
+        for case in proof["cases"]
+        for version in case["pruned"]
+    }
     broken = []
     for path in pages:
         rel = path.relative_to(HTML).as_posix()
         for match in re.finditer(r'(?:href|src)="([^"]+)"', path.read_text()):
             url = urlsplit(match[1])
+            if rel == "versioned-reports/index.html" and url.path in pruned_demo_links:
+                # These demonstration links intentionally request pruned versions.
+                assert not (HTML / "versioned-reports" / url.path).exists()
+                continue
             if url.scheme or url.netloc or not url.path:
                 continue
             path_part = unquote(url.path)

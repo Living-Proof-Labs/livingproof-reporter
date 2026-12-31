@@ -157,6 +157,13 @@ def build(output: Path) -> None:
             assert previous is not None and rolling is not None
             shutil.copytree(previous / "reports", case / "reports")
             shutil.copytree(previous / "docs", case / "docs")
+            error_page = (previous / "404.html").read_text(encoding="utf-8")
+            # Give browsers without JavaScript a link that stays inside this manual.
+            error_page = error_page.replace(
+                'id="livingproof-versioned-reports-link" href="/reports/"',
+                'id="livingproof-versioned-reports-link" href="reports/index.html"',
+            )
+            (case / "404.html").write_text(error_page, encoding="utf-8")
 
             catalog = json.loads((case / "reports/index.json").read_text(encoding="utf-8"))
             retained = sorted(catalog["versions"])
@@ -238,6 +245,38 @@ def build(output: Path) -> None:
         "size-budget": ["1.0.0", "1.3.0"],
     }
     assert {r["case"]: r["retained"] for r in records} == expected
+    # Pages serves only the manual's root 404 page. Preserve the manual's
+    # content for unrelated missing pages.
+    manual_error = output.parent / "404.html"
+    if manual_error.is_file():
+        from livingproof_reporter.not_found import prepare_not_found
+
+        data = prepare_not_found(output.parent, output / "pruned" / "reports")
+        text = data.decode("utf-8")
+        relative = (output / "pruned" / "reports").relative_to(output.parent).as_posix()
+        text = text.replace(
+            f'id="livingproof-versioned-reports-link" href="/{relative}/"',
+            f'id="livingproof-versioned-reports-link" href="/livingproof-reporter/{relative}/index.html"',
+        )
+        manual_error.write_text(text, encoding="utf-8")
+
+    for record in records:
+        if not record["pruned"]:
+            continue
+        case = output / record["case"]
+        version = record["pruned"][0]
+        text = (case / "404.html").read_text(encoding="utf-8")
+        original = "var path=location.pathname;"
+        assert original in text
+        # Render the same generated page at a directly accessible URL, which
+        # works in pull request previews where Pages serves the main site's 404.
+        text = text.replace(
+            original,
+            'var path=location.pathname.replace(/[^/]*$/,"")+"reports/' + version + '/";',
+            1,
+        )
+        (case / "pruned-page-preview.html").write_text(text, encoding="utf-8")
+
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True
     ).stdout.strip()
@@ -290,15 +329,31 @@ def build(output: Path) -> None:
             else:
                 sized = {item["version"] for item in record["pruned_for_size"]}
                 status = "Pruned for size" if version in sized else "Pruned"
-                rows.append(f"<tr><td>/reports/{version}/</td><td>{status}</td><td>—</td></tr>")
+                rows.append(
+                    f'<tr><td><a class="pruned-version" href="{name}/reports/{version}/">'
+                    f"/reports/{version}/</a></td><td>{status}</td><td>—</td></tr>"
+                )
         sections.append(
             f'<section id="{name}"><h2>{titles[name]}</h2>'
             f"<pre><code>{html.escape(command)}</code></pre>"
             "<p>Published in order: "
             + ", ".join(record["published"])
             + f'. <a href="{name}/reports/index.html">Version list</a> · '
-            f'<a href="{name}/reports/index.json">Retention catalog</a></p>'
-            "<table><thead><tr><th>Version</th><th>Result</th><th>Evidence</th></tr></thead>"
+            f'<a href="{name}/reports/index.json">Retention catalog</a>'
+            + (
+                f' · <a href="{name}/pruned-page-preview.html">Preview the page for a pruned version</a>'
+                if record["pruned"]
+                else ""
+            )
+            + "</p>"
+            + (
+                "<p>Pruned version links return HTTP 404 on the published manual, using its "
+                "site-level 404 page. GitHub Pages uses the main manual's 404 page for pull "
+                "request previews too, so the preview link shows that page directly.</p>"
+                if record["pruned"]
+                else ""
+            )
+            + "<table><thead><tr><th>Version</th><th>Result</th><th>Evidence</th></tr></thead>"
             + "<tbody>"
             + "".join(rows)
             + "</tbody></table>"
