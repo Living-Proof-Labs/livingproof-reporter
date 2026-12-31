@@ -105,7 +105,7 @@ jobs:
         working-directory: dist
         run: sha256sum --strict -c SHA256SUMS
       - name: Attach assets and publish draft release
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@8a5fbd231930689b53dbcd43b7e65818b8c394cb # v10.0.65
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@ed7c5aad2be900a94db9f2b8211c887b5ef316f2 # v10.0.66
         with:
           asset-policy: strict
           tag: ${{ needs.release.outputs.git-tag }}
