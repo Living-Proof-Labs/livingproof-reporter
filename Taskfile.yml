@@ -74,6 +74,7 @@ tasks:
           diff -r "$results/runs" "$report/runs"
           tools/printable/prerender.sh "$report"
         done
+        .venv/bin/python tools/versioned_reports_demo.py artifacts/manual/html/versioned-reports
   report:printable:
     desc: "Write printable pages into assembled reports: task report:printable -- <report-dir> ..."
     cmds:

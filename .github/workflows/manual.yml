@@ -41,3 +41,12 @@ jobs:
         run: |
           cmp "${{ runner.temp }}/release-manual/index.html" "${{ runner.temp }}/combined-site/index.html"
           test -f "${{ runner.temp }}/combined-site/pr/index.html"
+      - name: Upload versioned report examples
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: versioned-reports-${{ github.event.pull_request.head.sha }}
+          path: artifacts/manual/html/versioned-reports/
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: error

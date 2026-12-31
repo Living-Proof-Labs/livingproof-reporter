@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Render versioned report examples from fixture runs into the manual."""
+
+from __future__ import annotations
+
+import gzip
+import html
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from hashlib import sha256
+from pathlib import Path
+
+from livingproof_results import rebuild_index
+
+ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+VERSIONS = [
+    ("1.0.0", "pass"),
+    ("1.1.0", "fail"),
+    ("1.2.0", "advisory"),
+    ("1.3.0", "pass"),
+]
+
+
+def digest(data: bytes) -> str:
+    return sha256(data).hexdigest()
+
+
+def tree(root: Path) -> dict[str, str]:
+    return {
+        p.relative_to(root).as_posix(): digest(p.read_bytes())
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def make_fixtures(work: Path) -> dict[str, Path]:
+    result = {}
+    for version, fixture in VERSIONS:
+        source = work / "fixtures" / version
+        shutil.copytree(ROOT / "fixtures/system-test" / fixture, source)
+        for run in sorted((source / "runs").iterdir()):
+            manifest_path = run / "run.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            additions = {
+                "evidence-manifest/trials/demo/trial.json": json.dumps(
+                    {"trial": "demo", "version": version, "verdict": manifest["verdict"]}
+                ).encode(),
+                "observation/demo-samples.json": json.dumps(
+                    {"version": version, "samples": list(range(160000))}
+                ).encode(),
+            }
+            for name, data in additions.items():
+                path = run / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                manifest["artifacts"].append(
+                    {
+                        "path": name,
+                        "sha256": digest(data),
+                        "media_type": "application/json",
+                        "size_bytes": len(data),
+                        "title": name,
+                        "description": "Additional generated data for the versioned report example.",
+                        "role": "file",
+                        "producer": "verifier",
+                    }
+                )
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        rebuild_index(source)
+        result[version] = source
+    return result
+
+
+def cli(*args: object, cwd: Path) -> str:
+    binary = Path(sys.executable).parent / "livingproof-reporter"
+    command = [str(binary), *(str(a) for a in args)]
+    completed = subprocess.run(command, cwd=cwd, text=True, capture_output=True, check=False)
+    if completed.returncode:
+        raise RuntimeError(f"{shlex.join(command)} failed:\n{completed.stdout}\n{completed.stderr}")
+    return completed.stdout
+
+
+def build(output: Path) -> None:
+    output = output.resolve()
+    if output.exists():
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
+    records = []
+    with tempfile.TemporaryDirectory(prefix="versioned-report-demo-") as temporary:
+        work = Path(temporary)
+        fixtures = make_fixtures(work)
+
+        def sequence(name: str, count: int, keep: int, protect: list[str]) -> None:
+            case = output / name
+            case.mkdir()
+            previous = None
+            rolling = None
+            before: dict[str, str] = {}
+            for step, (version, _) in enumerate(VERSIONS[:count]):
+                site = work / name / str(step)
+                rolling = site / "docs/reports"
+                cli(
+                    "assemble",
+                    "--results-dir",
+                    fixtures[version],
+                    "--output",
+                    rolling,
+                    cwd=work,
+                )
+                before = tree(rolling)
+                args: list[object] = [
+                    "versioned",
+                    "--version",
+                    version,
+                    "--viewer-dir",
+                    rolling,
+                    "--output",
+                    site / "reports",
+                    "--site-dir",
+                    site,
+                    "--keep",
+                    str(keep),
+                    "--compress",
+                    "--compress-rolling",
+                    rolling,
+                ]
+                if previous is not None:
+                    args += ["--previous-dir", previous / "reports"]
+                for protected in protect:
+                    args += ["--protect", protected]
+                cli(*args, cwd=work)
+                after = tree(rolling)
+                assert before["index.json"] == after["index.json"]
+                previous = site
+            assert previous is not None and rolling is not None
+            shutil.copytree(previous / "reports", case / "reports")
+            shutil.copytree(previous / "docs", case / "docs")
+
+            catalog = json.loads((case / "reports/index.json").read_text(encoding="utf-8"))
+            retained = sorted(catalog["versions"])
+            actual = sorted(p.name for p in (case / "reports").iterdir() if p.is_dir())
+            assert retained == actual
+            evidence_links = {}
+            for version in [None, *retained]:
+                viewer = case / ("docs/reports" if version is None else f"reports/{version}")
+                source = fixtures[VERSIONS[count - 1][0] if version is None else version]
+                evidence = json.loads(
+                    (viewer / "evidence-manifest.json").read_text(encoding="utf-8")
+                )
+                assert evidence["files"]
+                for path in sorted((source / "runs").rglob("*")):
+                    if not path.is_file():
+                        continue
+                    relative = path.relative_to(source).as_posix()
+                    original = path.read_bytes()
+                    entry = evidence["files"].get(relative)
+                    if entry:
+                        assert not (viewer / relative).exists()
+                        stored = (viewer / entry["stored"]).read_bytes()
+                        assert digest(stored) == entry["stored_sha256"]
+                        assert gzip.decompress(stored) == original
+                        assert digest(original) == entry["sha256"]
+                    else:
+                        assert (viewer / relative).read_bytes() == original
+                if version is not None:
+                    run_id = json.loads((viewer / "index.json").read_text())["runs"][0]["id"]
+                    evidence_links[version] = f"runs/{run_id}"
+
+            records.append(
+                {
+                    "case": name,
+                    "published": [v for v, _ in VERSIONS[:count]],
+                    "keep": keep,
+                    "protect": protect,
+                    "retained": retained,
+                    "pruned": [v for v, _ in VERSIONS[:count] if v not in retained],
+                    "rolling_index_sha256_before": before["index.json"],
+                    "rolling_index_sha256_after": digest(
+                        (case / "docs/reports/index.json").read_bytes()
+                    ),
+                    "runs": evidence_links,
+                }
+            )
+
+        sequence("two-versions", 2, 10, [])
+        sequence("pruned", 4, 2, [])
+        sequence("protected", 4, 2, ["1.0.0"])
+
+    expected = {
+        "two-versions": ["1.0.0", "1.1.0"],
+        "pruned": ["1.2.0", "1.3.0"],
+        "protected": ["1.0.0", "1.2.0", "1.3.0"],
+    }
+    assert {r["case"]: r["retained"] for r in records} == expected
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True
+    ).stdout.strip()
+    data = {"checked_out_commit": commit, "cases": records}
+    (output / "proof.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    titles = {
+        "two-versions": "Two consecutive versions",
+        "pruned": "Pruning with --keep 2",
+        "protected": "Protecting an older version with --protect 1.0.0",
+    }
+    sections = []
+    for record in records:
+        name = record["case"]
+        command = (
+            "livingproof-reporter versioned --version <version> --viewer-dir "
+            f"<site>/docs/reports --output <site>/reports --keep {record['keep']} "
+            "--compress --compress-rolling <site>/docs/reports"
+        )
+        for protected in record["protect"]:
+            command += f" --protect {protected}"
+        rows = []
+        for version in record["published"]:
+            if version in record["retained"]:
+                base = f"{name}/reports/{version}"
+                run = record["runs"][version]
+                status = "Protected" if version in record["protect"] else "Retained"
+                rows.append(
+                    f'<tr><td><a href="{base}/index.html">/reports/{version}/</a></td>'
+                    f"<td>{status}</td>"
+                    f'<td><a href="{base}/{run}/run.json">run.json</a> · '
+                    f'<a href="{base}/{run}/evidence-manifest/trials/demo/trial.json">trial.json</a>'
+                    f' · <a href="{base}/evidence-manifest.json">evidence-manifest.json</a></td></tr>'
+                )
+            else:
+                rows.append(f"<tr><td>/reports/{version}/</td><td>Pruned</td><td>—</td></tr>")
+        sections.append(
+            f'<section id="{name}"><h2>{titles[name]}</h2>'
+            f"<pre><code>{html.escape(command)}</code></pre>"
+            "<p>Published in order: "
+            + ", ".join(record["published"])
+            + f'. <a href="{name}/reports/index.html">Version list</a> · '
+            f'<a href="{name}/reports/index.json">Retention catalog</a></p>'
+            "<table><thead><tr><th>Version</th><th>Result</th><th>Evidence</th></tr></thead>"
+            + "<tbody>"
+            + "".join(rows)
+            + "</tbody></table>"
+            + f'<p>Rolling viewer: <a href="{name}/docs/reports/index.html">index.html</a> · '
+            f'<a href="{name}/docs/reports/index.json">index.json</a>. '
+            "The rolling index is unchanged before and after publishing "
+            f"(SHA-256 <code>{record['rolling_index_sha256_after']}</code>).</p></section>"
+        )
+    page = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Versioned report publishing example</title>"
+        "<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;"
+        "padding:0 1rem;line-height:1.5}table{border-collapse:collapse;width:100%}"
+        "th,td{border:1px solid #bbb;padding:.5rem;text-align:left}"
+        "pre{overflow:auto;padding:1rem;background:#f3f3f3}code{overflow-wrap:anywhere}"
+        "section{margin-top:3rem}</style></head><body>"
+        "<h1>Versioned report publishing example</h1>"
+        f"<p>Built from livingproof-reporter checkout <code>{html.escape(commit)}</code> "
+        "using fixture runs. Each copy adds a trial summary and a generated JSON evidence "
+        "file larger than 1,000,000 bytes to show which files remain uncompressed and which "
+        'are compressed. <a href="proof.json">Verification data</a>.</p>'
+        + "".join(sections)
+        + "</body></html>\n"
+    )
+    (output / "index.html").write_text(page, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    build(
+        Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "artifacts/manual/html/versioned-reports"
+    )
