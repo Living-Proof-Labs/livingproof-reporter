@@ -17,7 +17,7 @@ def test_report_help_exposes_serve_and_assemble():
     assert result.exit_code == 0
     assert "serve" in result.output
     assert "assemble" in result.output
-    assert list(report.commands) == ["serve", "assemble"]
+    assert list(report.commands) == ["serve", "assemble", "versioned"]
 
 
 def test_report_serve_help():

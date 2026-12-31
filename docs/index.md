@@ -100,3 +100,22 @@ reporter reads and writes is on [Contracts](../contracts.md).
 - [Repository overview](../README.md)
 - [Contribute](contribute.md)
 - [Help](../help.md)
+
+## Versioned reports
+
+Publish a version with its own viewer and index at `reports/<version>/`:
+
+```sh
+livingproof report versioned --version 1.2.3 --results-dir results --output site/reports --previous-site https://example.com/project/ --keep 10
+```
+
+Use `--viewer-dir` instead of `--results-dir` to copy an already assembled
+viewer. `--previous-site` is the root URL of the previously published site;
+its earlier versions are copied without rerunning verification. Alternatively,
+`--previous-dir` reads a local directory of previously published versioned
+reports. Publishing the same version again replaces that version.
+
+The single retention setting is `--keep`, which defaults to **10**. Each
+publication retains the newest versions in version order and prunes older ones.
+The command writes a separate reports directory and does not change the rolling
+viewer. If a retained earlier file cannot be restored, the command fails.

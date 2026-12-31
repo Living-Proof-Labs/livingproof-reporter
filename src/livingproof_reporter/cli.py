@@ -114,3 +114,75 @@ def assemble_command(results_dir: Path, output: Path) -> None:
             "\n".join(["Could not write the assembled directory.", str(exc)])
         ) from exc
     click.echo(str(written))
+
+
+@report.command("versioned")
+@click.option(
+    "--version", "version", required=True, help="Version directory to publish, for example 1.2.3."
+)
+@click.option(
+    "--output",
+    required=True,
+    type=click.Path(file_okay=False, path_type=Path),
+    help="New reports directory. The viewer is written to OUTPUT/<version>/.",
+)
+@click.option(
+    "--results-dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Saved results folder to assemble for this version.",
+)
+@click.option(
+    "--viewer-dir",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Already assembled viewer to publish for this version.",
+)
+@click.option(
+    "--keep",
+    type=click.IntRange(min=1),
+    default=10,
+    show_default=True,
+    help="Number of newest versions to retain. Older versions are pruned.",
+)
+@click.option(
+    "--previous-site",
+    default=None,
+    help="URL of the previously published site root, which contains reports/.",
+)
+@click.option(
+    "--previous-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Local directory containing previously published versioned reports.",
+)
+def versioned_command(
+    version: str,
+    output: Path,
+    results_dir: Path | None,
+    viewer_dir: Path | None,
+    keep: int,
+    previous_site: str | None,
+    previous_dir: Path | None,
+) -> None:
+    """Publish one version beside earlier versions, keeping the newest --keep versions.
+
+    Earlier versions are copied from the previous site; no verification is rerun.
+    Publishing the same version again replaces that version. The rolling viewer
+    is not changed.
+    """
+    from .versioned import VersionedReportError, build_versioned
+
+    try:
+        result = build_versioned(
+            version=version,
+            output=output,
+            results_dir=results_dir,
+            viewer_dir=viewer_dir,
+            keep=keep,
+            previous_site=previous_site,
+            previous_dir=previous_dir,
+        )
+    except (VersionedReportError, OSError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo("Retained versions: " + ", ".join(result["retained"]))
+    if result["pruned"]:
+        click.echo("Pruned versions: " + ", ".join(result["pruned"]))
