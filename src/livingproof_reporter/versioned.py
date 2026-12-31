@@ -124,6 +124,10 @@ def _rate_limit_delay(attempt: int, retry_after: float | None = None) -> float:
     return base * (0.5 + 0.5 * random.random())
 
 
+class _HeadUnavailable(Exception):
+    pass
+
+
 class _Previous:
     """Read reports from a previously published site URL or a local previous reports directory."""
 
@@ -168,7 +172,7 @@ class _Previous:
             self._limit = _RATE_LIMITED_WORKERS
             self._cooldown_until = max(self._cooldown_until, time.monotonic() + delay)
 
-    def read(self, relative: str) -> bytes | None:
+    def read(self, relative: str, *, head: bool = False) -> bytes | None:
         relative = _safe(relative)
         if self.local_directory:
             root = Path(self.source)
@@ -184,7 +188,7 @@ class _Previous:
                 return None
             if not path.is_file():
                 raise VersionedReportError(f"Previous report path is not a file: {path}")
-            return path.read_bytes()
+            return str(path.stat().st_size).encode() if head else path.read_bytes()
         url = (
             f"{self.source.rstrip('/')}/reports/{_encode(relative)}?versioned-reports={self.nonce}"
         )
@@ -192,12 +196,20 @@ class _Previous:
         while True:
             attempt += 1
             request = urllib.request.Request(
-                url, headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"}
+                url,
+                headers={"Cache-Control": "no-cache", "User-Agent": "livingproof-reporter"},
+                method="HEAD" if head else "GET",
             )
             delay = 0.0
             self._begin_request()
             try:
                 with urllib.request.urlopen(request, timeout=60) as response:
+                    if head:
+                        length = response.headers.get("Content-Length", "")
+                        encoding = response.headers.get("Content-Encoding", "").lower()
+                        if length.isdigit() and encoding in ("", "identity"):
+                            return length.encode()
+                        raise _HeadUnavailable
                     return response.read()
             except urllib.error.HTTPError as exc:
                 headers = exc.headers
@@ -205,6 +217,8 @@ class _Previous:
                 exc.close()
                 if code == 404:
                     return None
+                if head and code in (405, 501):
+                    raise _HeadUnavailable from exc
                 if code == 429:
                     if attempt >= _RATE_LIMIT_MAX_ATTEMPTS:
                         raise VersionedReportError(
@@ -228,6 +242,30 @@ class _Previous:
             finally:
                 self._end_request()
             time.sleep(delay)
+
+    def file_size(self, relative: str) -> int:
+        try:
+            data = self.read(relative, head=True)
+        except _HeadUnavailable:
+            return len(self.required(relative))
+        if data is None:
+            raise VersionedReportError(
+                f"Previously published report file is missing: {relative}. "
+                "Cannot determine the size of the pruned version. Nothing was published."
+            )
+        return int(data)
+
+    def version_size(self, version: str) -> int:
+        raw = self.required(f"{version}/files.json")
+        try:
+            entries = json.loads(raw)["files"]
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise VersionedReportError(f"Version {version} has an invalid file list.") from exc
+        if not isinstance(entries, dict):
+            raise VersionedReportError(f"Version {version} has an invalid file list.")
+        names = [f"{version}/{_safe(name)}" for name in entries]
+        with ThreadPoolExecutor(max_workers=_RESTORE_WORKERS) as pool:
+            return len(raw) + sum(pool.map(self.file_size, names))
 
     def required(self, relative: str) -> bytes:
         data = self.read(relative)
@@ -374,7 +412,15 @@ def _write_version_pages(
     workflow_state: dict[str, Any] | None,
     pruned_for_size: list[dict[str, Any]],
 ) -> None:
-    catalog: dict[str, Any] = {"format": FORMAT, "keep": keep, "versions": versions}
+    # Record sizes so a later publication can report a pruned version's size
+    # without reading that version again.
+    sized_versions: dict[str, Any] = {}
+    for name, info in versions.items():
+        if isinstance(info, dict) and (staged / name).is_dir():
+            sized_versions[name] = {**info, "size_bytes": _tree_size(staged / name)}
+        else:
+            sized_versions[name] = info
+    catalog: dict[str, Any] = {"format": FORMAT, "keep": keep, "versions": sized_versions}
     if protected:
         catalog["protected"] = sorted(protected & set(retained), key=_version_key, reverse=True)
     if pruned_for_size:
@@ -428,6 +474,10 @@ def _write_version_pages(
         f"<h2>Published versions</h2>{content}</section></main></body></html>\n",
         encoding="utf-8",
     )
+
+
+def _format_size(size: int) -> str:
+    return f"{size / BYTES_PER_MB:.2f} MB, {size} bytes"
 
 
 def _remove_staged(path: Path) -> None:
@@ -605,6 +655,16 @@ def build_versioned(
             file=sys.stderr,
         )
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
+    keep_pruned: list[dict[str, Any]] = []
+    for name in pruned:
+        info = existing.get(name)
+        recorded = info.get("size_bytes") if isinstance(info, dict) else None
+        if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded >= 0:
+            pruned_size = recorded
+        else:
+            assert previous is not None
+            pruned_size = previous.version_size(name)
+        keep_pruned.append({"version": name, "size_bytes": pruned_size})
 
     output.parent.mkdir(parents=True, exist_ok=True)
     # Stage beside the output so only the output's parent needs to be writable.
@@ -694,6 +754,7 @@ def build_versioned(
                 versions[name] = existing[name]
 
         pruned_for_size: list[dict[str, Any]] = []
+        size_before = 0
 
         def write_pages() -> None:
             _write_version_pages(
@@ -737,7 +798,9 @@ def build_versioned(
             return size, measured
 
         def check_size(changes: dict[Path, int] | None = None) -> None:
+            nonlocal size_before
             size, measured = measure_size(changes)
+            size_before = size
             limit = int(max_site_size_mb * BYTES_PER_MB)
             if size > limit and retained:
                 newest = max(retained, key=_version_key)
@@ -798,12 +861,6 @@ def build_versioned(
                     "with the rest of the site, must fit within the limit. "
                     "Review protected versions or compress evidence."
                 )
-            for item in pruned_for_size:
-                print(
-                    f"Pruned version {item['version']} ({item['size_bytes']} bytes) to keep "
-                    f"the assembled site within --max-site-size-mb {max_site_size_mb:g} MB.",
-                    file=sys.stderr,
-                )
 
         if compress_rolling is not None:
             from .report_storage import compress_viewer
@@ -821,5 +878,46 @@ def build_versioned(
         staged.rename(output)
         if site_root is not None and error_page is not None:
             (site_root / "404.html").write_bytes(error_page)
+        final_size = _tree_size(output if site_root is None else site_root)
+        if site_root is not None:
+            # The staging directory is still present but no longer contains reports.
+            final_size = final_size - _tree_size(Path(tmp))
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
-    return {"retained": retained, "pruned": pruned, "pruned_for_size": pruned_for_size}
+    limit = int(max_site_size_mb * BYTES_PER_MB)
+    details: list[dict[str, Any]] = []
+    for item in keep_pruned:
+        details.append(
+            {
+                **item,
+                "reason": "keep",
+                "message": (
+                    f"Pruned version {item['version']} ({_format_size(item['size_bytes'])}): "
+                    f"reason: --keep {keep} retains only the newest {keep} unprotected "
+                    f"versions; site with restored versions: {_format_size(size_before)}; "
+                    f"published site: {_format_size(final_size)}."
+                ),
+            }
+        )
+    for item in pruned_for_size:
+        details.append(
+            {
+                **item,
+                "reason": "max-site-size-mb",
+                "message": (
+                    f"Pruned version {item['version']} ({item['size_bytes']} bytes) to keep "
+                    f"the assembled site within --max-site-size-mb {max_site_size_mb:g} MB. "
+                    f"Reason: site size limit; version size: {_format_size(item['size_bytes'])}; "
+                    f"site before pruning: {_format_size(size_before)}; "
+                    f"site after pruning: {_format_size(final_size)}; "
+                    f"limit: {_format_size(limit)}."
+                ),
+            }
+        )
+    for item in details:
+        print(item["message"], file=sys.stderr)
+    return {
+        "retained": retained,
+        "pruned": pruned,
+        "pruned_for_size": pruned_for_size,
+        "pruning_details": details,
+    }
