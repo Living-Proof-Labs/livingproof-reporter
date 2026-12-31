@@ -203,6 +203,10 @@ def build_versioned(
     keep: int = DEFAULT_KEEP,
     previous_site: str | None = None,
     previous_dir: Path | None = None,
+    compress: bool = False,
+    compress_rolling: Path | None = None,
+    prepared: dict[str, tuple[Path, dict[str, Any]]] | None = None,
+    workflow_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write OUTPUT/<version>/ and carry forward the newest earlier versions.
 
@@ -211,7 +215,7 @@ def build_versioned(
     """
     version = version.strip()
     output = Path(output).absolute()
-    if (results_dir is None) == (viewer_dir is None):
+    if prepared is None and (results_dir is None) == (viewer_dir is None):
         raise VersionedReportError("Provide exactly one of --results-dir or --viewer-dir.")
     if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
         raise VersionedReportError("--keep must be a positive integer, for example 10.")
@@ -223,10 +227,51 @@ def build_versioned(
         raise VersionedReportError(
             f"Output {output} already exists and is not empty. Write versioned reports to a new directory."
         )
-    source = Path(results_dir if results_dir is not None else viewer_dir)  # type: ignore[arg-type]
-    if _overlaps(output, source):
-        raise VersionedReportError("The input and versioned output directories must not overlap.")
-    _version_key(version)
+    nested = False
+    if prepared is None:
+        source = Path(results_dir if results_dir is not None else viewer_dir)  # type: ignore[arg-type]
+        nested = (
+            viewer_dir is not None
+            and output.name == "reports"
+            and output.parent.resolve() == source.resolve()
+        )
+        if not nested and _overlaps(output, source):
+            raise VersionedReportError(
+                "The input and versioned output directories must not overlap."
+            )
+        _version_key(version)
+    else:
+        if results_dir is not None or viewer_dir is not None:
+            raise VersionedReportError("Prepared reports cannot be combined with another input.")
+        for name, (source, _) in prepared.items():
+            _version_key(name)
+            if _overlaps(output, source):
+                raise VersionedReportError(
+                    "The input and versioned output directories must not overlap."
+                )
+    if compress_rolling is not None:
+        from .report_storage import MARKER, compression_pages
+
+        rolling = Path(compress_rolling)
+        if not (rolling / "index.html").is_file() or not (rolling / "index.json").is_file():
+            raise VersionedReportError(f"{rolling} is not an assembled report viewer.")
+        _files(rolling)
+        for page in compression_pages(rolling):
+            text = page.read_text(encoding="utf-8")
+            if MARKER in text:
+                raise VersionedReportError(f"{page} already contains compressed report storage.")
+            if '<meta charset="utf-8">' not in text and "<head>" not in text:
+                raise VersionedReportError(f"Cannot add report storage support to {page}.")
+        if (
+            prepared is None
+            and viewer_dir is not None
+            and not nested
+            and Path(viewer_dir).resolve() != rolling.resolve()
+            and _overlaps(Path(viewer_dir), rolling)
+        ):
+            raise VersionedReportError("The rolling viewer overlaps the input viewer.")
+        if output.resolve() == rolling.resolve():
+            raise VersionedReportError("The rolling viewer and versioned output are the same.")
 
     previous = None
     if previous_site:
@@ -239,20 +284,31 @@ def build_versioned(
         previous = _Previous(str(previous_dir), local_directory=True)
     existing = _catalog(previous)
 
-    candidates = set(existing)
-    if version:
-        candidates.add(version)
+    new_names = set(prepared) if prepared is not None else {version}
+    candidates = set(existing) | new_names
+    if workflow_state is None and previous is not None:
+        raw_catalog = previous.read("index.json")
+        if raw_catalog is not None:
+            old_catalog = json.loads(raw_catalog)
+            workflow_state = {
+                k: old_catalog[k]
+                for k in ("workflow", "through_run", "pending_runs")
+                if k in old_catalog
+            }
     retained = sorted(candidates, key=_version_key, reverse=True)[:keep]
     pruned = sorted(candidates - set(retained), key=_version_key, reverse=True)
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".versioned-reports-", dir=output.parent) as tmp:
+    # When the versioned directory is nested in the rolling viewer, stage it beside
+    # that viewer so the staging files are never copied into the published report.
+    staging_parent = output.parent.resolve().parent if nested else output.parent
+    with tempfile.TemporaryDirectory(prefix=".versioned-reports-", dir=staging_parent) as tmp:
         staged = Path(tmp) / "reports"
         staged.mkdir()
         versions: dict[str, Any] = {}
         for name in retained:
             target = staged / name
-            if name == version:
+            if name in new_names:
                 if results_dir is not None:
                     from .assemble import AssembleError, assemble
 
@@ -261,7 +317,7 @@ def build_versioned(
                     except AssembleError as exc:
                         raise VersionedReportError("\n".join([exc.reason, *exc.problems])) from exc
                 else:
-                    viewer = Path(viewer_dir)  # type: ignore[arg-type]
+                    viewer = Path(prepared[name][0] if prepared is not None else viewer_dir)  # type: ignore[arg-type,index]
                     if (
                         not (viewer / "index.html").is_file()
                         or not (viewer / "index.json").is_file()
@@ -269,9 +325,33 @@ def build_versioned(
                         raise VersionedReportError(
                             f"{viewer} is not an assembled report viewer with index.html and index.json."
                         )
-                    _files(viewer)
-                    shutil.copytree(viewer, target)
+                    if nested:
+
+                        def ignore(
+                            directory: str, names: list[str], root: Path = viewer
+                        ) -> set[str]:
+                            if Path(directory).resolve() == root.resolve() and "reports" in names:
+                                return {"reports"}
+                            return set()
+
+                        for child in viewer.iterdir():
+                            if child.name == "reports":
+                                continue
+                            if child.is_symlink():
+                                raise VersionedReportError(
+                                    f"Report contains a symbolic link: {child}"
+                                )
+                            if child.is_dir():
+                                _files(child)
+                        shutil.copytree(viewer, target, ignore=ignore)
+                    else:
+                        _files(viewer)
+                        shutil.copytree(viewer, target)
                     (target / "files.json").unlink(missing_ok=True)
+                if compress:
+                    from .report_storage import compress_viewer
+
+                    compress_viewer(target)
                 index = json.loads((target / "index.json").read_text(encoding="utf-8"))
                 manifest = {
                     p.relative_to(target).as_posix(): sha256(p.read_bytes()).hexdigest()
@@ -282,12 +362,16 @@ def build_versioned(
                     encoding="utf-8",
                 )
                 versions[name] = {"count": len(index.get("runs", []))}
+                if prepared is not None:
+                    versions[name].update(prepared[name][1])
             else:
                 assert previous is not None
                 _restore(previous, name, target)
                 versions[name] = existing[name]
 
         catalog = {"format": FORMAT, "keep": keep, "versions": versions}
+        if workflow_state:
+            catalog.update(workflow_state)
         _write_catalog(staged, catalog)
         links = "".join(
             f'<li><a href="{html.escape(_encode(name), quote=True)}/index.html">'
@@ -301,6 +385,10 @@ def build_versioned(
             f"<h1>Reports by version</h1><ul>{links}</ul></body></html>\n",
             encoding="utf-8",
         )
+        if compress_rolling is not None:
+            from .report_storage import compress_viewer
+
+            compress_viewer(Path(compress_rolling))
         if output.exists():
             output.rmdir()
         staged.rename(output)

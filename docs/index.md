@@ -119,3 +119,25 @@ The single retention setting is `--keep`, which defaults to **10**. Each
 publication retains the newest versions in version order and prunes older ones.
 The command writes a separate reports directory and does not change the rolling
 viewer. If a retained earlier file cannot be restored, the command fails.
+
+Use a viewer's own subfolder as the output to place versioned reports beside a
+rolling viewer published at the site root: if the rolling viewer is `site/`,
+`--viewer-dir site --output site/reports` writes `site/reports/<version>/`.
+
+To publish complete saved results from completed default-branch workflow runs,
+omit `--version` and the local input:
+
+```sh
+livingproof report versioned --github-repository owner/repo --github-workflow qualify.yml --output site/reports --previous-site https://example.com/project/ --rolling-viewer site/docs/reports --compress
+```
+
+The version comes from each run's recorded livingproof results. The first
+publication includes the two most recent versions; later publications load only
+newer workflow runs. Pull request runs are excluded.
+
+`--compress` stores large JSON evidence with gzip compression, which the viewer
+decompresses in the browser. In workflow mode, combining it with
+`--rolling-viewer` also compresses that rolling viewer's large JSON evidence.
+With a local input, `--compress-rolling DIRECTORY` does the same for another
+rolling viewer. The rolling viewer's `index.json`, links, and run list stay
+unchanged.

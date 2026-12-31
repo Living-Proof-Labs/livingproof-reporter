@@ -118,7 +118,10 @@ def assemble_command(results_dir: Path, output: Path) -> None:
 
 @report.command("versioned")
 @click.option(
-    "--version", "version", required=True, help="Version directory to publish, for example 1.2.3."
+    "--version",
+    "version",
+    default=None,
+    help="Version directory to publish, for example 1.2.3. Omit with --github-workflow.",
 )
 @click.option(
     "--output",
@@ -154,33 +157,101 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     default=None,
     help="Local directory containing previously published versioned reports.",
 )
+@click.option(
+    "--github-repository",
+    default=None,
+    help="owner/repo whose completed default-branch workflow runs provide versioned reports.",
+)
+@click.option(
+    "--github-workflow",
+    default=None,
+    help="Workflow filename. Publish every saved result of each run under its recorded version.",
+)
+@click.option(
+    "--rolling-viewer",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Existing rolling viewer used for cached results and evaluator views in workflow mode.",
+)
+@click.option(
+    "--compress",
+    is_flag=True,
+    default=False,
+    help="Store large JSON evidence compressed. The browser reads the original data.",
+)
+@click.option(
+    "--compress-rolling",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Also compress large JSON evidence in this rolling viewer, keeping its index.json unchanged.",
+)
 def versioned_command(
-    version: str,
+    version: str | None,
     output: Path,
     results_dir: Path | None,
     viewer_dir: Path | None,
     keep: int,
     previous_site: str | None,
     previous_dir: Path | None,
+    github_repository: str | None,
+    github_workflow: str | None,
+    rolling_viewer: Path | None,
+    compress: bool,
+    compress_rolling: Path | None,
 ) -> None:
     """Publish one version beside earlier versions, keeping the newest --keep versions.
 
     Earlier versions are copied from the previous site; no verification is rerun.
-    Publishing the same version again replaces that version. The rolling viewer
-    is not changed.
+    Publishing the same version again replaces that version. The rolling viewer's
+    index.json is not changed.
     """
     from .versioned import VersionedReportError, build_versioned
 
     try:
-        result = build_versioned(
-            version=version,
-            output=output,
-            results_dir=results_dir,
-            viewer_dir=viewer_dir,
-            keep=keep,
-            previous_site=previous_site,
-            previous_dir=previous_dir,
-        )
+        if github_repository is not None or github_workflow is not None:
+            if not github_repository or not github_workflow:
+                raise VersionedReportError(
+                    "Provide both --github-repository and --github-workflow."
+                )
+            if version is not None or results_dir is not None or viewer_dir is not None:
+                raise VersionedReportError(
+                    "Workflow mode reads versions and results from GitHub; omit --version, "
+                    "--results-dir and --viewer-dir."
+                )
+            if compress_rolling is not None:
+                raise VersionedReportError(
+                    "In workflow mode, use --compress and --rolling-viewer instead of "
+                    "--compress-rolling."
+                )
+            from .versioned_workflows import build_workflow_versioned
+
+            result = build_workflow_versioned(
+                repository=github_repository,
+                workflow=github_workflow,
+                output=output,
+                keep=keep,
+                previous_site=previous_site,
+                previous_dir=previous_dir,
+                rolling_viewer=rolling_viewer,
+                compress=compress,
+                compress_rolling=compress and rolling_viewer is not None,
+            )
+        else:
+            if not version:
+                raise VersionedReportError("Provide --version, for example 1.2.3.")
+            if rolling_viewer is not None:
+                raise VersionedReportError("--rolling-viewer applies only to workflow mode.")
+            result = build_versioned(
+                version=version,
+                output=output,
+                results_dir=results_dir,
+                viewer_dir=viewer_dir,
+                keep=keep,
+                previous_site=previous_site,
+                previous_dir=previous_dir,
+                compress=compress,
+                compress_rolling=compress_rolling,
+            )
     except (VersionedReportError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo("Retained versions: " + ", ".join(result["retained"]))
