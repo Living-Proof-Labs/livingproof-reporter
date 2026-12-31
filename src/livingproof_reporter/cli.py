@@ -201,6 +201,14 @@ def assemble_command(results_dir: Path, output: Path) -> None:
     "(1 MB = 1,000,000 bytes).",
 )
 @click.option(
+    "--compress-above-bytes",
+    type=click.IntRange(min=0),
+    default=1_000_000,
+    show_default=True,
+    help="With compression enabled, compress JSON evidence larger than this many bytes. "
+    "Run manifests, results, trial summaries, and directly linked files stay uncompressed.",
+)
+@click.option(
     "--site-dir",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
     default=None,
@@ -223,6 +231,7 @@ def versioned_command(
     protect: tuple[str, ...],
     max_site_size_mb: float,
     site_dir: Path | None,
+    compress_above_bytes: int,
 ) -> None:
     """Publish one version beside earlier versions, keeping the newest --keep versions.
 
@@ -263,6 +272,7 @@ def versioned_command(
                 protect=list(protect),
                 max_site_size_mb=max_site_size_mb,
                 site_dir=site_dir,
+                compress_above_bytes=compress_above_bytes,
             )
         else:
             if not version:
@@ -282,6 +292,7 @@ def versioned_command(
                 protect=list(protect),
                 max_site_size_mb=max_site_size_mb,
                 site_dir=site_dir,
+                compress_above_bytes=compress_above_bytes,
             )
     except (VersionedReportError, OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc

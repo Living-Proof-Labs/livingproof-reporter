@@ -160,3 +160,50 @@ decompresses in the browser. In workflow mode, combining it with
 With a local input, `--compress-rolling DIRECTORY` does the same for another
 rolling viewer. The rolling viewer's `index.json`, links, and run list stay
 unchanged.
+
+The compression threshold is `--compress-above-bytes`, default **1,000,000**
+bytes (1 MB). Only JSON files larger than this threshold are compressed, and only
+when compression reduces their size. `run.json`, result files, trial and trial
+summary files, and files directly linked by the index or static HTML pages,
+including review pages, keep their original names and remain uncompressed. This
+lets a plain HTTP client request files such as `trial.json` directly.
+
+Each compressed viewer, including a compressed rolling viewer, contains an
+uncompressed `evidence-manifest.json` at its root. For every compressed file,
+its `files` object maps the original relative path to `stored` (the stored relative
+path), `encoding` (`gzip`), `sha256` and `size_bytes` of the original bytes, and
+`stored_sha256`. Paths are relative to the directory containing that manifest.
+A file not listed there remains under its original name.
+
+A non-browser consumer can fetch `reports/<version>/evidence-manifest.json`,
+then retrieve an original file as follows:
+
+```python
+import gzip
+import hashlib
+import json
+from urllib.parse import quote
+from urllib.request import urlopen
+
+base = "https://example.com/project/reports/1.2.3/"
+with urlopen(base + "evidence-manifest.json") as response:
+    files = json.load(response)["files"]
+
+
+def read_evidence(path):
+    entry = files.get(path)
+    stored = entry["stored"] if entry else path
+    with urlopen(base + quote(stored, safe="/")) as response:
+        data = response.read()
+    if entry:
+        assert hashlib.sha256(data).hexdigest() == entry["stored_sha256"]
+        data = gzip.decompress(data)
+        assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+    return data
+```
+
+Publishing the same version again replaces that version's directory with the
+newer run, even when the version is protected. A link to a specific run in the
+replaced version then no longer opens that earlier run.
+
+The [versioned report publishing example](versioned-reports/index.html) renders fixture runs through consecutive publications, retention, and protected versions.

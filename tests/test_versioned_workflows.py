@@ -169,6 +169,8 @@ def test_workflow_publishes_full_versions_across_deployments(tmp_path, monkeypat
             "--rolling-viewer",
             str(site / "docs/reports"),
             "--compress",
+            "--compress-above-bytes",
+            "32768",
             "--keep",
             str(keep),
         ]
@@ -239,6 +241,8 @@ def test_workflow_publishes_full_versions_across_deployments(tmp_path, monkeypat
             "--rolling-viewer",
             str(failed / "docs/reports"),
             "--compress",
+            "--compress-above-bytes",
+            "32768",
             "--previous-dir",
             str(third / "reports"),
             "--keep",
@@ -267,6 +271,8 @@ def test_nested_versioned_reports_preserve_rolling_viewer(tmp_path):
             "--output",
             str(viewer / "reports"),
             "--compress",
+            "--compress-above-bytes",
+            "32768",
         ],
     )
     assert result.exit_code == 0, result.output + repr(result.exception)

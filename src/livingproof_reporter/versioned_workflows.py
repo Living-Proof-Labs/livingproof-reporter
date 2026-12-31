@@ -190,6 +190,7 @@ def build_workflow_versioned(
     protect: tuple[str, ...] | list[str] = (),
     max_site_size_mb: float = DEFAULT_MAX_SITE_SIZE_MB,
     site_dir: Path | None = None,
+    compress_above_bytes: int = 1_000_000,
 ) -> dict[str, Any]:
     """Build workflow versions, carrying earlier published versions forward."""
     import livingproof_results
@@ -416,7 +417,7 @@ def build_workflow_versioned(
             if compress:
                 from .report_storage import compress_viewer
 
-                compress_viewer(viewer)
+                compress_viewer(viewer, threshold=compress_above_bytes)
             prepared[version] = (
                 viewer,
                 {
@@ -444,5 +445,6 @@ def build_workflow_versioned(
             protect=sorted(protected),
             max_site_size_mb=max_site_size_mb,
             site_dir=site_dir,
+            compress_above_bytes=compress_above_bytes,
         )
         return result

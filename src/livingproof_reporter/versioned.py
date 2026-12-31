@@ -259,6 +259,7 @@ def build_versioned(
     protect: Collection[str] = (),
     max_site_size_mb: float = DEFAULT_MAX_SITE_SIZE_MB,
     site_dir: Path | None = None,
+    compress_above_bytes: int = 1_000_000,
 ) -> dict[str, Any]:
     """Write OUTPUT/<version>/ and carry forward the newest earlier versions.
 
@@ -267,6 +268,9 @@ def build_versioned(
     """
     version = version.strip()
     output = Path(output).absolute()
+    from .report_storage import validate_threshold
+
+    validate_threshold(compress_above_bytes)
     protected = protected_versions(protect)
     validate_size_limit(max_site_size_mb)
     if site_dir is not None:
@@ -426,7 +430,7 @@ def build_versioned(
                 if compress:
                     from .report_storage import compress_viewer
 
-                    compress_viewer(target)
+                    compress_viewer(target, threshold=compress_above_bytes)
                 index = json.loads((target / "index.json").read_text(encoding="utf-8"))
                 manifest = {
                     p.relative_to(target).as_posix(): sha256(p.read_bytes()).hexdigest()
@@ -479,6 +483,10 @@ def build_versioned(
                         if changes and path.resolve() in changes:
                             length = changes[path.resolve()]
                         size += length
+                if changes:
+                    for path, length in changes.items():
+                        if path.is_relative_to(site_root.resolve()) and not path.exists():
+                            size += length
                 measured = site_root
             limit = int(max_site_size_mb * BYTES_PER_MB)
             if size > limit:
@@ -492,7 +500,11 @@ def build_versioned(
         if compress_rolling is not None:
             from .report_storage import compress_viewer
 
-            compress_viewer(Path(compress_rolling), before_apply=check_size)
+            compress_viewer(
+                Path(compress_rolling),
+                before_apply=check_size,
+                threshold=compress_above_bytes,
+            )
         else:
             check_size()
         if output.exists():

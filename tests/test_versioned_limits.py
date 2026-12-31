@@ -123,7 +123,13 @@ def test_size_limit_counts_whole_site_and_leaves_site_unchanged(gh, tmp_path, co
             *flags,
         ]
         if compressed:
-            args += ["--compress", "--compress-rolling", str(site / "docs/reports")]
+            args += [
+                "--compress",
+                "--compress-above-bytes",
+                "32768",
+                "--compress-rolling",
+                str(site / "docs/reports"),
+            ]
         if limit is not None:
             args += [
                 "--max-site-size-mb",
@@ -221,6 +227,8 @@ def test_workflow_mode_protects_versions_and_enforces_limit(gh):
         "--protect",
         "1.0.0",
         "--compress",
+        "--compress-above-bytes",
+        "32768",
         "--max-site-size-mb",
         "0.001",
         workflow=True,
