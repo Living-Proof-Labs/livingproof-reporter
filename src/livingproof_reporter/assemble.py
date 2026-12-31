@@ -160,9 +160,10 @@ def _incoming_descriptor(
     """Return listed run ids, ``limit``, ``source``, and ``more_available`` from ``index.json``.
 
     An index written before the descriptor existed has none of the descriptor keys, so
-    all three are ``None``. If a partial descriptor sets ``limit`` without
-    ``more_available`` and ``runs/`` contains extra unlisted runs, ``more_available``
-    is returned as ``True`` so dropping those unlisted runs preserves the cap notice.
+    ``limit``, ``source``, and ``more_available`` are ``None``. If a partial descriptor
+    sets ``limit`` without ``more_available`` and ``runs/`` contains extra unlisted runs,
+    ``more_available`` is returned as ``True`` so dropping those unlisted runs preserves
+    the cap notice.
     """
     index = json.loads((results_dir / INDEX_FILE).read_text(encoding="utf-8"))
     listed_ids = [entry["id"] for entry in index["runs"]]
