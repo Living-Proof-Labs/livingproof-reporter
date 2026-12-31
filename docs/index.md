@@ -154,6 +154,26 @@ the log, listed in the command summary and in the GitHub Actions job summary,
 and recorded in `reports/index.json` under `pruned_for_size`. A pruned version
 is not carried into later publications.
 
+Every pruned version is named in the log with its reason, its size, the site
+sizes and the applicable limit. This includes pruning by `--keep`, pruning by
+`--max-site-size-mb`, workflow versions excluded by retention, and the overlay
+size guard. The catalog records each version's `size_bytes`; for older catalogs
+without that field, the reporter measures the previous files.
+
+The initial size check cannot count overlays that are added afterwards. After
+adding overlays and pull request previews, check the combined site:
+
+```sh
+livingproof report enforce-site-size --site-dir combined-site --overlay scenarios
+```
+
+This command keeps the newest and protected versions and prunes older versions
+when the combined site exceeds 950 MB. Change the limit with
+`--max-site-size-mb`. With `--compress-trial-data`, an oversized site is first
+compressed without changing the decoded report content: overlays are compressed
+first, then carried versions if necessary, before any version is pruned. If the
+required content still does not fit, the command fails and restores the site.
+
 If the protected versions and the newest version alone exceed the limit, the
 command fails with an error stating the actual size and the limit, does not
 write the versioned output, and leaves the rolling viewer unchanged. The command

@@ -385,9 +385,63 @@ def versioned_command(
             ]
         else:
             lines += ["Pruned for size: none", ""]
-        size_names = {item["version"] for item in sized}
-        other = [name for name in result["pruned"] if name not in size_names]
-        if other:
-            lines += ["Pruned by --keep: " + ", ".join(other), ""]
+        details = result.get("pruning_details", [])
+        kept_out = [item for item in details if item["reason"] == "keep"]
+        if kept_out:
+            lines += [
+                "Pruned by --keep: " + ", ".join(item["version"] for item in kept_out),
+                "",
+            ]
+        if details:
+            lines += [f"- {item['message']}" for item in details] + [""]
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
+
+
+@report.command("enforce-site-size")
+@click.option(
+    "--site-dir",
+    required=True,
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Combined site root containing reports/ and any overlays and previews.",
+)
+@click.option(
+    "--overlay",
+    "overlays",
+    multiple=True,
+    default=("scenarios",),
+    show_default=True,
+    help="Overlay directory relative to the site and to each PR preview. Repeat for more.",
+)
+@click.option(
+    "--max-site-size-mb",
+    type=click.FloatRange(min=0, min_open=True),
+    default=950,
+    show_default=True,
+    help="Maximum combined site size in MB (1 MB = 1,000,000 bytes).",
+)
+@click.option(
+    "--compress-trial-data",
+    is_flag=True,
+    default=False,
+    help="If the combined site is too large, compress overlays and then carried reports "
+    "before pruning versions.",
+)
+def enforce_site_size_command(
+    site_dir: Path,
+    overlays: tuple[str, ...],
+    max_site_size_mb: float,
+    compress_trial_data: bool,
+) -> None:
+    """Enforce the size limit on a combined site after adding overlays and previews."""
+    from .combined_site import enforce_combined_size
+
+    try:
+        enforce_combined_size(
+            site_dir,
+            overlays=overlays,
+            max_site_size_mb=max_site_size_mb,
+            compress_trial_data=compress_trial_data,
+        )
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
