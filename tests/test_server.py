@@ -267,12 +267,12 @@ def test_serve_skips_malformed_index_and_bad_listed_run_json(tmp_path, monkeypat
 
     # Malformed JSON, invalid UTF-8, non-object run.json, and non-list evaluators
     # skip only the bad run without dropping views from other valid listed runs.
+    (folder / "index.json").write_text(
+        json.dumps({"runs": [{"id": newer_id}, {"id": GOLDEN_RUN_ID}]}),
+        encoding="utf-8",
+    )
     for payload in (b"{corrupt", b"\xff\xfe", b"[]", b'{"evaluators": 123}'):
         (folder / "runs" / newer_id / "run.json").write_bytes(payload)
-        (folder / "index.json").write_text(
-            json.dumps({"runs": [{"id": newer_id}, {"id": GOLDEN_RUN_ID}]}),
-            encoding="utf-8",
-        )
         shape_server = create_server(folder, host="127.0.0.1", port=0)
         thread = threading.Thread(target=shape_server.serve_forever, daemon=True)
         thread.start()
@@ -285,6 +285,48 @@ def test_serve_skips_malformed_index_and_bad_listed_run_json(tmp_path, monkeypat
         finally:
             shape_server.shutdown()
             shape_server.server_close()
+
+    # A per-run OSError while reading one listed run.json skips only that run.
+    (folder / "runs" / newer_id / "run.json").write_text("{}", encoding="utf-8")
+    real_stored = server_module.stored_evaluator_ids
+
+    def fail_newer(results_dir, run_ids):
+        ids = list(run_ids)
+        if newer_id in ids:
+            raise PermissionError("simulated unreadable run.json")
+        return real_stored(results_dir, ids)
+
+    monkeypatch.setattr(server_module, "stored_evaluator_ids", fail_newer)
+    oserr_server = create_server(folder, host="127.0.0.1", port=0)
+    thread = threading.Thread(target=oserr_server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = oserr_server.server_address[1]
+        listing = json.loads(
+            urlopen(f"http://127.0.0.1:{port}/evaluators/views.json").read().decode("utf-8")
+        )
+        assert "example-lantern-check" in listing["views"]
+    finally:
+        oserr_server.shutdown()
+        oserr_server.server_close()
+
+    # Unexpected OSError from _listed_run_ids falls back to serving no views.
+    def fail_listing(_results_dir):
+        raise PermissionError("simulated TOCTOU stat failure")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(server_module, "_listed_run_ids", fail_listing)
+        listing_err_server = create_server(folder, host="127.0.0.1", port=0)
+        thread = threading.Thread(target=listing_err_server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = listing_err_server.server_address[1]
+            with pytest.raises(HTTPError) as exc_info:
+                urlopen(f"http://127.0.0.1:{port}/evaluators/views.json")
+            assert exc_info.value.code == 404
+        finally:
+            listing_err_server.shutdown()
+            listing_err_server.server_close()
 
     # Corrupt index.json falls back cleanly to serving no views.
     (folder / "index.json").write_text("{corrupt", encoding="utf-8")

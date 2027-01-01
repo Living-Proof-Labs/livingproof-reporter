@@ -222,8 +222,12 @@ def create_server(
         ) from exc
 
     # Views of installed evaluators that the runs listed in index.json store, read once at start.
+    try:
+        listed = _listed_run_ids(resolved_results)
+    except OSError:
+        listed = []
     stored: set[str] = set()
-    for run_id in _listed_run_ids(resolved_results):
+    for run_id in listed:
         try:
             stored.update(stored_evaluator_ids(resolved_results, (run_id,)))
         except (OSError, ValueError, KeyError):
