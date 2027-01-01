@@ -223,9 +223,15 @@ def create_server(
 
     # Views of installed evaluators that the runs listed in index.json store, read once at start.
     try:
-        stored = stored_evaluator_ids(resolved_results, _listed_run_ids(resolved_results))
-    except (OSError, ValueError, KeyError):
-        stored = set()
+        listed = _listed_run_ids(resolved_results)
+    except OSError:
+        listed = []
+    stored: set[str] = set()
+    for run_id in listed:
+        try:
+            stored.update(stored_evaluator_ids(resolved_results, (run_id,)))
+        except (OSError, ValueError, KeyError):
+            continue
     try:
         view_files = build_views(stored)
     except ViewError as exc:
