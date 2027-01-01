@@ -11,10 +11,9 @@ import threading
 from pathlib import Path
 
 import pytest
-
-from conftest import find_chrome
 from livingproof_results import RunWriter, save_run
 
+from conftest import find_chrome
 from livingproof_reporter.server import create_server
 
 ROOT = Path(__file__).resolve().parents[1]

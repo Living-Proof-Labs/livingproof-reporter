@@ -24,7 +24,6 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import find_chrome
-
 from livingproof_reporter import views
 from livingproof_reporter.assemble import AssembleError, assemble
 from livingproof_reporter.server import ReporterConfigError, create_server

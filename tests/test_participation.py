@@ -23,10 +23,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-
-from conftest import find_chrome
 from livingproof_results import check_conformance, rebuild_index, save_run
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]

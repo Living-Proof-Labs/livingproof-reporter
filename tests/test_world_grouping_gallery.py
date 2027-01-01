@@ -9,10 +9,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
-from conftest import find_chrome
 from livingproof_results import assert_conforms, run_ids
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -11,10 +11,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-
-from conftest import find_chrome
 from livingproof_results import ROLE_EVALUATOR_OUTPUT, ROLE_EVALUATOR_RESULT, RunWriter, save_run
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]

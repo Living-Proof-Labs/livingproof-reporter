@@ -9,11 +9,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
-from conftest import find_chrome
 from click.testing import CliRunner
 from livingproof_results import copy_golden
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 from livingproof_reporter.cli import report
 from livingproof_reporter.not_found import not_found_page
