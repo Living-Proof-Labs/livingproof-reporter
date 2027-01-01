@@ -148,7 +148,8 @@ def _retry_delay(attempt: int, retry_after: float | None = None) -> float:
 
 
 def _rate_limit_delay(attempt: int, retry_after: float | None = None) -> float:
-    if retry_after is not None:
+    # A missing, unparsable or zero Retry-After uses the exponential cooldown.
+    if retry_after is not None and retry_after > 0:
         return min(_READ_MAX_RETRY_AFTER_SECONDS, retry_after)
     base = min(_READ_MAX_RETRY_AFTER_SECONDS, _RATE_LIMIT_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
     return base * (0.5 + 0.5 * random.random())
