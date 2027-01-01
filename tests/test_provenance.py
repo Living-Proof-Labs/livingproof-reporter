@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import find_chrome
+
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "provenance_probe.mjs"
 STATIC = ROOT / "src" / "livingproof_reporter" / "static"
@@ -353,14 +355,7 @@ def test_shipped_page_renders_installed_wheel_and_digest_copy_button(tmp_path):
     assert "Installed Wheel" in source
     assert "Installed Package" in app
 
-    chrome = next(
-        (
-            found
-            for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
-            if (found := shutil.which(name))
-        ),
-        None,
-    )
+    chrome = find_chrome()
     if chrome is None:
         if os.environ.get("CI") == "true":
             pytest.fail("Chrome or Chromium is needed to render the viewer")

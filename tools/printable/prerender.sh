@@ -20,6 +20,11 @@ if [ -z "$chrome" ]; then
     if [ -f "$candidate" ] && [ -x "$candidate" ]; then chrome="$candidate"; break; fi
   done
 fi
+if [ "${1:-}" = "--find-chrome" ]; then
+  [ -n "$chrome" ] || exit 1
+  printf '%s\n' "$chrome"
+  exit 0
+fi
 if [ -z "$chrome" ] || ! command -v node >/dev/null 2>&1; then
   if [ "${CI:-}" = "true" ]; then
     echo "printable pages: Chrome or Chromium and Node are required in CI" >&2

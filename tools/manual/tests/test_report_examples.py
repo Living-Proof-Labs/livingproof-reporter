@@ -150,20 +150,15 @@ class _QuietHandler(SimpleHTTPRequestHandler):
 
 def _run_gallery_view_probe(tmp_path: Path, report: Path, checks: list[dict[str, str]]) -> None:
     node = shutil.which("node")
-    chrome = next(
-        (
-            candidate
-            for candidate in (
-                os.environ.get("CHROME_BIN"),
-                shutil.which("google-chrome"),
-                shutil.which("google-chrome-stable"),
-                shutil.which("chromium"),
-                shutil.which("chromium-browser"),
-            )
-            if candidate and Path(candidate).exists()
-        ),
-        None,
-    )
+    chrome = os.environ.get("CHROME_BIN")
+    if not chrome or not Path(chrome).is_file() or not os.access(chrome, os.X_OK):
+        found = subprocess.run(
+            [str(ROOT / "tools/printable/prerender.sh"), "--find-chrome"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        chrome = found.stdout.strip() if found.returncode == 0 else None
     assert node and chrome, "Node and Chrome are required to verify evaluator gallery views"
 
     profile_dir = tmp_path / "chrome-profile"

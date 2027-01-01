@@ -23,6 +23,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import find_chrome
+
 from livingproof_reporter import views
 from livingproof_reporter.assemble import AssembleError, assemble
 from livingproof_reporter.server import ReporterConfigError, create_server
@@ -40,10 +42,9 @@ pytestmark = pytest.mark.usefixtures("node")
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     message = "Chrome or Chromium is needed to render the viewer"
     if os.environ.get("CI") == "true":
         pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")

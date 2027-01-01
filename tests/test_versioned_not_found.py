@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
+from conftest import find_chrome
 from click.testing import CliRunner
 from livingproof_results import copy_golden
 
@@ -312,14 +314,7 @@ def test_versioned_not_found_uses_previous_site_prefix_in_browser(tmp_path, view
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-    chrome = next(
-        (
-            found
-            for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
-            if (found := shutil.which(name))
-        ),
-        None,
-    )
+    chrome = find_chrome()
     if chrome is None:
         message = "Chrome or Chromium is needed to test 404.html rendering"
         if os.environ.get("CI") == "true":

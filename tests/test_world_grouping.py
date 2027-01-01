@@ -9,13 +9,14 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+
+from conftest import find_chrome
 
 from livingproof_reporter.assemble import assemble
 
@@ -57,10 +58,9 @@ def _uuid7(seq: int) -> str:
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     if os.environ.get("CI") == "true":
         pytest.fail("Chrome or Chromium is needed for live world-grouping tests")
     pytest.skip("Chrome or Chromium not found")

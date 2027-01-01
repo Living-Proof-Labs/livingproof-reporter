@@ -26,6 +26,8 @@
 // the run is loaded again, three times at most. A run whose reads still fail
 // gets no page and is not listed, with a warning. With CI=true the step then
 // exits 1, as it does for a missing Chrome; elsewhere it exits 0.
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, normalize, resolve, sep } from "node:path";
@@ -62,16 +64,15 @@ if (!chromePath) {
 }
 
 function findChrome() {
-  const names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
-  for (const dir of (process.env.PATH || "").split(":")) {
-    for (const name of names) {
-      const candidate = join(dir, name);
-      if (dir && existsSync(candidate)) return candidate;
-    }
+  // Reuse the shell entry point's native/Playwright search. An explicit
+  // --chrome argument still bypasses discovery, including on non-POSIX hosts.
+  try {
+    return execFileSync(fileURLToPath(new URL("./prerender.sh", import.meta.url)),
+      ["--find-chrome"], { encoding: "utf8" }).trim() || null;
+  } catch {
+    return null;
   }
-  return null;
 }
-
 // A plain static server for the report folder, bound to loopback only.
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".mp4": "video/mp4", ".webm": "video/webm" };
 let server = null;

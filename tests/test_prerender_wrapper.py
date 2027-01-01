@@ -28,9 +28,7 @@ def wrapper_environment(tmp_path):
     (bin_dir / "dirname").symlink_to(shutil.which("dirname"))
     browsers = tmp_path / "browser cache"
     browsers.mkdir()
-    env = dict(
-        os.environ, PATH=str(bin_dir), PLAYWRIGHT_BROWSERS_PATH=str(browsers), CI="true"
-    )
+    env = dict(os.environ, PATH=str(bin_dir), PLAYWRIGHT_BROWSERS_PATH=str(browsers), CI="true")
     return bin_dir, browsers, env
 
 
@@ -101,3 +99,18 @@ def test_missing_node_still_fails_in_ci(wrapper_environment):
     result = _run(env)
     assert result.returncode == 1
     assert "Chrome or Chromium and Node are required in CI" in result.stderr
+
+
+def test_find_chrome_diagnostic_does_not_require_node(wrapper_environment):
+    bin_dir, browsers, env = wrapper_environment
+    chrome = _executable(browsers / "chromium-123" / "chrome-linux64" / "chrome")
+    (bin_dir / "node").unlink()
+    found = subprocess.run(
+        [shutil.which("bash"), str(WRAPPER), "--find-chrome"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert found.returncode == 0, found.stderr
+    assert found.stdout.strip() == str(chrome)

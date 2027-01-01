@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 
 import pytest
+
+from conftest import find_chrome
 from livingproof_results import RunWriter, save_run
 
 from livingproof_reporter.server import create_server
@@ -589,10 +591,9 @@ def test_viewer_contains_no_evaluator_ids_or_evaluator_specific_result_fields():
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     message = "Chrome or Chromium is needed to verify the generic card rendering"
     if os.environ.get("CI") == "true":
         pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")
