@@ -6,7 +6,10 @@ from __future__ import annotations
 import gzip
 import html
 import json
+import math
 import posixpath
+import re
+import struct
 import urllib.parse
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -29,6 +32,86 @@ PUBLIC_ROLES = {
 }
 SUFFIX = ".report-gz"
 MARKER = 'id="versioned-report-storage"'
+LPT1_MAGIC = b"LPT1"
+LPT1_MIN_FLOATS = 64
+_FLOAT_TOKEN = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)")
+
+
+def _encode_lpt1(data: bytes) -> bytes | None:
+    """Pack dense IEEE-754 float64 tokens into a byte-transposed stream for better gzip compression."""
+    if b"\x00" in data:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    parts: list[str] = []
+    bits: list[int] = []
+    last = 0
+    for match in _FLOAT_TOKEN.finditer(text):
+        token = match.group(0)
+        value = float(token)
+        if (
+            not math.isfinite(value)
+            or value == 0.0
+            or value.is_integer()
+            or abs(value) >= 1e16
+            or repr(value) != token
+        ):
+            continue
+        parts.append(text[last : match.start()])
+        parts.append("\x00")
+        last = match.end()
+        bits.append(struct.unpack("<Q", struct.pack("<d", value))[0])
+    if len(bits) < LPT1_MIN_FLOATS:
+        return None
+    parts.append(text[last:])
+    template = "".join(parts).encode("utf-8")
+    count = len(bits)
+    packed = struct.pack(f"<{count}Q", *bits)
+    transposed = b"".join(packed[byte_index::8] for byte_index in range(8))
+    return struct.pack("<4sII", LPT1_MAGIC, len(template), count) + template + transposed
+
+
+def encode_evidence(data: bytes) -> tuple[bytes, str]:
+    """Compress JSON evidence losslessly, choosing LPT1+gzip when it beats plain gzip."""
+    plain = gzip.compress(data, compresslevel=9, mtime=0)
+    lpt1_raw = _encode_lpt1(data)
+    if lpt1_raw is not None:
+        lpt1_gz = gzip.compress(lpt1_raw, compresslevel=9, mtime=0)
+        if len(lpt1_gz) < len(plain):
+            return lpt1_gz, "lpt1+gzip"
+    return plain, "gzip"
+
+
+def decode_evidence(stored: bytes, encoding: str = "gzip") -> bytes:
+    """Decode stored evidence bytes back to the exact original byte stream."""
+    raw = gzip.decompress(stored)
+    if encoding == "gzip" and not raw.startswith(LPT1_MAGIC):
+        return raw
+    if len(raw) < 12 or raw[:4] != LPT1_MAGIC:
+        if encoding == "gzip":
+            return raw
+        raise VersionedReportError(f"Unsupported evidence encoding: {encoding}")
+    template_len, count = struct.unpack("<II", raw[4:12])
+    expected_len = 12 + template_len + count * 8
+    if len(raw) != expected_len:
+        raise VersionedReportError("Corrupt LPT1 evidence payload.")
+    template = raw[12 : 12 + template_len].decode("utf-8")
+    transposed = raw[12 + template_len :]
+    f64_bytes = bytearray(count * 8)
+    for byte_index in range(8):
+        src_offset = byte_index * count
+        f64_bytes[byte_index::8] = transposed[src_offset : src_offset + count]
+    values = struct.unpack(f"<{count}d", f64_bytes)
+    segments = template.split("\x00")
+    if len(segments) != count + 1:
+        raise VersionedReportError("Corrupt LPT1 template placeholder count.")
+    out = [segments[0]]
+    for value, segment in zip(values, segments[1:], strict=True):
+        out.append(repr(value))
+        out.append(segment)
+    return "".join(out).encode("utf-8")
 
 
 def compression_pages(viewer: Path) -> list[Path]:
@@ -208,9 +291,9 @@ def compress_viewer(
                 raise VersionedReportError(f"Compressed report file already exists: {stored}")
             candidates.append(path)
 
-    def pack(path: Path) -> tuple[str, list] | None:
+    def pack(path: Path) -> tuple[str, list, str] | None:
         data = path.read_bytes()
-        packed = gzip.compress(data, compresslevel=6, mtime=0)
+        packed, encoding = encode_evidence(data)
         if len(packed) >= len(data):
             return None
         stored = path.with_name(path.name + SUFFIX)
@@ -218,10 +301,13 @@ def compress_viewer(
         return (
             path.relative_to(viewer).as_posix(),
             [_encode(stored.relative_to(viewer).as_posix()), True],
+            encoding,
         )
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        config = dict(item for item in pool.map(pack, candidates) if item is not None)
+        packed_items = [item for item in pool.map(pack, candidates) if item is not None]
+    config = {name: mapping for name, mapping, _ in packed_items}
+    encodings = {name: encoding for name, _, encoding in packed_items}
     if not config:
         evidence = (
             json.dumps(
@@ -246,7 +332,7 @@ def compress_viewer(
         entries[relative_name] = {
             "path": relative_name,
             "stored": _encode(stored.relative_to(viewer).as_posix()),
-            "encoding": "gzip",
+            "encoding": encodings[relative_name],
             "content_type": (
                 media_type if isinstance(media_type, str) and media_type else "application/json"
             ),

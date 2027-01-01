@@ -29,6 +29,44 @@
     return null;
   }
 
+  function decodeLpt1(bytes) {
+    if (
+      bytes.length < 12 ||
+      bytes[0] !== 76 ||
+      bytes[1] !== 80 ||
+      bytes[2] !== 84 ||
+      bytes[3] !== 49
+    ) {
+      return bytes;
+    }
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var tmplLen = view.getUint32(4, true);
+    var count = view.getUint32(8, true);
+    var tmpl = new TextDecoder("utf-8").decode(bytes.subarray(12, 12 + tmplLen));
+    var trans = bytes.subarray(12 + tmplLen);
+    var f64Bytes = new Uint8Array(count * 8);
+    for (var b = 0; b < 8; b++) {
+      var srcOff = b * count;
+      for (var i = 0; i < count; i++) {
+        f64Bytes[i * 8 + b] = trans[srcOff + i];
+      }
+    }
+    var f64 = new Float64Array(f64Bytes.buffer);
+    var segs = tmpl.split("\x00");
+    if (segs.length !== count + 1) throw new Error("Corrupt LPT1 template");
+    var out = new Array(count * 2 + 1);
+    out[0] = segs[0];
+    for (var j = 0; j < count; j++) {
+      var v = f64[j];
+      out[j * 2 + 1] =
+        Math.abs(v) < 1e-4
+          ? v.toExponential().replace(/e([+-])(\d)$/, "e$10$2")
+          : String(v);
+      out[j * 2 + 2] = segs[j + 1];
+    }
+    return new TextEncoder().encode(out.join(""));
+  }
+
   async function decode(response, key) {
     if (!response.ok || !config[key][1]) return response;
     var bytes = new Uint8Array(await response.arrayBuffer());
@@ -36,6 +74,7 @@
       var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
       bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     }
+    bytes = decodeLpt1(bytes);
     return new Response(bytes, {
       status: response.status,
       statusText: response.statusText,
