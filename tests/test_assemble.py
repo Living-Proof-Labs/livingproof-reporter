@@ -205,7 +205,16 @@ def test_output_file_list_matches_viewer_schema_and_golden_run(tmp_path):
     assert set(files) == expected
     assert files[".nojekyll"] == b""
     for name in VIEWER_FILES:
-        assert files[name] == read_static_file(name)
+        if name == "index.html":
+            # The golden run has no evaluator views, so the page tells the viewer not to ask for them.
+            expected_page = read_static_file(name).replace(
+                b'<meta charset="utf-8">',
+                b'<meta charset="utf-8">\n  <meta name="livingproof-evaluator-views" content="none">',
+                1,
+            )
+            assert files[name] == expected_page
+        else:
+            assert files[name] == read_static_file(name)
     assert files["run.schema.json"] == schema_text().encode("utf-8")
     run_file = f"runs/{GOLDEN_RUN_ID}/run.json"
     assert files[run_file] == (folder / "runs" / GOLDEN_RUN_ID / "run.json").read_bytes()

@@ -24,7 +24,7 @@ from pathlib import Path
 import livingproof_results
 
 from .viewer import SCHEMA_FILE, VIEWER_FILES, read_static_file
-from .views import VIEWS_DIR, ViewError, collect_views, stored_evaluator_ids
+from .views import VIEWS_DIR, ViewError, collect_views, mark_views, stored_evaluator_ids
 
 RUNS_DIR = "runs"
 # Printable pages a CI step writes after assembly (tools/printable/).
@@ -120,9 +120,11 @@ def _populate(staging: Path, results_dir: Path) -> None:
     (staging / NOJEKYLL_FILE).write_bytes(b"")
     listed_ids = _copy_runs(staging, results_dir)
     try:
-        collect_views(staging, stored_evaluator_ids(staging, listed_ids))
+        views = collect_views(staging, stored_evaluator_ids(staging, listed_ids))
     except ViewError as exc:
         raise AssembleError("Refusing an evaluator view.", [str(exc)]) from exc
+    page = staging / "index.html"
+    page.write_bytes(mark_views(page.read_bytes(), bool(views["views"])))
 
 
 def _is_viewer_filename(name: str) -> bool:

@@ -172,6 +172,21 @@ def collect_views(staging: Path, evaluator_ids: Iterable[str]) -> dict:
     return json.loads(listing) if listing else {"format": VIEWS_FORMAT, "views": {}}
 
 
+NO_VIEWS_META = '<meta name="livingproof-evaluator-views" content="none">'
+
+
+def mark_views(page: bytes, has_views: bool) -> bytes:
+    """Tell the viewer when there is no evaluators/views.json to request."""
+    if has_views or NO_VIEWS_META.encode() in page:
+        return page
+    marker = b'<meta charset="utf-8">'
+    if marker in page:
+        addition = marker + b"\n" + b"  " + NO_VIEWS_META.encode()
+        return page.replace(marker, addition, 1)
+    # Leave a custom server page unchanged so the viewer keeps its legacy lookup.
+    return page
+
+
 def is_view_path(parts: list[str]) -> bool:
     """True for the paths that only installed views may answer: views.json and each view folder."""
     return parts[:1] == [VIEWS_DIR] and (parts[1:] == [VIEWS_FILE] or parts[2:3] == ["view"])
