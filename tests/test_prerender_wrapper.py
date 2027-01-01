@@ -28,7 +28,9 @@ def wrapper_environment(tmp_path):
     (bin_dir / "dirname").symlink_to(shutil.which("dirname"))
     browsers = tmp_path / "browser cache"
     browsers.mkdir()
-    env = dict(os.environ, PATH=str(bin_dir), PLAYWRIGHT_BROWSERS_PATH=str(browsers), CI="true")
+    env = dict(
+        os.environ, PATH=str(bin_dir), PLAYWRIGHT_BROWSERS_PATH=str(browsers), CI="true"
+    )
     return bin_dir, browsers, env
 
 
@@ -48,7 +50,12 @@ def test_native_chrome_takes_precedence(wrapper_environment):
     _executable(browsers / "chromium-123" / "chrome-linux64" / "chrome")
     result = _run(env)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[-4:] == ["--chrome", str(native), "--report", "assembled report"]
+    assert result.stdout.splitlines()[-4:] == [
+        "--chrome",
+        str(native),
+        "--report",
+        "assembled report",
+    ]
 
 
 @pytest.mark.parametrize("platform", ["chrome-linux", "chrome-linux64", "chrome-linux-arm64"])
@@ -60,12 +67,19 @@ def test_shared_playwright_browser(wrapper_environment, platform):
     chrome = _executable(browsers / "chromium-123" / platform / "chrome")
     result = _run(env)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[-4:] == ["--chrome", str(chrome), "--report", "assembled report"]
+    assert result.stdout.splitlines()[-4:] == [
+        "--chrome",
+        str(chrome),
+        "--report",
+        "assembled report",
+    ]
 
 
 def test_missing_browser_still_fails_in_ci(wrapper_environment):
     _, browsers, env = wrapper_environment
-    _executable(browsers / "chromium_headless_shell-123" / "chrome-linux64" / "chrome-headless-shell")
+    _executable(
+        browsers / "chromium_headless_shell-123" / "chrome-linux64" / "chrome-headless-shell"
+    )
     result = _run(env)
     assert result.returncode == 1
     assert "Chrome or Chromium and Node are required in CI" in result.stderr
@@ -78,3 +92,12 @@ def test_missing_browser_skips_outside_ci(wrapper_environment):
     assert result.returncode == 0
     assert "skipped" in result.stderr
     assert "--chrome" not in result.stdout
+
+
+def test_missing_node_still_fails_in_ci(wrapper_environment):
+    bin_dir, _, env = wrapper_environment
+    _executable(bin_dir / "google-chrome")
+    (bin_dir / "node").unlink()
+    result = _run(env)
+    assert result.returncode == 1
+    assert "Chrome or Chromium and Node are required in CI" in result.stderr

@@ -95,7 +95,10 @@ printable link to the report's `index.html`. It needs:
 - Node 20 or later, with no npm packages;
 - Google Chrome or Chromium.
 
-GitHub's `ubuntu-24.04` runners ship both. The shared browser-development\ncontainer provides the full Chromium binary from Playwright's browser cache\n(`PLAYWRIGHT_BROWSERS_PATH`, default `/ms-playwright`); native Chrome on\n`PATH` takes precedence. In CI (`CI=true`) a missing Chrome
+GitHub's `ubuntu-24.04` runners ship both. The shared browser-development
+container provides the full Chromium binary from Playwright's browser cache
+(`PLAYWRIGHT_BROWSERS_PATH`, default `/ms-playwright`); native Chrome on
+`PATH` takes precedence. In CI (`CI=true`) a missing Chrome
 fails the step; elsewhere the step is skipped with a note.
 
 Running `assemble` again over the same output replaces the report and drops
