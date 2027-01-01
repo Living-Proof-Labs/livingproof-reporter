@@ -21,6 +21,7 @@ from livingproof_results import (
     save_run,
 )
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,15 +42,9 @@ pytestmark = pytest.mark.usefixtures("node")
 
 
 def _chrome() -> str:
-    for name in (
-        "google-chrome",
-        "google-chrome-stable",
-        "chromium",
-        "chromium-browser",
-    ):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     message = "Chrome or Chromium is needed to verify evaluator panel links"
     if os.environ.get("CI") == "true":
         pytest.fail(message + " (the GitHub ubuntu runner ships Google Chrome)")

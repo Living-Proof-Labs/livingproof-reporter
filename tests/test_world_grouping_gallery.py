@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from livingproof_results import assert_conforms, run_ids
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +21,9 @@ EXAMPLE_IDS = {"example-path-check", "example-timing-check", "example-clearance-
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     if os.environ.get("CI") == "true":
         pytest.fail("Chrome or Chromium is needed for printable gallery tests")
     pytest.skip("Chrome or Chromium not found")

@@ -51,3 +51,14 @@ def require_node(
 @pytest.fixture
 def node() -> str:
     return require_node()
+
+
+def find_chrome() -> str | None:
+    """Use the printable wrapper's native and Playwright browser discovery."""
+    found = subprocess.run(
+        [str(ROOT / "tools/printable/prerender.sh"), "--find-chrome"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return found.stdout.strip() if found.returncode == 0 else None

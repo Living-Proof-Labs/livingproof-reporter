@@ -1,7 +1,6 @@
 """Verify the "How to review this run" section on run and printable pages (#120)."""
 
 import json
-import shutil
 import subprocess
 import threading
 from functools import partial
@@ -10,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,10 +29,9 @@ class _QuietHandler(SimpleHTTPRequestHandler):
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     if __import__("os").environ.get("CI") == "true":
         pytest.fail("Chrome or Chromium is needed to verify rendered and printable pages")
     pytest.skip("Chrome or Chromium is needed to verify rendered and printable pages")

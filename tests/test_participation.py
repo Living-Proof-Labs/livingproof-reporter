@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 from livingproof_results import check_conformance, rebuild_index, save_run
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,10 +186,9 @@ def _store(dest: Path) -> tuple[Path, str, str]:
 
 
 def _chrome() -> str | None:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     return None
 
 

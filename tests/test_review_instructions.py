@@ -3,7 +3,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 import threading
 from functools import partial
@@ -20,6 +19,7 @@ from livingproof_results import (
     save_run,
 )
 
+from conftest import find_chrome
 from livingproof_reporter.assemble import assemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,10 +36,9 @@ class _QuietHandler(SimpleHTTPRequestHandler):
 
 
 def _chrome() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
+    found = find_chrome()
+    if found:
+        return found
     message = "Chrome or Chromium is needed to verify rendered and printable pages"
     if os.environ.get("CI") == "true":
         pytest.fail(message)
