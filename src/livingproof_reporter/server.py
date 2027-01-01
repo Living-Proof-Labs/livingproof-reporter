@@ -16,7 +16,7 @@ from livingproof_results import schema_text
 
 from .assemble import INDEX_FILE, RUNS_DIR
 from .viewer import SCHEMA_FILE, VIEWER_FILES
-from .views import ViewError, build_views, is_view_path, stored_evaluator_ids
+from .views import ViewError, build_views, is_view_path, mark_views, stored_evaluator_ids
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 SCHEMA_URL_PATH = SCHEMA_FILE
@@ -87,6 +87,14 @@ class ReporterRequestHandler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
 
     def _serve_special(self, include_body: bool) -> bool:
+        parts = [p for p in unquote(urlsplit(self.path).path).split("/") if p != ""]
+        if not self.view_files and (not parts or parts == ["index.html"]):
+            page = _safe_child(self.static_dir, ["index.html"])
+            if page is not None:
+                self._send_bytes(
+                    mark_views(page.read_bytes(), False), "text/html; charset=utf-8", include_body
+                )
+                return True
         if self._is_schema_request():
             self._send_bytes(self.schema, "application/json", include_body)
             return True

@@ -1920,6 +1920,13 @@ let viewsPromise: Promise<unknown> | null = null;
 
 function loadViews(): Promise<unknown> {
   if (viewsPromise === null) {
+    // Pages written by older reporters have no marker and still look for the file.
+    if (
+      document.querySelector('meta[name="livingproof-evaluator-views"][content="none"]') !== null
+    ) {
+      viewsPromise = Promise.resolve(null);
+      return viewsPromise;
+    }
     viewsPromise = fetch("evaluators/views.json", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((record) => (record && typeof record === "object" ? record.views : null))

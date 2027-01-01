@@ -658,3 +658,26 @@ def test_the_page_address_is_given_only_for_web_addresses_without_credentials():
         None,
         None,
     ]
+
+
+def test_viewer_requests_views_only_when_the_report_has_them(shown, tmp_path):
+    assert shown["viewsRequestCounts"]["plain"] == 0
+    assert shown["viewsRequestCounts"]["views"] == 1
+
+    with_views = assemble(FIXTURE, tmp_path / "with-views")
+    without_views = assemble(HISTORY, tmp_path / "without-views")
+    assert (with_views / "evaluators" / "views.json").is_file()
+    assert not (without_views / "evaluators" / "views.json").exists()
+    assert views.NO_VIEWS_META not in (with_views / "index.html").read_text(encoding="utf-8")
+    assert views.NO_VIEWS_META in (without_views / "index.html").read_text(encoding="utf-8")
+
+    for results, expected in ((FIXTURE, False), (HISTORY, True)):
+        server, base = _serve(results)
+        try:
+            for path in ("", "index.html"):
+                status, body = _get(base, path)
+                assert status == 200
+                assert (views.NO_VIEWS_META.encode() in body) is expected
+        finally:
+            server.shutdown()
+            server.server_close()

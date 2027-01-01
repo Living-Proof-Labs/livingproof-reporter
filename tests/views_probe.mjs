@@ -491,6 +491,8 @@ await openRun(input.plain, input.replay);
 await sleep(500);
 await openLantern();
 const plain = await evaluate(lanternState);
+const viewsRequests = 'performance.getEntriesByType("resource").filter((e) => new URL(e.name).pathname.endsWith("/evaluators/views.json")).length';
+const viewsRequestCounts = { plain: await evaluate(viewsRequests) };
 
 // 4. A view that never starts: after the time limit the generic display returns.
 await openRun(input.broken, input.replay);
@@ -539,5 +541,11 @@ for (const [name, suffix] of [
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: injected.result.identifier });
 }
 
-process.stdout.write(JSON.stringify({ replay, media, plain, broken, single, delayed }));
+await send("Page.navigate", { url: "about:blank" });
+await openRun(input.views, input.replay);
+await openLantern();
+await waitForExpression(viewsRequests + " > 0");
+viewsRequestCounts.views = await evaluate(viewsRequests);
+
+process.stdout.write(JSON.stringify({ replay, media, plain, broken, single, delayed, viewsRequestCounts }));
 await shutdown(0);
