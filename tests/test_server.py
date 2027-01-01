@@ -168,7 +168,7 @@ def test_serve_collects_views_only_from_runs_listed_in_index(tmp_path, monkeypat
         capped_server.server_close()
 
 
-def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp_path):
+def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp_path, monkeypatch):
     folder, newer_id = _capped_results_with_older_view(tmp_path)
     (folder / "index.json").unlink()
     assert server_module._listed_run_ids(folder) == []
@@ -230,6 +230,11 @@ def test_listed_run_ids_skips_unsafe_malformed_missing_and_duplicate_entries(tmp
     (folder / "index.json").write_text(
         json.dumps({"runs": [{"id": GOLDEN_RUN_ID}]}), encoding="utf-8"
     )
+
+    def fail_run_ids(_results_dir):
+        raise AssertionError("run_ids should not be called for missing or symlinked runs/")
+
+    monkeypatch.setattr(server_module.livingproof_results, "run_ids", fail_run_ids)
     real_runs = tmp_path / "moved-runs"
     shutil.move(str(folder / "runs"), str(real_runs))
     assert server_module._listed_run_ids(folder) == []
@@ -260,9 +265,10 @@ def test_serve_skips_malformed_index_and_bad_listed_run_json(tmp_path, monkeypat
         server.shutdown()
         server.server_close()
 
-    # Non-object run.json and non-list evaluators do not crash create_server().
-    for payload in ("[]", '{"evaluators": 123}'):
-        (folder / "runs" / newer_id / "run.json").write_text(payload, encoding="utf-8")
+    # Malformed JSON, invalid UTF-8, non-object run.json, and non-list evaluators
+    # skip only the bad run without dropping views from other valid listed runs.
+    for payload in (b"{corrupt", b"\xff\xfe", b"[]", b'{"evaluators": 123}'):
+        (folder / "runs" / newer_id / "run.json").write_bytes(payload)
         (folder / "index.json").write_text(
             json.dumps({"runs": [{"id": newer_id}, {"id": GOLDEN_RUN_ID}]}),
             encoding="utf-8",
