@@ -111,7 +111,7 @@ jobs:
           task viewer:build
       - name: Build the candidate wheel, source archive, and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@1e6a9970905b63181d77cebcd00c70d3bc52f297 # v1.4.17
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d1e5207906f2a09c5980dac8ca3ca0688bd64eed # v1.4.18
         with:
           version: ${{ needs.release-candidate.outputs.pep440-version }}
           out-dir: dist
