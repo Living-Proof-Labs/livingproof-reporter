@@ -111,7 +111,7 @@ jobs:
           task viewer:build
       - name: Build the candidate wheel, source archive, and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@3e95de7fbab6f23e5659438278026e3ec9c70978 # v1.4.16
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@1e6a9970905b63181d77cebcd00c70d3bc52f297 # v1.4.17
         with:
           version: ${{ needs.release-candidate.outputs.pep440-version }}
           out-dir: dist
@@ -128,7 +128,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@7a61701007082fc53eb45a5c9165bb91ad024515 # v17.9.42
     permissions:
       contents: read
       actions: read
